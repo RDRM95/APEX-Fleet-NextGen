@@ -573,7 +573,6 @@ export class BattleView {
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
-    this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
     const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[] = [];
     for (const ship of sim.ships) {
       if (!ship.alive) continue;
@@ -629,6 +628,9 @@ export class BattleView {
     // Camera.
     this.cine.age += dt;
     this.updateCamera(dt);
+    // A cut can put the eye directly behind a newly launched torpedo. Size
+    // its light against this frame's eye or it can cover the entire canopy.
+    this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
     // From a seat the ship's own hull is seen along its length, and at that angle it mirrors the surroundings'
     // lamps: a white glare where its deck should be. The surroundings are turned down for a seat.
     this.scene.environmentIntensity = this.rig.mode === 'cockpit' ? SEAT_ENVIRONMENT : ENVIRONMENT;
