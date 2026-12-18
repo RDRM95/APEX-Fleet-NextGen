@@ -2,7 +2,7 @@
 
 Play the original Reaper War simulator with a rebuilt presentation. This development branch starts from [the complete game at edd9068](https://github.com/RDRM95/reaperwarCodexBuild/tree/edd906838759c17e68e02791430a5a91085547ba). NextGen’s first visual pass stays on [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main).
 
-![Battle of Earth operations menu](docs/remaster/operations.jpg)
+![Battle of Earth operations menu](docs/orbital/operations.jpg)
 
 ## Play on Windows
 
@@ -15,6 +15,16 @@ Play the original Reaper War simulator with a rebuilt presentation. This develop
 [Offline and recovery options](docs/PLAYER.md) include `--offline`, `--previous` and `--bundled`. The launcher listens only on this PC. The Local GPU profile selects Ultra rendering and a simulation worker on first use. The browser chooses the graphics adapter. Lower quality in Settings if needed. Use **Ctrl+Alt+Up / Down** for interface size and **Ctrl+Alt+0** to reset it.
 
 **Saves** belong to a browser profile and site address. To bring an original Reaper War save across, choose **Settings → Export save data** there first. Keep that backup. In the remaster use **Settings → Import save data** in a fresh profile or after exporting your existing remaster data. The two builds use separate local addresses. The first NextGen visual pass has a different save format.
+
+## Explore the Orbital Atlas
+
+Open **Atlas** from the main menu. Drag to orbit and use the wheel to zoom. Switch from Earth to Luna, Palaven to Menae or Nanus, the Charon Relay to Pluto, or the Citadel to its Presidium. Choose **Plan battle** to take the selected location into Fleet builder.
+
+Try **Collector Base → Plan battle → Load Omega 4 fleets** for an encounter in the galactic core or **Dark Space → Plan battle → Load Rim expedition fleets** to face the Reapers beyond the Milky Way. You can also keep your own fleets.
+
+[![View back towards the Milky Way](docs/orbital/dark_space.jpg)](docs/orbital/README.md)
+
+[Atlas and cockpit gallery](docs/orbital/README.md) · [96 ship silhouette measurements](docs/orbital/fleet-audit.md) · [Earth and Moon map sources](docs/orbital/globes.md)
 
 ## Inspect your ships
 
@@ -43,7 +53,7 @@ Open **Shipyard**, pick a faction or search for a name, then choose **Expand**. 
 | T | Theatre mode |
 | Esc | Open the battle menu |
 
-For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your head. Press **H** twice from the full HUD for a clean frame. Fighters have their own canopy. The original empty bridge seats remain unoccupied.
+For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your head. Press **H** twice from the full HUD for a clean frame. Follow a fighter and press **9** for the canopy. Side panels fold away in the cockpit. Use **Panels** to bring them back. The original empty bridge seats remain unoccupied.
 
 ![Campaign map](docs/remaster/campaign.jpg)
 
@@ -62,9 +72,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-For a visual smoke test start `npm run preview` after building, then use `npm run check:remaster` in another terminal. Screenshots land in `e2e-screenshots/remaster`. Append `-- --menu-only` or `-- --battle-only --worker` to isolate either route. Reproduce the comparison stills, catalogue atlas and three 4K operation backgrounds with `npm run art:gallery`, `npm run art:portraits` and `npm run art:operations`.
+For a visual smoke test start `npm run preview` after building, then use `npm run check:remaster` in another terminal. Screenshots land in `e2e-screenshots/remaster`. Append `-- --menu-only` or `-- --battle-only --worker` to isolate either route. Reproduce the comparison stills, catalogue atlas and eight 4K mission backgrounds with `npm run art:gallery`, `npm run art:portraits` and `npm run art:operations`.
 
-[Source fidelity](docs/REMASTER_PARITY.md) · [Verification and limitations](docs/remaster/README.md) · [AU worlds](docs/AU_WORLDS_AND_CIVILIZATIONS.md) · [Lore](LORE_REFERENCE.md) · [Original build notes](https://github.com/RDRM95/reaperwarCodexBuild/blob/edd906838759c17e68e02791430a5a91085547ba/README.md)
+[Source fidelity](docs/REMASTER_PARITY.md) · [Verification and limitations](docs/orbital/README.md) · [AU worlds](docs/AU_WORLDS_AND_CIVILIZATIONS.md) · [Lore](LORE_REFERENCE.md) · [Original build notes](https://github.com/RDRM95/reaperwarCodexBuild/blob/edd906838759c17e68e02791430a5a91085547ba/README.md)
 
 Historical design and QA documents imported from the original describe that project at the dates indicated. Use this page for remaster installation.
 

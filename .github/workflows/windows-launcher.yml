@@ -24,6 +24,8 @@ jobs:
         run: node --test scripts/launcher.test.mjs
       - run: npm ci --include=dev --include=optional --no-audit --no-fund
       - run: npm run check:parity
+      - name: Check fighter seats, hull fittings and orbital scenes
+        run: npm test -- tests/locations.test.ts tests/fighter-aperture.test.ts tests/orbital-atlas.test.ts tests/collectorBase.test.ts tests/refit-contours.test.ts
       - run: npm run build
       - run: node scripts/package-game.mjs
       - name: Launch from an extracted package and verify the local GPU profile and worker battle
@@ -55,7 +57,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
           } finally {
             if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }

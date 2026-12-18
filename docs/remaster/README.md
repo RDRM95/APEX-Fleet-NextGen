@@ -1,5 +1,7 @@
 # Ship comparisons and verification
 
+These comparisons and measurements cover the earlier remaster. See the [Orbital Atlas update](../orbital/README.md) and [new silhouette audit](../orbital/fleet-audit.md) for the latest work on all 96 classes.
+
 Each pair uses the same class, camera angle, lens, scale and lighting. The upper image shows the source hull in the new renderer. The lower image enables the extra geometry and drive optics. Open **Shipyard → Expand** to flip between them while inspecting the model.
 
 ## Alliance

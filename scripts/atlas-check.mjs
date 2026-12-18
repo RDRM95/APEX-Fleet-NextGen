@@ -28,6 +28,7 @@ try {
     await page.screenshot({ path: folder + '/' + name + '.jpg', quality: 93, animations: 'disabled' });
     console.log(name);
   };
+  await shot('operations');
   await page.click('[data-menu="orbital-atlas"]');
   const locations = await page.locator('[data-location]').evaluateAll(nodes=>nodes.map(n=>n.dataset.location));
   assert.equal(locations.length,16);
