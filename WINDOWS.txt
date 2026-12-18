@@ -17,6 +17,7 @@ Space pauses the battle while you issue orders. Choose Tactical (1), select
 a wing or draw a box around ships. Right-click an enemy to focus the wing,
 an ally to escort it, or open space to move. M then the mouse wheel adjusts
 destination altitude. Tab selects the coalition. L opens the ship roster.
+Hold G and press 1 to 9 to store a group. Shift plus its number recalls it.
 
 Double-click a ship to follow it. Press 3 to enter the bridge, C to take
 the helm. W/S adjust throttle, A/D turn, arrow up/down pitch and Q/E roll.
@@ -25,6 +26,8 @@ Click a contact to lock. T restores automatic tracking. Press C to let
 the ship's crew fly again.
 
 4 starts the cinematic director. 5 enters free flight. H hides the HUD.
+6 opens Plot with range rings and elevation lines. In Operations you can
+press 6 to deploy directly into Plot. Try it for very large fleets.
 P saves a 2160p PNG without interface overlays. Press ? for the full guide.
 F8 measures frame times on this computer during 15 seconds of live play.
 Esc opens the battle menu. End sortie returns to operations and records
@@ -33,7 +36,8 @@ settings, a custom roster and the last recording between launches.
 
 Offline builds use the browser's local file permissions. If Windows opens a
 text editor, choose Open with > Microsoft Edge. If your managed browser
-blocks local HTML, build and run the source on localhost per README.md.
+blocks local HTML, see the source instructions at
+https://github.com/RDRM95/APEX-Fleet-NextGen#build-from-source
 
 Unofficial non-commercial fan project with original models, code and audio.
 Mass Effect belongs to its respective rights holders. Third-party software

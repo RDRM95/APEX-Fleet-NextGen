@@ -13,9 +13,18 @@ const result = await build({
   define: { 'process.env.NODE_ENV': '"production"' },
 })
 const [js, css] = ['js', 'css'].map((ext) => result.outputFiles.find((f) => f.path.endsWith('.' + ext)).text)
+const barlow = 'Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)'
+const credits = {
+  '@fontsource/barlow': barlow,
+  '@fontsource/barlow-condensed': barlow,
+  '@fontsource/ibm-plex-mono': 'Copyright 2017 IBM Corp. All rights reserved.',
+}
 const licenses = await Promise.all(
   ['three', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/ibm-plex-mono'].map(
-    async (pkg) => pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')),
+    async (pkg) =>
+      [pkg, credits[pkg], await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')]
+        .filter(Boolean)
+        .join('\n'),
   ),
 )
 let html = (await readFile('index.html', 'utf8'))

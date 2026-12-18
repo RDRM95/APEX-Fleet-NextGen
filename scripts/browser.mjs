@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 
 export async function openGame(width, height, { stepped = false, software = true } = {}) {
   const executablePath =
-    process.env.CHROME_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+    process.env.CHROMIUM_PATH ||
+    process.env.CHROME_PATH ||
+    (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
   const browser = await chromium.launch({
     executablePath,
     headless: true,

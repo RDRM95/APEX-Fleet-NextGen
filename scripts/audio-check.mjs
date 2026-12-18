@@ -23,7 +23,9 @@ const bundle = await build({
   format: 'iife',
 })
 const executablePath =
-  process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+  process.env.CHROMIUM_PATH ||
+  process.env.CHROME_PATH ||
+  (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
 try {
   const page = await browser.newPage()
