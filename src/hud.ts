@@ -170,8 +170,10 @@ export function refreshHud(
   const r = stage.renderer
   text(
     'telemetry',
-    perf
-      ? `${Math.round(fps)} FPS   ${r.domElement.width} × ${r.domElement.height}   ${r.info.render.calls} draws   ${fmt(r.info.render.triangles)} tris   ${fmt(stage.fleet.visible)} visible`
-      : '',
+    perf && stage.mode === 'Plot'
+      ? Math.round(fps) + ' FPS   •   Canvas 2D   •   ' + fmt(sim.alive[0] + sim.alive[1]) + ' contacts'
+      : perf
+        ? `${Math.round(fps)} FPS   ${r.domElement.width} × ${r.domElement.height}   ${r.info.render.calls} draws   ${fmt(r.info.render.triangles)} tris   ${fmt(stage.fleet.visible)} visible`
+        : '',
   )
 }

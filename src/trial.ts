@@ -42,11 +42,14 @@ export class Trial {
     this.draws += this.stage.renderer.info.render.calls
     if (time - this.start < 15000 && this.s.sim.winner === null) return null
     const { total, fps, p50, p95 } = frameStats(this.times)
-    const canvas = this.stage.renderer.domElement
+    const plot = this.mode === 'Plot'
+    const canvas = plot
+      ? document.querySelector<HTMLCanvasElement>('#overlay')!
+      : this.stage.renderer.domElement
     return {
       resolution: canvas.width + ' × ' + canvas.height,
-      profile: this.stage.quality,
-      device: this.renderer,
+      profile: plot ? 'Native' : this.stage.quality,
+      device: plot ? 'Canvas 2D projection' : this.renderer,
       camera: this.mode,
       milliseconds: total,
       frames: this.times.length,

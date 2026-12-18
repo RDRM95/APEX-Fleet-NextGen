@@ -159,7 +159,7 @@ function launch(c: Config, rec?: Recording) {
       s.select([id], e.shiftKey)
       sound.ui('select')
     } else {
-      if (stage.mode !== 'Tactical') view('Tactical')
+      if (!stage.tactical) view('Tactical')
       stage.center.copy(point)
     }
     hudTime = 0
@@ -186,6 +186,7 @@ function view(which: View) {
     game.lock = -1
   }
   stage.setView(which, game.sim.ships.length)
+  overlay.ctx.canvas.hidden = hidden && which !== 'Plot'
   cancelMove()
   hudTime = 0
   el('advanced').hidden = true
@@ -251,7 +252,7 @@ function measure(now: number) {
   ${row('Average', result.fps.toFixed(2) + ' FPS')}
   ${row('Frame time · median', result.median.toFixed(2) + ' ms')}
   ${row('Frame time · 95th percentile', result.p95.toFixed(2) + ' ms')}
-  ${row('Mean draw calls', result.calls.toFixed(1))}
+  ${row('Mean WebGL draw calls', result.calls.toFixed(1))}
   ${row('Battle time', result.simSeconds.toFixed(2) + ' s at ' + result.speed + '×')}
   <p id="rendererName"></p>
   <div class="row"><button data-action="measure">Run again</button><button class="gold" data-action="close">Done</button></div>`,
@@ -278,15 +279,15 @@ function help() {
     'Command guide',
     `
    <p>Hold the field by destroying the opposing fleet or forcing its withdrawal. Your ships fight on their own until you give orders. Pause to plan.</p>
-   ${row('Pause · change speed', 'Space · [ ]')}${row('Cameras · hide HUD', '1 – 5 · H')}
+   ${row('Pause · change speed', 'Space · [ ]')}${row('Cameras · hide HUD', '1 – 6 · H')}
    ${row('Save 2160p still without HUD', 'P')}
    ${row('Select · add · follow', 'Click · Shift · double-click')}
-   ${row('Tactical box selection', 'Left drag')}
+   ${row('Tactical or Plot box selection', 'Left drag')}
    ${row('Orbit · zoom', 'Right drag · wheel')}
    ${row('Tactical move · focus · escort', 'Right-click space · foe · ally')}
    ${row('Set altitude in Move mode', 'M then wheel')}
    ${row('Select coalition · roster', 'Tab · L')}
-   ${row('Assign · recall group', 'Ctrl · Shift + 1–9')}
+   ${row('Assign · recall group', 'Hold G · Shift + 1–9')}
    ${row('Radar selection · order', 'Click · right-click')}
    ${row('Hold · engage', 'X · V')}
    ${row('Pan or free flight', 'WASD · RF · Shift')}
@@ -294,7 +295,7 @@ function help() {
    ${row('Throttle · yaw · stop', 'W/S · A/D · X')}
    ${row('Pitch · strafe · lift · roll', '↑↓ · ←→ · R/F · Q/E')}
    ${row('Lock · auto lock · fire', 'Click · T · J or hold mouse')}
-   <p>Press 3 to look around the bridge. Drag to look and double-click empty space to centre. You can take command of either side. At the helm, centre a contact in your forward arc before firing.</p>
+   <p>Press 6 for a lighter command plot with range rings and altitude lines. Press 3 to look around the bridge. Drag to look and double-click empty space to centre. You can take command of either side. At the helm, centre a contact in your forward arc before firing.</p>
    <h3>Successful Refuse</h3><p>In Prime / APEX, Shepard survives, earlier mobilisation unites the coalition, and the Black Fleet joins the defence. No Crucible ends the battle for you. Baseline 2186 removes the refits for comparison. Combat values are simulation estimates.</p>
    <small>Unofficial fan simulation · original geometry and sound</small>`,
   )
@@ -366,13 +367,13 @@ function action(id: string) {
   }
   if (id.startsWith('wing-') && s) {
     s.group(+id.slice(5))
-    view('Tactical')
+    if (!stage.tactical) view('Tactical')
     return
   }
   if (id.startsWith('ship-') && s) {
     s.select([+id.slice(5)])
     close()
-    view('Follow')
+    if (stage.mode !== 'Plot') view('Follow')
     return
   }
   switch (id) {
@@ -452,7 +453,7 @@ function action(id: string) {
     case 'hud':
       hidden = !hidden
       ui.hidden = hidden
-      overlay.ctx.canvas.hidden = hidden
+      overlay.ctx.canvas.hidden = hidden && stage.mode !== 'Plot'
       if (hidden) el('toast').className = ''
       break
     case 'manifest':
@@ -460,11 +461,11 @@ function action(id: string) {
       break
     case 'all':
       s?.group(-1)
-      view('Tactical')
+      if (!stage.tactical) view('Tactical')
       break
     case 'move':
       if (s) {
-        if (stage.mode !== 'Tactical') view('Tactical')
+        if (!stage.tactical) view('Tactical')
         moving = true
         height = s.ship.y
         updateMarker()
@@ -622,7 +623,7 @@ function activatePointer(x: number, y: number, button: number, add: boolean) {
     if (id >= 0) {
       if (id !== s.focus)
         command({ order: s.ship.side === s.sim.ships[id].side ? 'escort' : 'focus', target: id })
-    } else if (stage.mode === 'Tactical') {
+    } else if (stage.tactical) {
       const hit = stage.destination(x, y, s.ship.y)
       if (hit) command({ order: 'move', point: { x: hit.x, y: hit.y, z: hit.z } })
     }
@@ -668,9 +669,9 @@ function pointerEvents() {
         stage.yardAngle += dx * 0.008
         stage.yardTilt = Math.max(-1.56, Math.min(1.56, stage.yardTilt + dy * 0.008))
       }
-    } else if (stage.mode === 'Tactical' && pointer.button === 0 && !moving) {
+    } else if (stage.tactical && pointer.button === 0 && !moving) {
       overlay.box = { x: pointer.x, y: pointer.y, w, h }
-    } else if (pointer.button === 1 && stage.mode === 'Tactical') {
+    } else if (pointer.button === 1 && stage.tactical) {
       stage.pan(-dx, 0, -dy, 0.002)
     } else if (!game.helm || pointer.button !== 0) stage.rotate(dx, dy)
   }
@@ -730,10 +731,10 @@ function keyboard() {
       else menu('operations')
       return
     }
-    if (!modal && s && /^Digit[1-9]$/.test(code) && (e.ctrlKey || e.shiftKey)) {
+    if (!modal && s && /^Digit[1-9]$/.test(code) && (e.ctrlKey || e.shiftKey || keys.has('KeyG'))) {
       e.preventDefault()
       if (e.repeat) return
-      if (e.ctrlKey) {
+      if (e.ctrlKey || keys.has('KeyG')) {
         groups.set(code, [...s.selection])
         notify('Assigned group ' + code[5])
       } else {
@@ -761,6 +762,10 @@ function keyboard() {
       return
     }
     if (!s) {
+      if (code === 'Digit6' && page === 'operations' && !e.repeat) {
+        action('deploy')
+        view('Plot')
+      }
       if (page === 'shipyard' && code.startsWith('Arrow')) action(code === 'ArrowLeft' ? 'prev' : 'next')
       else if (code === 'Enter' && !e.repeat)
         ui.querySelector<HTMLButtonElement>('[data-action=deploy]')?.click()
@@ -778,7 +783,7 @@ function keyboard() {
       KeyB: 'view-2',
     }
     if (shortcuts[code]) action(shortcuts[code])
-    if (/^Digit[1-5]$/.test(code)) view(views[Number(code[5]) - 1])
+    if (/^Digit[1-6]$/.test(code)) view(views[Number(code[5]) - 1])
     if (code === 'BracketLeft' || code === 'BracketRight') {
       s.speed =
         speeds[
@@ -866,9 +871,9 @@ function frame(now: number) {
       }
     }
     const extra = Math.min(acc, DT)
-    const subject = stage.battle(sim, s.ship, extra, s.helm)
+    const subject = stage.battle(sim, s.ship, extra, s.helm, photo)
     sound.update(stage.camera, subject, events, stage.mode === 'Bridge', paused, dt)
-    overlay.paint(s, stage, extra, hidden, marker)
+    overlay.paint(s, stage, extra, hidden, marker, events)
     if (now >= hudTime && !hidden) {
       refreshHud(s, stage, subject, moving, fps, prefs.perf)
       if (!s.helm && stage.mode !== 'Director' && stage.mode !== 'Bridge') scope.draw(s, stage)

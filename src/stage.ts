@@ -7,7 +7,7 @@ import { Effects } from './effects'
 import { sideOf } from './catalog'
 import type { Ship, Simulation, Config, Kind, Vec } from './types'
 
-export const views = ['Tactical', 'Follow', 'Bridge', 'Director', 'Free'] as const
+export const views = ['Tactical', 'Follow', 'Bridge', 'Director', 'Free', 'Plot'] as const
 export type View = (typeof views)[number]
 export type Scale = 'native' | 'ultra' | 'balanced' | 'eco'
 const orbit = new T.Vector3(),
@@ -68,6 +68,9 @@ export class Stage {
   private shot = -1
   private subject = 0
   mode: View = 'Follow'
+  get tactical() {
+    return this.mode === 'Tactical' || this.mode === 'Plot'
+  }
   center = new T.Vector3()
   distance = 1.55
   turn = -0.45
@@ -119,6 +122,7 @@ export class Stage {
   }
   setView(view: View, count: number) {
     const c = this.camera
+    const preserveOrbit = this.tactical && this.mode !== view
     this.mode = view
     this.zoom = 1
     this.pitch = 0
@@ -129,7 +133,7 @@ export class Stage {
       this.distance = 1.6
     }
     if (view === 'Director') this.shot = -1
-    if (view === 'Tactical') {
+    if (this.tactical && !preserveOrbit) {
       this.center.set(0, 0, 0)
       this.turn = -0.62
       this.elevation = 0.67
@@ -154,7 +158,7 @@ export class Stage {
   wheel(delta: number) {
     const k = Math.exp(clamp(delta, -250, 250) * 0.0015)
     if (this.mode === 'Follow') this.distance = clamp(this.distance * k, 0.72, 38)
-    else if (this.mode === 'Tactical') this.distance = clamp(this.distance * k, 0.12, 160)
+    else if (this.tactical) this.distance = clamp(this.distance * k, 0.12, 160)
     else this.zoom = clamp(this.zoom * k, 0.22, 1.3)
   }
   pan(x: number, y: number, z: number, dt: number) {
@@ -163,7 +167,7 @@ export class Stage {
       c.translateX(x * dt * 7)
       c.translateZ(z * dt * 7)
       c.position.y += y * dt * 7
-    } else if (this.mode === 'Tactical') {
+    } else if (this.tactical) {
       dir.set(x, y, z).applyAxisAngle(up, this.turn)
       this.center.addScaledVector(dir, dt * this.distance * 0.55)
     }
@@ -291,7 +295,7 @@ export class Stage {
     }
     return s
   }
-  battle(sim: Simulation, focus: Ship, extra: number, helm: boolean) {
+  battle(sim: Simulation, focus: Ship, extra: number, helm: boolean, photo = false) {
     const c = this.camera
     const time = sim.time + extra
     this.blend = this.previous === sim ? Math.min(1, extra / DT) : 1
@@ -301,6 +305,7 @@ export class Stage {
     c.near = 0.001
     c.fov = 48
     switch (this.mode) {
+      case 'Plot':
       case 'Tactical':
         c.position.copy(this.center).add(arm(this.turn, this.elevation, this.distance))
         c.lookAt(this.center)
@@ -338,13 +343,20 @@ export class Stage {
         s = this.direct(sim, time)
         break
     }
+    if (this.mode === 'Plot' && !photo) {
+      c.updateProjectionMatrix()
+      c.updateMatrixWorld()
+      this.renderer.info.reset()
+      this.fleet.visible = 0
+      return s
+    }
     this.begin(time, sim.config.scenario, sim)
     for (const unit of sim.ships) {
       if (!unit.alive || (unit === s && this.mode === 'Bridge')) continue
       this.fleet.ship(
         unit,
         predict(unit, extra, pos),
-        s === unit && this.mode !== 'Tactical',
+        s === unit && !this.tactical,
         this.attitude(unit, this.displayed),
       )
     }

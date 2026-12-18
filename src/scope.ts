@@ -22,7 +22,7 @@ export class Scope {
   }
   draw(s: Session, stage: Stage) {
     const g = this.ctx
-    const at = stage.mode === 'Tactical' ? stage.center : s.ship
+    const at = stage.tactical ? stage.center : s.ship
     this.px = at.x
     this.pz = at.z
     stage.camera.getWorldDirection(heading)

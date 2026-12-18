@@ -1,7 +1,9 @@
 import { Vector3, Matrix4, Quaternion } from 'three'
 import type { Stage } from './stage'
 import type { Session } from './session'
-import type { Ship, Vec } from './types'
+import { Plot } from './plot'
+import { Traces } from './traces'
+import type { SimEvent, Vec } from './types'
 const attitude = new Quaternion(),
   p = new Vector3(),
   proj = new Matrix4()
@@ -10,6 +12,8 @@ const amber = '#ffc76e',
   red = '#ff8072'
 export type Box = { x: number; y: number; w: number; h: number }
 export class Overlay {
+  private chart = new Plot()
+  private traces = new Traces()
   ctx: CanvasRenderingContext2D
   box?: Box
   hover = -1
@@ -54,18 +58,23 @@ export class Overlay {
       )
       .map((s) => s.id)
   }
-  paint(s: Session, stage: Stage, extra: number, hidden: boolean, marker: Vec | null) {
+  paint(s: Session, stage: Stage, extra: number, hidden: boolean, marker: Vec | null, events: SimEvent[]) {
     const g = this.ctx,
       w = innerWidth,
       h = innerHeight,
       c = stage.camera
-    const tactical = stage.mode === 'Tactical',
+    const tactical = stage.tactical,
+      plot = stage.mode === 'Plot',
       helm = s.helm
     const focal = h * 0.5 * c.projectionMatrix.elements[5]
     this.clear()
     this.radius.fill(0)
     if (stage.mode === 'Director') return
     proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+    if (plot) {
+      this.chart.draw(g, stage, s, extra)
+      this.traces.draw(g, proj, events, s.sim.time + extra)
+    }
     const n = s.sim.ships.length
     let labels = 0
     g.lineWidth = 1.4
@@ -81,11 +90,59 @@ export class Overlay {
       const r = (this.radius[i] = Math.max(3, (u.spec.length * focal * 0.5) / c.position.distanceTo(u)))
       const selected = s.selection.has(i),
         primary = i === s.focus || i === this.hover || u === target
-      if (hidden || (!primary && !tactical)) continue
+      if ((!plot && hidden) || (!primary && !tactical)) continue
       const color = selected ? amber : u.side ? red : blue
+      if (plot) {
+        // Distant craft remain individually pickable. For larger ships plot
+        // their true elevation and project a short vector along the bow.
+        if (!primary && n > 900 && (!selected || s.selection.size > 300)) {
+          const d = u.wing === 0 ? 3.5 : u.wing === 4 ? 1.55 : 2.4
+          if (g.fillStyle !== color) g.fillStyle = color
+          g.fillRect(x - d / 2, y - d / 2, d, d)
+          continue
+        }
+        if (stage.showGrid && (primary || n < 310 || selected)) {
+          p.set(u.x + u.vx * extra, 0, u.z + u.vz * extra).applyMatrix4(proj)
+          if (p.z <= 1 && p.z >= -1) {
+            const a = (p.x + 1) * w * 0.5,
+              b = (1 - p.y) * h * 0.5
+            g.strokeStyle = color + (primary ? 'a9' : '48')
+            g.lineWidth = 1
+            g.beginPath()
+            g.moveTo(x, y)
+            g.lineTo(a, b)
+            g.stroke()
+            g.fillStyle = color + '87'
+            g.fillRect(a - 1, b - 1, 2, 2)
+          }
+        }
+        const size = primary ? 8 : u.wing === 0 ? 6.5 : u.wing === 4 ? 2.3 : 4.4
+        p.set(0, 0, -0.08).applyQuaternion(stage.attitude(u, attitude)).add(u)
+        p.x += u.vx * extra
+        p.y += u.vy * extra
+        p.z += u.vz * extra
+        p.applyMatrix4(proj)
+        const a = (p.x + 1) * w * 0.5 - x,
+          b = (1 - p.y) * h * 0.5 - y
+        const length = Math.hypot(a, b)
+        const dx = length > 1e-7 ? (size * a) / length : 0,
+          dy = length > 1e-7 ? (size * b) / length : -size
+        g.fillStyle = color
+        g.beginPath()
+        g.moveTo(x + dx * 1.45, y + dy * 1.45)
+        g.lineTo(x - dx * 0.8 - dy * 0.74, y - dy * 0.8 + dx * 0.74)
+        g.lineTo(x - dx * 0.46, y - dy * 0.46)
+        g.lineTo(x - dx * 0.8 + dy * 0.74, y - dy * 0.8 - dx * 0.74)
+        g.closePath()
+        g.fill()
+        if (!primary || hidden) continue
+        g.lineWidth = 1.4
+      }
       g.strokeStyle = g.fillStyle = color
       const scale = primary
-        ? Math.max(10, Math.min(r + 4, 38))
+        ? plot
+          ? 15
+          : Math.max(10, Math.min(r + 4, 38))
         : selected
           ? 5
           : n > 900
@@ -119,7 +176,12 @@ export class Overlay {
       }
       g.stroke()
       if (primary && labels++ < 4) {
-        const txt = u.name + '  ' + c.position.distanceTo(u).toFixed(1) + ' km'
+        const txt =
+          u.name +
+          (plot
+            ? '  Y ' + (u.y >= 0 ? '+' : '') + u.y.toFixed(1)
+            : '  ' + c.position.distanceTo(u).toFixed(1)) +
+          ' km'
         const len = g.measureText(txt).width
         const lx = Math.max(4, Math.min(w - len - 12, x + scale + 4))
         g.fillStyle = '#040b15d9'

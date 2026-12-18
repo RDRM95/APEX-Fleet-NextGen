@@ -4,7 +4,8 @@ import { openGame } from './browser.mjs'
 import { writeFile } from 'node:fs/promises'
 const width = Number(process.env.WIDTH || 1280)
 const height = Math.round((width * 9) / 16)
-const frames = Number(process.env.FRAMES || 20)
+const plot = process.argv.includes('--plot')
+const frames = Number(process.env.FRAMES || (plot ? 120 : 20))
 const { p, browser, check, snap } = await openGame(width, height, { software: !process.env.HARDWARE })
 try {
   const details = await p.locator('#space').evaluate((canvas) => {
@@ -21,8 +22,11 @@ try {
   const click = (id) => p.locator('[data-action="' + id + '"]').evaluate((b) => b.click())
   const capture = async (count, mode) => {
     await p.locator('#count').selectOption(String(count))
-    await click('deploy')
+    if (plot) await p.locator('#count').blur()
+    else await click('deploy')
     await p.keyboard.press(String(mode))
+    const label = mode === 6 ? 'Plot' : mode === 1 ? 'Tactical' : 'Follow'
+    await p.locator('.battle.' + label).waitFor()
     const result = await p.evaluate(async (frames) => {
       const values = []
       const wait = () => new Promise((resolve) => requestAnimationFrame(() => resolve(performance.now())))
@@ -54,20 +58,25 @@ try {
     await p.keyboard.press('Space')
     await p.keyboard.press('h')
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-    await snap('scene-' + count)
+    await snap((plot ? 'plot-' : 'scene-') + count)
     await p.keyboard.press('h')
     await p.keyboard.press('Escape')
     await click('operations')
-    return { count, camera: mode === 1 ? 'Tactical' : 'Follow', ...result }
+    return { count, camera: label, ...result }
   }
   const runs = []
-  for (const count of (process.env.COUNTS || '128,4096').split(',').map(Number)) {
-    runs.push(await capture(count, count > 128 ? 1 : 2))
+  for (const count of (process.env.COUNTS || (plot ? '128,4096,8192' : '128,4096')).split(',').map(Number)) {
+    runs.push(await capture(count, plot ? 6 : count > 128 ? 1 : 2))
     await writeFile(
-      'artifacts/frames.json',
+      plot ? 'artifacts/plot.json' : 'artifacts/frames.json',
       JSON.stringify(
         {
-          details,
+          details: {
+            ...details,
+            rendering: plot
+              ? 'Canvas 2D projection of the 3D simulation, WebGL inactive during timing'
+              : 'WebGL 2',
+          },
           method:
             'Five warmup frames then real RAF intervals with native resolution and HUD. Includes simulation, rendering and UI. Headless browser, no manual clock.',
           runs,
