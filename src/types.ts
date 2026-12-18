@@ -1,4 +1,4 @@
-export const kinds = ['dreadnought','cruiser','frigate','carrier','fighter','agincourt','turian','asari','phantom','reaper','destroyer','oculus','collector'] as const
+export const kinds = ['geth','valkyrie','harbinger','dreadnought','cruiser','frigate','carrier','fighter','agincourt','turian','asari','phantom','reaper','destroyer','oculus','collector'] as const
 export type Kind=typeof kinds[number]
 export type Vec={x:number,y:number,z:number}
 export type Side=0|1 // Coalition / Harvest
