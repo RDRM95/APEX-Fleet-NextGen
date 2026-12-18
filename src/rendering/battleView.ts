@@ -14,6 +14,7 @@ import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
 import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
+import { createRefit } from './refit';
 import { finishHull } from './finish';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
 import { detailReach } from '@/core/hardwareProfile';
@@ -72,6 +73,7 @@ export interface ShipVisual {
   emberMats?: THREE.MeshStandardMaterial[];
   /** Current level of detail. */
   lod: LodLevel;
+  refit?: THREE.Group;
   reaperRig?: ReaperRig;
   /** Eased glow of the weapon emitter, 0 to 1 (render state). */
   emitterCharge?: number;
@@ -431,6 +433,7 @@ export class BattleView {
     // (71 hulls) took 356 draw calls where the Final Battle (278) took 134.
     let far = 0;
     let articulatedHeroes = 0;
+    let refitCount = 0;
     let nearVisuals = 0;
     this.lodCounts = { full: 0, reduced: 0, point: 0 };
     this.instances.begin(sim.ships, sim.time);
@@ -502,6 +505,22 @@ export class BattleView {
       this.applyLod(v, level);
       v.built.group.visible = true;
       nearVisuals++;
+      // Keep close-up fittings off the instanced path. Only a limited
+      // number of nearby models need to carry them, regardless of fleet size.
+      const quality=this.settings.quality;
+      const refitRange=lengthUnits*(quality==='ultra'?23:quality==='high'?13:8);
+      const close=quality!=='low' && level==='full' && onScreen && (
+        this.followId===ship.id || (distanceSquared<refitRange*refitRange && refitCount<(quality==='ultra'?28:12))
+      );
+      if (close) {
+        refitCount++;
+        if(!v.refit) {
+          v.refit=createRefit(ship.classId);
+          v.built.group.add(v.refit);
+          if(v.damage)damageHull(v.refit,v.damage);
+        }
+      }
+      if(v.refit)v.refit.visible=close;
       if (v.reaperRig) {
         const detailRange = Math.max(55, lengthUnits * 10);
         const detailed = articulatedHeroes < 24 && (priority ||
@@ -787,6 +806,10 @@ export class BattleView {
     for (const { mat, base } of v.driveMats ?? []) mat.emissiveIntensity = base * look.drive;
     if (look.drive < 1) for (const gl of v.glows) (gl.material as THREE.SpriteMaterial).opacity *= look.drive;
     if (v.plume) v.plume.userData.fade = look.drive;
+    if(v.refit?.visible) {
+      const optics=v.refit.getObjectByName('refit-optics');
+      if(optics)optics.visible=look.lights>.22;
+    }
     if (ship.role === 'fighter') return;
     const wounds = woundCount(damage);
     if (wounds < look.wounds && (v.scars ?? 0) < look.wounds + 4 && this.surfaceCasts < SURFACE_CASTS_A_FRAME) {

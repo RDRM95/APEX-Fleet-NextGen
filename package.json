@@ -18,6 +18,7 @@
     "check:remaster": "node scripts/remaster-check.mjs",
     "play": "vite --host 127.0.0.1 --port 5186 --open /?profile=local-gpu",
     "art:portraits": "node scripts/ship-portraits.mjs",
+    "art:gallery": "node scripts/refit-gallery.mjs",
     "art:operations": "node scripts/operations-art.mjs"
   },
   "dependencies": {

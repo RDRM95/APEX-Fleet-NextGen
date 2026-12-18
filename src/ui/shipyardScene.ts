@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { instantiateShip } from '@/rendering/ships';
+import { createRefit } from '@/rendering/refit';
 import { finishHull } from '@/rendering/finish';
 import type { ShipClassDef } from '@/data/types';
 
 export const lighting = {
-  dock:  { label: 'Dock light', key: 0xffefda, edge: 0x79bfff, fill: 0xbcd5ff, power: 2.8, rim: 3.1, sky: 0.45 },
+  dock: { label: 'Dock light', key: 0xffefda, edge: 0x79bfff, fill: 0xbcd5ff, power: 2.45, rim: 3.6, sky: 0.34 },
   solar: { label: 'Solar rim', key: 0xffdab8, edge: 0xffac63, fill: 0x94bbff, power: 1.35, rim: 6.2, sky: 0.19 },
-  blue:  { label: 'Blue hour', key: 0x9acbff, edge: 0x55f5ff, fill: 0x6d7ebf, power: 1.35, rim: 4.8, sky: 0.14 },
+  blue: { label: 'Blue hour', key: 0x9acbff, edge: 0x55f5ff, fill: 0x6d7ebf, power: 1.35, rim: 4.8, sky: 0.14 },
   white: { label: 'Inspection', key: 0xffffff, edge: 0xffffff, fill: 0xffffff, power: 2.6, rim: 1.8, sky: 0.92 },
 };
 export type Lighting = keyof typeof lighting;
@@ -27,8 +28,16 @@ export class ShipyardScene {
   private parts: THREE.BufferGeometry[] = [];
   private points = new Float32Array(0);
   private metres = 0;
+  private refit?: THREE.Group;
+  private compareBase = false;
+  private halos?: THREE.SpriteMaterial;
+  private readonly haloMap: THREE.CanvasTexture;
 
-  constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext,
+    shadows = true,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -37,9 +46,43 @@ export class ShipyardScene {
     this.scene.add(this.rig, this.camera, new THREE.HemisphereLight(0xc3dbff, 0x514252, 0.42));
     // Lights orbit with the viewer so the side away from the key still reads.
     this.camera.add(this.key, this.rim, this.fill);
-    this.key.position.set(-2.5, 4.8, 0.9);
+    this.key.position.set(-1.8, 4.8, 0.28);
     this.rim.position.set(2.6, 1.9, -7.2);
     this.fill.position.set(2.1, -1.2, 1.5);
+    const card = document.createElement('canvas');
+    card.width = card.height = 96;
+    const ctx = card.getContext('2d')!;
+    const gradient = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    for (const [t, c] of [
+      [0, '#ffffffff'],
+      [0.12, '#ffffffb5'],
+      [0.21, '#ffffff70'],
+      [0.45, '#ffffff28'],
+      [1, '#ffffff00'],
+    ] as const)
+      gradient.addColorStop(t, c);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 96, 96);
+    this.haloMap = new THREE.CanvasTexture(card);
+    if (shadows) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.key.castShadow = true;
+      const px = Math.min(this.renderer.capabilities.maxTextureSize, 2048);
+      this.key.shadow.mapSize.set(px, px);
+      Object.assign(this.key.shadow.camera, {
+        near: 0.1,
+        far: 15,
+        left: -0.75,
+        right: 0.75,
+        top: 0.75,
+        bottom: -0.75,
+      });
+      this.key.shadow.camera.updateProjectionMatrix();
+      this.key.shadow.normalBias = 0.00052;
+      this.key.shadow.bias = -0.000024;
+      this.key.shadow.intensity = 0.8;
+    }
     this.setLight('dock');
     if (context.getExtension('EXT_color_buffer_float')) {
       const generator = new THREE.PMREMGenerator(this.renderer);
@@ -61,7 +104,7 @@ export class ShipyardScene {
     this.rim.color.setHex(l.edge);
     this.rim.intensity = l.rim;
     this.fill.color.setHex(l.fill);
-    this.fill.intensity = id === 'white' ? 1.45 : 0.66;
+    this.fill.intensity = id === 'white' ? 1.45 : 0.49;
     this.scene.environmentIntensity = l.sky;
   }
 
@@ -77,6 +120,9 @@ export class ShipyardScene {
   };
 
   private releaseHull(): void {
+    this.halos?.dispose();
+    this.halos = undefined;
+    this.refit = undefined;
     this.rig.clear();
     for (const part of this.parts) part.dispose();
     this.parts.length = 0;
@@ -85,15 +131,18 @@ export class ShipyardScene {
 
   select(ship: ShipClassDef): void {
     this.releaseHull();
-    const { group } = instantiateShip(ship.id);
+    const built = instantiateShip(ship.id);
+    const { group } = built;
     const box = new THREE.Box3().setFromObject(group, true);
     const size = box.getSize(new THREE.Vector3());
     const extent = Math.max(size.x, size.y, size.z);
     if (!(extent > 0 && size.z > 0)) throw new Error('Empty ship template');
     // Use the catalogue length even when the battle camera enlarges fighters.
-    this.metres = ship.lengthM.value * extent / size.z;
+    this.metres = (ship.lengthM.value * extent) / size.z;
     this.rig.scale.setScalar(1 / extent);
     box.getCenter(this.rig.position).multiplyScalar(-1 / extent);
+    this.refit = createRefit(ship.id);
+    group.add(this.refit);
     this.rig.add(group);
     this.rig.updateMatrixWorld(true);
 
@@ -102,28 +151,65 @@ export class ShipyardScene {
     // two scalar components per vertex for exact orthographic framing.
     const vertices: number[] = [];
     const p = new THREE.Vector3();
-    group.traverse(node => {
+    group.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       const part = node.geometry.clone();
       this.parts.push(part);
       node.geometry = part;
-      node.material = Array.isArray(node.material) ? node.material.map(this.material) : this.material(node.material);
+      node.material = Array.isArray(node.material)
+        ? node.material.map(this.material)
+        : this.material(node.material);
+      node.castShadow = !node.name.match(/windows|optic|lights|engine/);
+      node.receiveShadow = node.castShadow;
+      // Framing and scale follow the original catalogue hull in both views.
+      if (node.parent === this.refit) return;
       const positions = part.getAttribute('position');
-      for (let i=0; i<positions.count; i++) {
+      for (let i = 0; i < positions.count; i++) {
         p.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld);
         vertices.push(p.x, p.y, p.z);
       }
     });
     finishHull(group);
     this.points = Float32Array.from(vertices);
+    if (ship.faction !== 'reaper' && built.engineNodes.length) {
+      this.halos = new THREE.SpriteMaterial({
+        map: this.haloMap,
+        color: built.glowColor,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+        opacity: 0.75,
+      });
+      built.engineNodes.forEach((point, i) => {
+        const sp = new THREE.Sprite(this.halos);
+        sp.position.copy(point);
+        sp.position.z -= built.lengthUnits * 0.004;
+        sp.scale.setScalar(
+          (built.glowScales?.[i] ?? 1) * built.lengthUnits * (ship.role === 'fighter' ? 0.21 : 0.118),
+        );
+        this.refit!.add(sp);
+      });
+    }
+    this.refit.visible = !this.compareBase;
+  }
+
+  setOriginal(original: boolean) {
+    this.compareBase = original;
+    if (this.refit) this.refit.visible = !original;
   }
 
   draw(yaw: number, tilt: number, zoom: number): number {
     const { width, height } = this.canvas.getBoundingClientRect();
     if (!width || !height || !this.points.length) return 0;
     const limit = this.renderer.capabilities.maxTextureSize;
-    const ratio = Math.min(window.devicePixelRatio || 1, limit / Math.max(width, height), Math.sqrt(9_000_000 / (width * height)));
-    const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
+    const ratio = Math.min(
+      window.devicePixelRatio || 1,
+      limit / Math.max(width, height),
+      Math.sqrt(9_000_000 / (width * height)),
+    );
+    const w = Math.max(1, Math.round(width * ratio)),
+      h = Math.max(1, Math.round(height * ratio));
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false);
 
     const c = this.camera;
@@ -132,25 +218,28 @@ export class ShipyardScene {
     c.position.set(0, 0, 3).applyQuaternion(c.quaternion);
     c.updateMatrixWorld();
     const m = c.matrixWorld.elements;
-    let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+    let left = Infinity,
+      right = -Infinity,
+      top = -Infinity,
+      bottom = Infinity;
     const p = this.points;
-    for (let i=0; i<p.length; i+=3) {
-      const x = p[i]*m[0] + p[i+1]*m[1] + p[i+2]*m[2];
-      const y = p[i]*m[4] + p[i+1]*m[5] + p[i+2]*m[6];
-      left = Math.min(left,x);
-      right = Math.max(right,x);
-      bottom = Math.min(bottom,y);
-      top = Math.max(top,y);
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2];
+      const y = p[i] * m[4] + p[i + 1] * m[5] + p[i + 2] * m[6];
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
     }
     const aspect = width / height;
-    const span = Math.max((right-left) / (aspect * 0.86), (top-bottom) / 0.84) / zoom;
+    const span = Math.max((right - left) / (aspect * 0.86), (top - bottom) / 0.84) / zoom;
     c.left = (left + right - span * aspect) / 2;
     c.right = c.left + span * aspect;
     c.bottom = (bottom + top - span) / 2;
     c.top = c.bottom + span;
     c.updateProjectionMatrix();
     this.renderer.render(this.scene, c);
-    return this.metres * span / this.canvas.clientHeight;
+    return (this.metres * span) / this.canvas.clientHeight;
   }
 
   dispose(): void {
@@ -158,6 +247,8 @@ export class ShipyardScene {
     for (const material of this.materials.values()) material.dispose();
     this.materials.clear();
     this.reflection?.dispose();
+    this.haloMap.dispose();
+    this.key.shadow.dispose();
     this.scene.clear();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

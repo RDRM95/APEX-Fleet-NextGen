@@ -17,7 +17,9 @@ const clamp = (v: number, min: number, max: number): number => Math.min(max, Mat
  * only draws on demand. An optional turntable pauses when scrolled offscreen. */
 export function createShipyard() {
   const canvas = el('canvas', {
-    'data-shipyard': '', tabIndex: 0, 'aria-label': '3D ship view',
+    'data-shipyard': '',
+    tabIndex: 0,
+    'aria-label': '3D ship view',
     'aria-description': 'Arrow keys orbit. Plus and minus zoom. Home restores the original view.',
   });
   const scale = el('span', { class: 'yard-scale' });
@@ -31,9 +33,14 @@ export function createShipyard() {
 
   let current: ShipClassDef;
   let scene: ShipyardScene | undefined;
-  let yaw = 0, tilt = 0, zoom = 1;
-  let spinning = false, visible = true, disposed = false;
-  let frame = 0, previous = 0;
+  let yaw = 0,
+    tilt = 0,
+    zoom = 1;
+  let spinning = false,
+    visible = true,
+    disposed = false;
+  let frame = 0,
+    previous = 0;
   let chosen: View | 'free' = 'quarter';
 
   function unavailable(text: string) {
@@ -54,7 +61,7 @@ export function createShipyard() {
   function draw(time: number) {
     frame = 0;
     if (!scene || disposed || !visible || document.hidden) return;
-    if (spinning) yaw += Math.min(0.05, (time - previous) / 1000) * 0.30;
+    if (spinning) yaw += Math.min(0.05, (time - previous) / 1000) * 0.3;
     previous = time;
     try {
       const metresPerPixel = scene.draw(yaw, tilt, zoom);
@@ -62,7 +69,7 @@ export function createShipyard() {
         const target = metresPerPixel * Math.min(110, canvas.clientWidth * 0.19);
         const decade = 10 ** Math.floor(Math.log10(target));
         const interval = decade * (target >= 5 * decade ? 5 : target >= 2 * decade ? 2 : 1);
-        scale.style.width = (interval / metresPerPixel) + 'px';
+        scale.style.width = interval / metresPerPixel + 'px';
         const label = fmtNum(interval, 3) + ' m';
         if (scale.textContent !== label) scale.textContent = label;
         element.dataset.state = 'ready';
@@ -97,7 +104,7 @@ export function createShipyard() {
     chosen = 'free';
     spinning = false;
     yaw -= x;
-    tilt = clamp(tilt+y, -Math.PI/2, Math.PI/2);
+    tilt = clamp(tilt + y, -Math.PI / 2, Math.PI / 2);
     markView();
   }
   function magnify(factor: number) {
@@ -111,21 +118,46 @@ export function createShipyard() {
   }
 
   function action(id: string, label: string, title: string, run: () => void) {
-    return el('button', { type: 'button', 'data-yard-action': id, title, 'aria-label': title, onclick: run }, label);
+    return el(
+      'button',
+      { type: 'button', 'data-yard-action': id, title, 'aria-label': title, onclick: run },
+      label,
+    );
   }
-  const buttons = (Object.keys(views) as View[]).map(view => el('button', {
-    type: 'button', 'data-yard-view': view, onclick: () => preset(view),
-  }, views[view][0]));
+  const buttons = (Object.keys(views) as View[]).map((view) =>
+    el(
+      'button',
+      {
+        type: 'button',
+        'data-yard-view': view,
+        onclick: () => preset(view),
+      },
+      views[view][0],
+    ),
+  );
   const minus = action('zoom-out', '−', 'Zoom out', () => magnify(0.8));
   const plus = action('zoom-in', '+', 'Zoom in', () => magnify(1.25));
+  const model = el('select', { 'aria-label': 'Model detail', 'data-yard-model': '' }, [
+    el('option', { value: 'refit' }, 'Remaster'),
+    el('option', { value: 'base' }, 'Base hull'),
+  ]);
+  model.addEventListener('change', () => {
+    scene?.setOriginal(model.value === 'base');
+    element.dataset.model = model.value;
+    schedule();
+  });
+  element.dataset.model = 'refit';
   const spin = action('spin', 'Spin', 'Rotate automatically', () => {
     spinning = !spinning;
     chosen = 'free';
     previous = performance.now();
     markView();
   });
-  const light = el('select', { 'data-yard-light': '', 'aria-label': 'Shipyard lighting' },
-    Object.entries(lighting).map(([id, option]) => el('option', { value: id }, option.label)));
+  const light = el(
+    'select',
+    { 'data-yard-light': '', 'aria-label': 'Shipyard lighting' },
+    Object.entries(lighting).map(([id, option]) => el('option', { value: id }, option.label)),
+  );
   light.addEventListener('change', () => {
     scene?.setLight(light.value as Lighting);
     schedule();
@@ -155,59 +187,86 @@ export function createShipyard() {
   element.append(
     el('div', { class: 'yard-stage' }, [
       el('div', { class: 'yard-banner' }, [el('span', { class: 'yard-tag' }, '3D SHIPYARD'), name, length]),
-      canvas, message,
-      el('div', { class: 'yard-legend' }, [
-        el('span', {}, 'Drag to orbit · Scroll to zoom'), scale,
-      ]),
+      canvas,
+      message,
+      el('div', { class: 'yard-legend' }, [el('span', {}, 'Drag to orbit · Scroll to zoom'), scale]),
     ]),
     el('div', { class: 'yard-controls' }, [
       el('div', { class: 'yard-views', role: 'group', 'aria-label': 'Viewing angle' }, buttons),
       el('div', { class: 'yard-magnify' }, [minus, zoomReadout, plus]),
-      el('div', { class: 'yard-options' }, [light, spin, action('reset', 'Reset', 'Reset ship view', reset), expand]),
+      el('div', { class: 'yard-options' }, [
+        model,
+        light,
+        spin,
+        action('reset', 'Reset', 'Reset ship view', reset),
+        expand,
+      ]),
     ]),
   );
 
-  const pointers = new Map<number, {x: number; y: number}>();
+  const pointers = new Map<number, { x: number; y: number }>();
   function separation(): number {
-    const [a,b] = pointers.values();
-    return Math.hypot(a.x-b.x, a.y-b.y);
+    const [a, b] = pointers.values();
+    return Math.hypot(a.x - b.x, a.y - b.y);
   }
-  canvas.addEventListener('pointerdown', e => {
+  canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || pointers.size >= 2) return;
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.focus({ preventScroll: true });
     if (spinning) orbit(0, 0);
   });
-  canvas.addEventListener('pointermove', e => {
+  canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
     const old = pointers.size === 2 ? separation() : 0;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    p.x = e.clientX; p.y = e.clientY;
-    if (old > 0) magnify(separation()/old);
-    else orbit(dx*0.009, dy*0.009);
+    const dx = e.clientX - p.x,
+      dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (old > 0) magnify(separation() / old);
+    else orbit(dx * 0.009, dy * 0.009);
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-    canvas.addEventListener(type, e => pointers.delete(e.pointerId));
+    canvas.addEventListener(type, (e) => pointers.delete(e.pointerId));
   }
-  canvas.addEventListener('wheel', e => {
-    if (e.ctrlKey) return;
-    e.preventDefault();
-    magnify(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -160, 160) * 0.002));
-  }, {passive: false});
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey) return;
+      e.preventDefault();
+      magnify(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -160, 160) * 0.002));
+    },
+    { passive: false },
+  );
   canvas.addEventListener('dblclick', reset);
-  canvas.addEventListener('keydown', e => {
+  canvas.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.key) {
-      case 'ArrowLeft': orbit(-0.14,0); break;
-      case 'ArrowRight': orbit(0.14,0); break;
-      case 'ArrowDown': orbit(0,-0.14); break;
-      case 'ArrowUp': orbit(0,0.14); break;
-      case '+': case '=': magnify(1.25); break;
-      case '-': magnify(0.8); break;
-      case 'Home': reset(); break;
-      default: return;
+      case 'ArrowLeft':
+        orbit(-0.14, 0);
+        break;
+      case 'ArrowRight':
+        orbit(0.14, 0);
+        break;
+      case 'ArrowDown':
+        orbit(0, -0.14);
+        break;
+      case 'ArrowUp':
+        orbit(0, 0.14);
+        break;
+      case '+':
+      case '=':
+        magnify(1.25);
+        break;
+      case '-':
+        magnify(0.8);
+        break;
+      case 'Home':
+        reset();
+        break;
+      default:
+        return;
     }
     e.preventDefault();
   });
@@ -221,6 +280,7 @@ export function createShipyard() {
     if (!scene) return;
     try {
       scene.select(ship);
+      scene.setOriginal(model.value === 'base');
       element.dataset.state = 'loading';
       preset('quarter');
     } catch {
@@ -229,10 +289,13 @@ export function createShipyard() {
   }
 
   const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
-  const visibility = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(entries => {
-    visible = entries[entries.length-1].isIntersecting;
-    schedule();
-  });
+  const visibility =
+    typeof IntersectionObserver === 'undefined'
+      ? undefined
+      : new IntersectionObserver((entries) => {
+          visible = entries[entries.length - 1].isIntersecting;
+          schedule();
+        });
   const removed = new MutationObserver(() => {
     if (host.isConnected) return;
     disposed = true;
@@ -245,7 +308,7 @@ export function createShipyard() {
     scene?.dispose();
     scene = undefined;
   });
-  canvas.addEventListener('webglcontextlost', event => {
+  canvas.addEventListener('webglcontextlost', (event) => {
     if (disposed) return;
     event.preventDefault();
     unavailable('Graphics context interrupted. Waiting for the display to recover.');

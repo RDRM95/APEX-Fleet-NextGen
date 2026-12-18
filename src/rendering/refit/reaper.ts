@@ -1,0 +1,580 @@
+import * as T from 'three';
+import type { BuiltShip } from '../ships/types';
+import type { RefitKit } from './kit';
+
+// The armour follows the existing hood and mantle. Each class has a different
+// arrangement of facets, even when two of them share a mantle profile.
+const graphite = [0x363b44, 0x444a55, 0x4c525c, 0x3f444c, 0x424853];
+const shadow = 0x11151a,
+  bevel = 0x646c76,
+  oxide = 0x282e35;
+const pale = 0x6691ad;
+
+type Vertex = [number, number, number]; // along, across, relief
+type Pigment = (colour: number, lit: boolean) => number[];
+
+/**
+ * A quad in the original loft is two triangles that need not be coplanar.
+ * Split the new bevels at the very same diagonal. A bilinear approximation
+ * would cut holes in the overlaid metal, especially on the round brow.
+ */
+class Facet {
+  private readonly along: T.Vector3;
+  private readonly across: T.Vector3;
+  private readonly twist: T.Vector3;
+  private readonly lift: T.Vector3;
+  private readonly mirror: boolean;
+
+  constructor(
+    private readonly a: T.Vector3,
+    b: T.Vector3,
+    c: T.Vector3,
+    d: T.Vector3,
+    private readonly paint: Pigment,
+    thickness: number,
+    private readonly loftRange?: [number, number],
+  ) {
+    this.along = b.clone().sub(a);
+    this.across = c.clone().sub(a);
+    this.twist = d.clone().sub(c).sub(this.along);
+    this.lift = d.clone().sub(a).cross(c.clone().sub(b)).setLength(thickness);
+    this.mirror = a.x + b.x + c.x + d.x < 0;
+  }
+
+  patch(colour: number, outline: Vertex[], lit = false): void {
+    const out = this.paint(colour, lit);
+    let points: Vertex[] = this.mirror ? outline.map(([u, v, h]): Vertex => [u, 1 - v, h]).reverse() : outline;
+    // The auxiliary loft runs around a ring first, along the hull second.
+    // Work in the parent face so the bevels honour even a distant diagonal.
+    if (this.loftRange) {
+      const [a, b] = this.loftRange;
+      points = points.map(([u, v, h]): Vertex => [v, a + (b - a) * u, h]).reverse();
+    }
+    const near: Vertex[] = [],
+      far: Vertex[] = [];
+    let previous = points[points.length - 1];
+    let prevD = previous[0] + previous[1] - 1;
+    for (const p of points) {
+      const distance = p[0] + p[1] - 1;
+      if (distance * prevD < 0) {
+        const t = prevD / (prevD - distance);
+        const u = previous[0] + (p[0] - previous[0]) * t;
+        const cut: Vertex = [u, 1 - u, previous[2] + (p[2] - previous[2]) * t];
+        near.push(cut);
+        far.push(cut);
+      }
+      if (distance <= 0) near.push(p);
+      if (distance >= 0) far.push(p);
+      previous = p;
+      prevD = distance;
+    }
+    for (const polygon of [near, far]) {
+      if (polygon.length < 3) continue;
+      const verts = polygon.map(([u, v, h]) =>
+        this.a
+          .clone()
+          .addScaledVector(this.along, u)
+          .addScaledVector(this.across, v)
+          .addScaledVector(this.twist, Math.max(0, u + v - 1))
+          .addScaledVector(this.lift, h),
+      );
+      for (let i = 1; i < verts.length - 1; i++) {
+        for (const p of [verts[0], verts[i], verts[i + 1]]) out.push(p.x, p.y, p.z);
+      }
+    }
+  }
+
+  strip(colour: number, start: number, end: number, v: number, width: number, height: number, lit = false) {
+    const cut = Math.min(width * 0.4, (end - start) * 0.18);
+    this.patch(
+      colour,
+      [
+        [start, v, height],
+        [end, v, height],
+        [end - cut, v + width, height],
+        [start + cut, v + width, height],
+      ],
+      lit,
+    );
+  }
+
+  /** Clipped ends and a shallow rolled lip. The broad faces remain graphite. */
+  scale(colour: number, root: number, tip: number, width: number, skew: number) {
+    const edge: Vertex[] = [
+      [root, width, 0.08],
+      [tip - 0.09, width, 0.08],
+      [tip, 0.33, 0.08],
+      [tip - skew, 1 - width, 0.08],
+      [root + 0.1, 1 - width, 0.08],
+      [root, 0.74, 0.08],
+    ];
+    const cap = edge.map(([u, v]): Vertex => [u * 0.91 + (root + tip) * 0.045, v * 0.88 + 0.06, 0.76]);
+    for (let i = 0; i < edge.length; i++) {
+      const j = (i + 1) % edge.length;
+      this.patch(i === 0 || i === 1 ? bevel : i === 2 ? oxide : shadow, [edge[i], edge[j], cap[j], cap[i]]);
+    }
+    this.patch(colour, cap);
+  }
+}
+
+// The brow segments get long, narrow rebates. Repeating their offsets across
+// a shell makes the interrupted lines follow its leading edge as it wraps down.
+function hood(face: Facet, row: number, lane: number, tint: number, light: number) {
+  const root = row === 0 ? 0.07 : row === 4 ? 0.27 : 0.22;
+  const tip = 0.9 - 0.018 * (lane % 3);
+  face.scale(tint, root, tip, 0.047, 0.13);
+  const field = lane % 3;
+  if (field === 1) {
+    // Centred recess with overlapping leaves and a narrow raised spine.
+    face.patch(shadow, [
+      [root + 0.09, 0.22, 0.91],
+      [tip - 0.16, 0.22, 0.91],
+      [tip - 0.1, 0.41, 0.91],
+      [tip - 0.22, 0.77, 0.91],
+      [root + 0.17, 0.77, 0.91],
+    ]);
+    const pitch = (tip - root - 0.34) / 5;
+    for (let j = 0; j < 5; j++) {
+      const u = root + 0.145 + j * pitch;
+      face.patch(j % 2 ? 0x404952 : 0x343940, [
+        [u, 0.26, 1.05],
+        [u + pitch * 0.66, 0.26, 1.32],
+        [u + pitch * 0.66 + 0.034, 0.68, 1.32],
+        [u + 0.034, 0.68, 1.05],
+      ]);
+    }
+    face.strip(bevel, root + 0.09, tip - 0.125, 0.164, 0.033, 1.02);
+  } else {
+    face.strip(oxide, root + 0.085, tip - 0.12, 0.23, 0.105, 0.93);
+    face.strip(bevel, root + 0.12, tip - 0.17, 0.296, 0.027, 1.1);
+    if (field === 0) {
+      face.strip(shadow, root + 0.18, tip - 0.19, 0.65, 0.075, 0.94);
+      face.strip(0x798491, root + 0.12, tip - 0.2, 0.55, 0.034, 0.94);
+    }
+    if (row >= 3 && field === 2) {
+      // Short interrupted optics at the head. Harbinger retains amber.
+      face.strip(light, root + 0.13, tip - 0.23, 0.236, 0.077, 1.15, true);
+    } else if (row < 3 && field === 0) {
+      face.strip(pale, tip - 0.29, tip - 0.125, 0.24, 0.047, 1.14, true);
+    }
+  }
+  // Twin ridges following the original forward seam.
+  face.patch(oxide, [
+    [0.895, 0.94, 0.45],
+    [0.918, 0.07, 0.45],
+    [0.948, 0.07, 0.45],
+    [0.925, 0.94, 0.45],
+  ]);
+  face.patch(bevel, [
+    [0.907, 0.93, 0.62],
+    [0.93, 0.11, 0.62],
+    [0.938, 0.11, 0.62],
+    [0.915, 0.93, 0.62],
+  ]);
+}
+
+/** Aperture trim, centred on the original iris. The four shutter axes are clear. */
+function iris(eye: T.Vector3, radius: number, light: number, paint: Pigment): void {
+  for (let q = 0; q < 4; q++) {
+    const arc = (
+      a: number,
+      b: number,
+      r0: number,
+      r1: number,
+      z0: number,
+      z1: number,
+      colour: number,
+      lit = false,
+    ) => {
+      const out = paint(colour, lit);
+      const count = Math.ceil(13 * (b - a));
+      const point = (angle: number, r: number, z: number) => {
+        const t = (q * Math.PI) / 2 + angle;
+        out.push(eye.x + Math.cos(t) * r * radius, eye.y + Math.sin(t) * r * radius, eye.z + z * radius);
+      };
+      for (let i = 0; i < count; i++) {
+        const p = a + ((b - a) * i) / count,
+          s = a + ((b - a) * (i + 1)) / count;
+        point(p, r0, z0);
+        point(p, r1, z1);
+        point(s, r1, z1);
+        point(p, r0, z0);
+        point(s, r1, z1);
+        point(s, r0, z0);
+      }
+    };
+    arc(0.2, 1.37, 0.202, 0.217, 0.153, 0.168, bevel);
+    arc(0.2, 1.37, 0.217, 0.26, 0.168, 0.168, shadow);
+    arc(0.2, 1.37, 0.26, 0.275, 0.168, 0.151, 0x49515c);
+    arc(0.24, 1.33, 0.223, 0.243, 0.171, 0.171, light, true);
+    for (let i = 0; i < 6; i++) {
+      const p = 0.29 + i * 0.184;
+      arc(p, p + 0.063, 0.249, 0.261, 0.171, 0.171, 0x7d8792);
+    }
+  }
+}
+
+/** Axiom hulls keep their own blue-grey metal and cool light. */
+function axiomColour(hex: number, lit: boolean, id: string, ship: BuiltShip): number {
+  if (lit) return hex === pale ? 0x53a7ad : ship.glowColor;
+  const warden = id === 'axiom_warden';
+  const base = new T.Color(warden ? 0x70828f : 0x8d9fa8);
+  const highlight = new T.Color(warden ? 0xa9d1d5 : 0xc5d0d5);
+  const level = (hex >> 8) & 255;
+  return level < 55
+    ? base.multiplyScalar(Math.max(0.16, level / 55)).getHex()
+    : base.lerp(highlight, Math.min(1, (level - 55) / 32)).getHex();
+}
+
+export function reaperRefit(id: string, ship: BuiltShip, k: RefitKit): boolean {
+  if (id === 'reaper_oculus') return oculus(ship, k);
+  const auxiliary = ['collector_cruiser', 'reaper_processor', 'reaper_transport'].includes(id);
+  const axiom = id === 'axiom_warden' || id === 'axiom_ancient';
+  if (
+    !auxiliary &&
+    !axiom &&
+    !['reaper_capital', 'reaper_destroyer', 'reaper_ascendant', 'harbinger'].includes(id)
+  )
+    return false;
+  const buffers = new Map<number, number[]>();
+  const paint: Pigment = (hex, lit) => {
+    const key = lit ? hex + 0x1000000 : hex;
+    let a = buffers.get(key);
+    if (!a) {
+      a = [];
+      buffers.set(key, a);
+    }
+    return a;
+  };
+  const transform = new T.Matrix4();
+  const ready = auxiliary ? auxiliaryRefit(id, ship, k, paint) : mantle(id, ship, paint, transform);
+  if (!ready) return false;
+  for (const [key, points] of buffers) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+    g.applyMatrix4(transform);
+    const hex = key & 0xffffff,
+      lit = key >= 0x1000000;
+    k.part(g, axiom ? axiomColour(hex, lit, id, ship) : hex, lit);
+  }
+  return true;
+}
+
+function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix4): boolean {
+  const model = ship.group.getObjectByName('reaper-model-root');
+  const shell = model?.getObjectByName('carapace') as T.Mesh | undefined;
+  const eye = model?.getObjectByName('eye');
+  if (!model || !shell?.isMesh || !eye) return false;
+  const raw = shell.geometry.getAttribute('position');
+  // These landmarks come from the rig. Class-specific radii, fitted lengths
+  // and AU scale therefore need no separate table of approximate transforms.
+  const L = eye.position.z / 0.2;
+  const R = -eye.position.y / 0.85;
+  transform.compose(model.position, model.quaternion, model.scale);
+  const colour = id === 'harbinger' ? 0xe28b36 : id === 'reaper_ascendant' ? 0xaa3032 : 0xc3262a;
+  const hoodEnds = [0.05, 0.125, 0.19, 0.236, 0.269];
+  const hoodStarts = [-0.06, 0.03, 0.105, 0.17, 0.226];
+  const vec = (index: number) => new T.Vector3().fromBufferAttribute(raw, index);
+  for (let i = 0; i + 5 < raw.count; i += 6) {
+    // shell() emits (a,b,c), (b,d,c) on the outer skin. Its inner skin,
+    // turned rims and the folded ventral arms have different winding.
+    const a = vec(i),
+      b = vec(i + 1),
+      c = vec(i + 2),
+      d = vec(i + 4);
+    if (a.z >= b.z || c.z !== a.z || d.z !== b.z || !b.equals(vec(i + 3)) || !c.equals(vec(i + 5))) continue;
+    const z = a.z / L,
+      end = b.z / L;
+    const row = hoodStarts.findIndex(
+      (start, j) => Math.abs(z - start) < 0.00001 && Math.abs(end - hoodEnds[j]) < 0.00001,
+    );
+    const y = (a.y + b.y + c.y + d.y) * 0.25;
+    if (y < (row >= 0 ? -0.28 * R : 0) || end < -0.32) continue;
+    const x = Math.abs(a.x + b.x + c.x + d.x) * 0.25;
+    const lane = Math.round(Math.atan2(x, y) * 5);
+    const tint = graphite[(Math.round((z + 1) * 41) + lane) % graphite.length];
+    const thickness = Math.min(0.016 * R, a.distanceTo(c) * 0.115, b.distanceTo(d) * 0.115, (b.z - a.z) * 0.115);
+    if (thickness < 0.0001 * R) continue;
+    const face = new Facet(a, b, c, d, paint, thickness);
+    if (row >= 0) {
+      hood(face, row, lane, tint, colour);
+    } else if (end - z < 0.017) {
+      // Follow the ribs across the dark recessed banks behind the shoulders.
+      face.strip(oxide, 0.1, 0.9, 0.08, 0.84, 0.43);
+      face.strip(0x717883, 0.23, 0.53, 0.11, 0.78, 0.88);
+    } else if (Math.abs(end - z - 0.66 / 16) < 0.00001) {
+      // Interlocking flanks of the high, narrow dorsal keel.
+      face.scale(0x37404a, 0.035, 0.963, 0.06, 0.14);
+      face.strip(shadow, 0.12, 0.8, 0.5, 0.145, 0.95);
+      face.strip(0x657280, 0.38, 0.81, 0.53, 0.04, 1.16);
+    } else {
+      face.scale(tint, 0.072, 0.862, 0.064, 0.095);
+      face.strip(oxide, 0.23, 0.715, 0.24, 0.15, 0.96);
+      face.strip(bevel, 0.26, 0.61, 0.28, 0.037, 1.12);
+      face.strip(0x495461, 0.205, 0.67, 0.61, 0.074, 0.95);
+    }
+  }
+  iris(eye.position, R, colour, paint);
+  return true;
+}
+
+/** The Oculus donor is fitted to length after assembly. Recover its actual
+ * scale at the optical axis. Keep the three apertures and main lens clear. */
+function oculus(ship: BuiltShip, k: RefitKit) {
+  if (!ship.muzzle) return false;
+  const unit = ship.muzzle.z / 0.081;
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
+    const trim = new T.TorusGeometry(0.031, 0.00155, 4, 6, 1.59);
+    trim.rotateZ(a - 0.795).translate(0, 0, 0.0704);
+    k.part(trim.scale(unit, unit, unit), 0x818995);
+    // A minute warm reflection in each sensor lens.
+    k.part(
+      new T.OctahedronGeometry(0.00125)
+        .translate(0.044 * Math.cos(a) - 0.0008, 0.044 * Math.sin(a) + 0.0007, 0.0523)
+        .scale(unit, unit, unit),
+      0xe45338,
+      true,
+    );
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    k.box(
+      oxide,
+      Math.cos(a) * 0.0696 * unit,
+      Math.sin(a) * 0.0696 * unit,
+      0.026 * unit,
+      0.0014 * unit,
+      0.006 * unit,
+      0.034 * unit,
+      0,
+      0,
+      a,
+    );
+    k.box(
+      i % 2 ? bevel : 0x8d2732,
+      Math.cos(a) * 0.07045 * unit,
+      Math.sin(a) * 0.07045 * unit,
+      0.031 * unit,
+      0.0007 * unit,
+      0.002 * unit,
+      0.014 * unit,
+      0,
+      0,
+      a,
+      i % 2 === 0,
+    );
+  }
+  return true;
+}
+
+/** The six uneven mineral slabs have tapering veins and fractured surfaces.
+ * Preserve the irregular brown stone and the original green seams. */
+function splitRock(face: Facet, seed: number) {
+  const stone = [0x413024, 0x544032, 0x69513e, 0x493829, 0x382a21];
+  const chip = (seed % 7) * 0.025;
+  face.patch(0x302219, [
+    [0.035, 0.19, 0.09],
+    [0.67, 0.04, 0.13],
+    [0.965, 0.17, 0.07],
+    [0.756, 0.69, 0.18],
+    [0.24, 0.95, 0.16],
+    [0.052, 0.64, 0.12],
+  ]);
+  face.patch(stone[seed % 5], [
+    [0.035, 0.19, 0.12],
+    [0.67, 0.04, 0.22],
+    [0.965, 0.17, 0.08],
+    [0.48 + chip, 0.4, 0.86],
+    [0.18, 0.39, 0.42],
+  ]);
+  face.patch(stone[(seed + 3) % 5], [
+    [0.18, 0.39, 0.42],
+    [0.48 + chip, 0.4, 0.86],
+    [0.965, 0.17, 0.08],
+    [0.7, 0.68, 0.42],
+    [0.27, 0.78, 0.38],
+  ]);
+  face.patch(stone[(seed + 1) % 5], [
+    [0.08, 0.47, 0.28],
+    [0.205, 0.54, 0.45],
+    [0.26, 0.78, 0.47],
+    [0.21, 0.935, 0.15],
+    [0.06, 0.69, 0.17],
+  ]);
+  face.patch(0x765a42, [
+    [0.285, 0.8, 0.39],
+    [0.7, 0.68, 0.42],
+    [0.9, 0.51, 0.17],
+    [0.65, 0.86, 0.19],
+    [0.36, 0.903, 0.11],
+  ]);
+  if (seed % 6 === 0)
+    face.patch(
+      0x649337,
+      [
+        [0.12, 0.4, 0.42],
+        [0.195, 0.47, 0.44],
+        [0.218, 0.67, 0.39],
+      ],
+      true,
+    );
+}
+
+/** The five cargo cells retain their rib gaps and glowing ventral doors. */
+function cell(face: Facet, index: number, lane: number) {
+  face.scale(graphite[(index + lane) % graphite.length], 0.068, 0.94, 0.06, 0.09);
+  face.strip(shadow, 0.18, 0.74, 0.58, 0.167, 0.92);
+  face.strip(0x798391, 0.21, 0.5, 0.612, 0.046, 1.1);
+  for (let i = 0; i < 3; i++) {
+    const z = 0.24 + i * 0.14;
+    face.patch(oxide, [
+      [z, 0.22, 0.93],
+      [z + 0.083, 0.22, 1.19],
+      [z + 0.121, 0.49, 1.19],
+      [z + 0.042, 0.49, 0.93],
+    ]);
+  }
+}
+
+/** Folded segmented panels between the processor's circumferential ribs. */
+function processorPlate(face: Facet, lane: number, band: number) {
+  face.scale(graphite[(band + lane) % 5], 0.035, 0.96, 0.041, 0.17);
+  face.strip(oxide, 0.14, 0.74, 0.22, 0.135, 0.93);
+  face.strip(bevel, 0.19, 0.65, 0.23, 0.031, 1.08);
+  face.patch(shadow, [
+    [0.12, 0.45, 0.95],
+    [0.76, 0.45, 0.95],
+    [0.655, 0.76, 0.95],
+    [0.24, 0.76, 0.95],
+  ]);
+  if ((lane + band) % 3) {
+    face.strip(0x4e5663, 0.21, 0.68, 0.49, 0.074, 1.12);
+    face.strip(0x394049, 0.26, 0.63, 0.63, 0.067, 1.12);
+  } else {
+    for (let i = 0; i < 5; i++) {
+      const z = 0.24 + i * 0.078;
+      face.patch(0x59606b, [
+        [z, 0.48, 1.02],
+        [z + 0.045, 0.48, 1.34],
+        [z + 0.085, 0.716, 1.34],
+        [z + 0.04, 0.716, 1.02],
+      ]);
+    }
+    if (lane < 4) face.strip(0xa52230, 0.24, 0.4, 0.27, 0.062, 1.26, true);
+  }
+}
+
+function auxiliaryRefit(id: string, ship: BuiltShip, k: RefitKit, paint: Pigment): boolean {
+  const hull = ship.group.getObjectByName('hull') as T.Mesh | undefined;
+  if (!hull?.isMesh || !ship.muzzle) return false;
+  const collector = id === 'collector_cruiser',
+    transport = id === 'reaper_transport';
+  const L = ship.muzzle.z / (collector ? 0.3 : 0.5);
+  const raw = hull.geometry.getAttribute('position');
+  const vec = (i: number) => new T.Vector3().fromBufferAttribute(raw, i);
+  for (let i = 0; i + 5 < raw.count; i += 6) {
+    const a = vec(i),
+      b = vec(i + 1),
+      c = vec(i + 2),
+      d = vec(i + 4);
+    if (a.z !== b.z || c.z !== d.z || a.z >= c.z || !b.equals(vec(i + 3)) || !c.equals(vec(i + 5))) continue;
+    const z = a.z / L,
+      end = c.z / L,
+      x = (a.x + b.x + c.x + d.x) / (4 * L),
+      y = (a.y + b.y + c.y + d.y) / (4 * L);
+    const lane = Math.round((Math.atan2(Math.abs(x), y) * 8) / Math.PI);
+    const thickness = Math.min(a.distanceTo(b) * 0.09, c.distanceTo(d) * 0.09, L * (collector ? 0.0038 : 0.00195));
+    const region = (lo = z, hi = end) =>
+      new Facet(a, b, c, d, paint, thickness, [(lo - z) / (end - z), (hi - z) / (end - z)]);
+    if (collector) {
+      // Only the outward faces of each slab, keeping the hollow bow open.
+      const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      if (normal.x * x + normal.y * y < 0.015 || end > 0.49) continue;
+      const n = Math.max(1, Math.round((end - z) / 0.086));
+      for (let j = 0; j < n; j++) {
+        splitRock(region(z + ((end - z) * j) / n, z + ((end - z) * (j + 1)) / n), i / 6 + j * 7);
+      }
+    } else if (transport) {
+      if (z > 0.15) {
+        if (y > 0 && lane < 4) hood(region(), z > 0.37 ? 4 : 2, lane, graphite[lane], 0xa62932);
+      } else if (end - z > 0.04) {
+        if (lane < 7) cell(region(), Math.round((z + 0.42) / 0.105), lane);
+      } else {
+        region().strip(oxide, 0.24, 0.49, 0.07, 0.86, 0.52);
+        region().strip(bevel, 0.34, 0.43, 0.09, 0.82, 0.72);
+      }
+    } else if (y > 0 || Math.abs(x) > 0.067) {
+      // The large centre loft spans five bays. Subdivide at the actual
+      // edges of each rib, without stretching a single plate across them.
+      let from = z,
+        band = 0;
+      for (const rib of [-0.3, -0.2, -0.1, 0, 0.1, 0.2]) {
+        if (rib < z || rib > end) continue;
+        if (rib - 0.012 > from) processorPlate(region(from, rib - 0.012), lane, band++);
+        from = rib + 0.012;
+      }
+      if (end > from) processorPlate(region(from, end), lane, band);
+    }
+  }
+  if (collector) {
+    // Crown brackets on the original eight spokes and collars on the four
+    // green lenses. A dark strip down each spoke leaves the hub visible.
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const bracket = (
+        radius: number,
+        width: number,
+        length: number,
+        depth: number,
+        colour: number,
+        lit = false,
+      ) => {
+        k.box(
+          colour,
+          -Math.sin(a) * radius * L,
+          Math.cos(a) * radius * L,
+          -0.36 * L,
+          width * L,
+          length * L,
+          depth * L,
+          0,
+          0,
+          a,
+          lit,
+        );
+      };
+      bracket(0.125, 0.018, 0.034, 0.025, 0x40434a);
+      bracket(0.125, 0.012, 0.019, 0.028, 0x7a7c79);
+      bracket(0.125, 0.004, 0.01, 0.029, 0x6a9b4c, true);
+      bracket(0.085, 0.003, 0.043, 0.013, 0x262729);
+    }
+    for (const side of [-1, 1])
+      for (const z of [0.1, -0.08]) {
+        const ring = new T.TorusGeometry(0.013 * L, 0.0017 * L, 4, 12);
+        k.part(ring.rotateY(Math.PI / 2).translate(side * 0.103 * L, 0.004 * L, z * L), 0x757e76);
+      }
+  } else {
+    // Fitted around the original ventral red apertures, within the existing
+    // draft. Keep the centreline entirely clear of the door leaves.
+    const n = transport ? 5 : 12;
+    for (let i = 0; i < n; i++) {
+      const z = transport ? -0.3925 + 0.105 * i : -0.272 + 0.035 * i;
+      for (const side of [-1, 1]) {
+        const x = side * (transport ? 0.03 : 0.054);
+        const y = transport ? -0.052 : -0.156;
+        k.box(
+          oxide,
+          x * L,
+          y * L,
+          z * L,
+          (transport ? 0.009 : 0.017) * L,
+          0.005 * L,
+          (transport ? 0.053 : 0.026) * L,
+        );
+        k.box(bevel, x * L, (y - 0.0025) * L, z * L, 0.003 * L, 0.0008 * L, (transport ? 0.036 : 0.018) * L);
+      }
+    }
+  }
+  return true;
+}

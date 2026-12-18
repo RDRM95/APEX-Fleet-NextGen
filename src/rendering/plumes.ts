@@ -67,11 +67,19 @@ export function plumeMaterial(colour: number, hdr: boolean): THREE.ShaderMateria
     vertexShader: `
       attribute vec3 aBase; attribute float aAlong;
       uniform float uReach; uniform float uTime;
-      varying float vAlong;
+      varying float vAlong; varying float vRadial;
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main() {
         vAlong = aAlong;
+        // Project the cross-section onto the axis perpendicular to this
+        // drive and its line of sight. The plume has a soft radial falloff
+        // both in profile and from a chase camera looking up the nozzle.
+        mat3 frame = mat3(modelViewMatrix);
+        vec3 across = cross(frame[2],-(modelViewMatrix*vec4(aBase,1.)).xyz);
+        vec3 offset = frame * vec3(position.xy,0.);
+        float scale = max(length(across)*length(offset),1.e-10);
+        vRadial = dot(across,offset)/scale;
         // Drawn out with thrust, and never quite still: the far end shivers.
         float shiver = 1.0 + 0.05 * aAlong * sin(uTime * 37.0 + aBase.x * 11.0 + aBase.y * 7.0);
         vec3 at = aBase + vec3(position.xy, position.z * uReach * shiver);
@@ -80,15 +88,19 @@ export function plumeMaterial(colour: number, hdr: boolean): THREE.ShaderMateria
       }`,
     fragmentShader: `${SCENE_COLOUR_GLSL}
       uniform vec3 uColour; uniform float uLight;
-      varying float vAlong;
+      varying float vAlong; varying float vRadial;
       #include <logdepthbuf_pars_fragment>
       void main() {
         #include <logdepthbuf_fragment>
         float fade = clamp(1.0 - vAlong, 0.0, 1.0);
         // Brightest and whitest at the nozzle, the drive's own colour along its length, nothing at its end.
-        float body = fade * fade * uLight;
-        vec3 rgb = mix(uColour, vec3(1.0), 0.55 * fade * fade * fade);
-        gl_FragColor = additiveOut(rgb, body * 0.9);
+        float d = vRadial * vRadial;
+        float core = exp(-d * (27.0 + vAlong * 96.0));
+        float vapour = exp(-d*5.5)*fade*fade;
+        float shock = .85+.15*cos(vAlong*46.0);
+        float body = uLight * (core*fade*.75*shock + vapour*.32);
+        vec3 rgb = mix(uColour, vec3(1.0), core*.52*fade*fade);
+        gl_FragColor = additiveOut(rgb,body);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
