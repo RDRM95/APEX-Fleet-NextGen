@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLATING_KEY, applyPlating, platingOf } from './plating';
+import { applyFinish } from './finish';
 
 /**
  * Damage drawn on a hull, by the hull's own shader.
@@ -223,6 +224,7 @@ export function patchHullMaterial<T extends THREE.Material>(material: T, damage:
   material.customProgramCacheKey = () => plating ? `${PROGRAM_KEY}|${PLATING_KEY}` : PROGRAM_KEY;
   material.onBeforeCompile = (shader) => {
     if (plating) applyPlating(shader, plating);
+    else applyFinish(shader);
     Object.assign(shader.uniforms, damage.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 uHullInverse;\nvarying vec3 vHullPos;')

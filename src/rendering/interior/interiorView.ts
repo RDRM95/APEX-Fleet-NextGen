@@ -102,11 +102,11 @@ export interface InteriorFrame {
 /** The panel texture: plates, seams and wear, so that a wall is not one flat colour. Light grey; the paint is the vertex colour. */
 function panelTexture(): THREE.CanvasTexture | undefined {
   if (typeof document === 'undefined') return undefined;
-  const size = 512, canvas = document.createElement('canvas');
+  const size = 768, canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return undefined;
-  ctx.fillStyle = '#c9c9c9';
+  ctx.fillStyle = '#d2d2d2';
   ctx.fillRect(0, 0, size, size);
   // A fixed pattern: the same wall every time.
   let seed = 20261125;
@@ -124,6 +124,18 @@ function panelTexture(): THREE.CanvasTexture | undefined {
     ctx.fillRect(x, y, cell, cell);
     ctx.fillStyle = 'rgba(48, 48, 48, 0.85)'; ctx.fillRect(x, y, cell, 2); ctx.fillRect(x, y, 2, cell);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.28)'; ctx.fillRect(x + 2, y + 2, cell - 2, 1); ctx.fillRect(x + 2, y + 2, 1, cell - 2);
+    // Shallow channels and a stamped registration mark on each cladding sheet.
+    // A scratch catches the light on one edge and casts a shadow on its other.
+    ctx.fillStyle = 'rgba(26,30,38,0.56)';
+    ctx.fillRect(x + 41, y + 18, cell * 0.39, 5);
+    ctx.fillStyle = 'rgba(247,250,255,0.47)';
+    ctx.fillRect(x + 41, y + 23, cell * 0.39, 2);
+    for (let j = 0; j < 7; j++) {
+      ctx.fillStyle = 'rgba(58,61,69,0.58)';
+      ctx.fillRect(x + cell - 42 - j * 9, y + 18, 5, 12);
+    }
+    ctx.fillStyle = 'rgba(27,31,37,0.4)';
+    ctx.fillRect(x + cell - 19, y + cell * 0.52, 3, cell * 0.39);
     // An inset service hatch on some plates.
     if (rnd() < 0.5) { ctx.strokeStyle = 'rgba(60, 60, 60, 0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + cell * 0.2, y + cell * 0.58, cell * 0.34, cell * 0.2); }
     ctx.fillStyle = 'rgba(40, 40, 40, 0.6)';
@@ -143,11 +155,14 @@ function glassTexture(): THREE.CanvasTexture | undefined {
   canvas.width = 256; canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return undefined;
-  ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, 256, 128);
-  for (const [y, a] of [[18, 0.5], [30, 0.22], [104, 0.12]] as const) {
+  const tint = ctx.createLinearGradient(0, 0, 0, 128);
+  tint.addColorStop(0, '#345465'); tint.addColorStop(0.24, '#081119');
+  tint.addColorStop(0.73, '#050c15'); tint.addColorStop(1, '#17334c');
+  ctx.fillStyle = tint; ctx.fillRect(0, 0, 256, 128);
+  for (const [y, a] of [[5, 0.34], [11, 0.12], [120, 0.19]] as const) {
     const g = ctx.createLinearGradient(0, 0, 256, 0);
     g.addColorStop(0, 'rgba(160, 200, 255, 0)'); g.addColorStop(0.3, `rgba(160, 200, 255, ${a})`); g.addColorStop(0.7, `rgba(160, 200, 255, ${a})`); g.addColorStop(1, 'rgba(160, 200, 255, 0)');
-    ctx.fillStyle = g; ctx.fillRect(0, y, 256, 3);
+    ctx.fillStyle = g; ctx.fillRect(0, y, 256, 1);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -156,7 +171,7 @@ function glassTexture(): THREE.CanvasTexture | undefined {
 
 const INSTRUMENT_SECONDS = 1 / 8;
 /** How much of what is behind it a pane takes away. */
-export const GLASS_SHADE = 0.32;
+export const GLASS_SHADE = 0.23;
 /**
  * Holograms add their light and leave the picture's alpha alone. Where the room is laid over the battle by its
  * alpha (bloom.ts), a hologram that wrote its alpha would black out the battle behind it.
@@ -182,15 +197,15 @@ export class InteriorView {
   /** The tactical display on the glass across the bow: a canvas and a picture of its own. */
   private readonly glassCtx?: CanvasRenderingContext2D;
   private readonly tactical?: THREE.CanvasTexture;
-  private readonly ambient = new THREE.AmbientLight(0xffffff, 0.3);
+  private readonly ambient = new THREE.AmbientLight(0xffffff, 0.21);
   private readonly sky = new THREE.HemisphereLight(0xffffff, 0x202020, 0.55);
   private readonly room = new THREE.PointLight(0xffffff, 9, 16, 1.6);
-  private readonly helm = new THREE.PointLight(0xffffff, 4.5, 10, 1.6);
-  private readonly plot = new THREE.PointLight(0xffffff, 6, 9, 1.6);
+  private readonly helm = new THREE.PointLight(0xffffff, 5.8, 10, 1.85);
+  private readonly plot = new THREE.PointLight(0xffffff, 7.2, 8, 1.9);
   private readonly windows = new THREE.PointLight(0xffffff, 0, 14, 1.4);
   /** What the officers at either bow work at lights them and the wall beside them. */
-  private readonly port = new THREE.PointLight(0xffffff, 3, 7, 1.6);
-  private readonly starboard = new THREE.PointLight(0xffffff, 3, 7, 1.6);
+  private readonly port = new THREE.PointLight(0xffffff, 4.2, 6, 1.85);
+  private readonly starboard = new THREE.PointLight(0xffffff, 4.2, 6, 1.85);
   private readonly sun = new THREE.DirectionalLight(0xfff2e0, 0);
   private readonly lampColour = new THREE.Color();
   private readonly alertColour = new THREE.Color();
@@ -204,8 +219,11 @@ export class InteriorView {
       if (this.ctx) {
         this.atlas = new THREE.CanvasTexture(this.canvas);
         this.atlas.colorSpace = THREE.SRGBColorSpace;
-        this.atlas.generateMipmaps = false;
-        this.atlas.minFilter = THREE.LinearFilter;
+        // The sloping plot and small side displays minify heavily. Filter the
+        // shared atlas when it changes instead of shimmering at every glance.
+        this.atlas.generateMipmaps = true;
+        this.atlas.minFilter = THREE.LinearMipmapLinearFilter;
+        this.atlas.anisotropy = 2;
       }
       const glass = document.createElement('canvas');
       glass.width = DISPLAY_SIZE[0]; glass.height = DISPLAY_SIZE[1];
@@ -218,7 +236,7 @@ export class InteriorView {
       }
     }
     this.materials = {
-      structure: new THREE.MeshStandardMaterial({ vertexColors: true, map: this.panel ?? null, bumpMap: this.panel ?? null, bumpScale: 0.6, metalness: 0.35, roughness: 0.62 }),
+      structure: new THREE.MeshStandardMaterial({ vertexColors: true, map: this.panel ?? null, bumpMap: this.panel ?? null, bumpScale: 0.19, metalness: 0.44, roughness: 0.44 }),
       lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
       trims: new THREE.MeshBasicMaterial({ vertexColors: true }),
       screens: new THREE.MeshBasicMaterial({ map: this.atlas ?? null, color: this.atlas ? 0xffffff : 0x0a1420 }),
@@ -295,14 +313,22 @@ export class InteriorView {
     this.camera.rotation.set(frame.glancePitch, -frame.glanceYaw, 0, 'YXZ');
     this.camera.updateProjectionMatrix();
 
+    // Two ships may share the same cached bridge layout. Never show the last
+    // ship's instruments on a cut, even in a frame between regular repaints.
+    if (this.light.shipId !== frame.ship.id) this.nextPaint = frame.seconds;
     stepBridgeLight(this.light, frame.ship, dt);
     const lamps = bridgeLamps(this.light, frame.seconds);
     const colour = (this.materials.lights as THREE.MeshBasicMaterial).color.copy(this.lampColour).lerp(this.alertColour, lamps.alert).multiplyScalar(lamps.strips);
     this.room.color.copy(this.lampColour).lerp(this.alertColour, lamps.alert);
-    this.room.intensity = 9 * lamps.strips;
+    this.room.intensity = 10.5 * lamps.strips;
+    // Local spill from the projection table, drive board and flank stations.
+    // During a blackout these stay legible while the overhead strips fade.
+    this.plot.intensity = 7.2 * (0.91 + 0.09 * lamps.strips);
+    this.helm.intensity = 5.8 + Math.min(2.4, lamps.flash);
+    this.port.intensity = this.starboard.intensity = 4.2 + lamps.alert;
     this.ambient.color.copy(colour);
     this.sky.color.copy(this.room.color);
-    this.sky.intensity = 0.55 * lamps.strips;
+    this.sky.intensity = 0.46 * lamps.strips;
     // The sun comes in by the windows: all of it from ahead and above, none from astern.
     const through = THREE.MathUtils.smoothstep(-frame.sun.z, -0.15, 0.55) * 0.75 + THREE.MathUtils.smoothstep(frame.sun.y, 0.2, 0.9) * 0.25;
     this.sun.intensity = 2.4 * through;

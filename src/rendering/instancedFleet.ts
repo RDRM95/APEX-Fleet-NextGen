@@ -5,6 +5,7 @@ import type { ShipState } from '@/simulation/types';
 import { KM } from './geometry';
 import { DETAIL_MESH_NAMES, type LodLevel } from './lod';
 import { getShipTemplate } from './ships';
+import { finishHull } from './finish';
 
 interface Part { mesh: THREE.InstancedMesh; detail: boolean; }
 interface Batch { capacity: number; parts: Part[]; trail?: THREE.InstancedMesh; }
@@ -29,6 +30,7 @@ export class InstancedFleet {
 
   private createBatch(classId: string, capacity: number): Batch {
     const template = getShipTemplate(classId);
+    finishHull(template.group);
     template.group.updateMatrixWorld(true);
     const parts: Part[] = [];
 
@@ -180,7 +182,14 @@ export class InstancedFleet {
   end(): void {
     for (const batch of this.batches.values()) {
       for (const part of batch.parts) {
-        if (part.mesh.count > 0) part.mesh.instanceMatrix.needsUpdate = true;
+        if (part.mesh.count > 0) {
+          // Only the visible prefix has been rewritten. Capacity includes
+          // unlaunched, destroyed, culled and individually rendered hulls.
+          const matrices = part.mesh.instanceMatrix;
+          matrices.clearUpdateRanges();
+          matrices.addUpdateRange(0, part.mesh.count * matrices.itemSize);
+          matrices.needsUpdate = true;
+        }
         part.mesh.visible = part.mesh.count > 0;
       }
       if(batch.trail){

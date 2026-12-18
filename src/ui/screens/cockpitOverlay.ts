@@ -1,3 +1,4 @@
+import './cockpit.css';
 import { el } from '../dom';
 import { cockpitStyle, type CockpitStyle } from '@/rendering/cockpit';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
@@ -16,6 +17,7 @@ export interface CockpitHost {
 
 export interface CockpitReadout { style: CockpitStyle; title: string; left: string[]; right: string[]; target: string[] }
 
+const primaryGun = (ship: ShipState) => ship.weapons.find((w) => !w.def.antiSmall && w.def.kind !== 'disruptor_torpedo' && w.def.kind !== 'missile') ?? ship.weapons[0];
 const km = (units: number): string => (units / BATTLESPACE_SCALE).toFixed(units / BATTLESPACE_SCALE >= 100 ? 0 : 1);
 const pct = (now: number, full: number): string => `${full > 0 ? Math.round(100 * Math.max(0, now) / full) : 0} %`;
 
@@ -26,7 +28,7 @@ export function cockpitReadout(ship: ShipState, target: ShipState | undefined): 
   const range = target ? Math.hypot(target.pos.x - ship.pos.x, target.pos.y - ship.pos.y, target.pos.z - ship.pos.z) : 0;
   const torpedoes = ship.weapons.filter((w) => w.def.kind === 'disruptor_torpedo' || w.def.kind === 'missile');
   const rounds = torpedoes.reduce((n, w) => n + (w.ammo ?? 0), 0);
-  const gun = ship.weapons.find((w) => !w.def.antiSmall && w.def.kind !== 'disruptor_torpedo' && w.def.kind !== 'missile') ?? ship.weapons[0];
+  const gun = primaryGun(ship);
   const gunLine = gun ? (gun.beamRemaining > 0 ? 'FIRING' : gun.cooldown <= 0 ? 'READY' : `${Math.max(0, gun.cooldown).toFixed(1)} s`) : '—';
   if (style === 'optic') {
     // An Oculus does not read gauges. Three terse lines, as a machine would mark them.
@@ -49,6 +51,7 @@ export class CockpitOverlay {
   private readonly target = el('div', { class: 'cockpit-read target' });
   private readonly bracket = el('div', { class: 'cockpit-bracket' });
   private nextAt = 0;
+  private lastShipId?: string;
 
   constructor(parent: HTMLElement) {
     this.root = el('div', { class: 'cockpit', 'data-style': 'canopy' }, [
@@ -93,11 +96,19 @@ export class CockpitOverlay {
     const inFrame = !!at && at.x > 0 && at.y > 0 && at.x < this.root.clientWidth && at.y < this.root.clientHeight;
     this.bracket.style.display = inFrame ? 'block' : 'none';
     if (inFrame) { this.bracket.style.left = `${at!.x}px`; this.bracket.style.top = `${at!.y}px`; }
-    if (now < this.nextAt) return;
+    if (now < this.nextAt && ship.id === this.lastShipId) return;
+    this.lastShipId = ship.id;
     this.nextAt = now + 100;
     const read = cockpitReadout(ship, live);
     this.root.dataset.style = read.style;
     this.root.dataset.faction = ship.faction;
+    if (read.style !== 'bridge') {
+      const gun = primaryGun(ship);
+      const charge = !gun ? 0 : gun.def.cooldown > 0 ? 1 - gun.cooldown / gun.def.cooldown : 1;
+      const gauge = (ratio: number) => `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`;
+      this.root.style.setProperty('--hull-pct', gauge(ship.hull / Math.max(1, ship.maxHull)));
+      this.root.style.setProperty('--charge-pct', gauge(charge));
+    }
     this.title.textContent = read.title;
     this.left.textContent = read.left.join('\n');
     this.right.textContent = read.right.join('\n');

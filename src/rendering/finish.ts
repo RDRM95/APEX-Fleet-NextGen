@@ -1,0 +1,96 @@
+import type { Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
+
+/**
+ * Shared optical finish for the ship registry. Keep Three's BRDF, environment,
+ * sun, emitter lights, tonemapping and emissive channels intact. All detail is
+ * evaluated in the hull's own coordinates, before instancing and banking.
+ */
+type Shader = { vertexShader: string; fragmentShader: string };
+
+// A smooth casting has no rectangular armour tiles. The minute machining grain
+// reflects the sky differently along the hull's long axis. A footprint larger
+// than the grain suppresses it, including on distant instanced meshes.
+const CASTING = /* glsl */`
+{
+  vec3 machining = vFinishPos * vec3(80.0, 80.0, 17.0);
+  vec3 span = fwidth(machining);
+  float resolution = 1.0 - smoothstep(0.23, 0.88, max(max(span.x, span.y), span.z));
+  if (resolution > 0.0) {
+    vec3 seed = fract(floor(machining) * vec3(0.1031, 0.1030, 0.0973));
+    seed += dot(seed, seed.yzx + 33.33);
+    float brush = resolution * (fract((seed.x + seed.y) * seed.z) - 0.5);
+    roughnessFactor = clamp(roughnessFactor + brush * 0.115, 0.045, 1.0);
+    diffuseColor.rgb *= 1.0 + brush * 0.105;
+  }
+}
+`;
+
+// Derive a physical slope from the drafted plate profile. Screen derivatives
+// supply the basis on bevels and irregular lofts without UVs or tangent data.
+// Clamp both the determinant and the slope at edge-on / sub-pixel triangles.
+const RELIEF = /* glsl */`
+{
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  vec2 slope = vec2(dFdx(plRelief), dFdy(plRelief));
+  if (plFade > 0.0 && gl_FrontFacing) {
+    vec3 row = cross(sy, normal);
+    vec3 col = cross(normal, sx);
+    float det = dot(sx, row);
+    vec3 gradient = sign(det) * (slope.x * row + slope.y * col) / max(abs(det), 1e-10);
+    vec3 adjusted = normal - gradient * min(1.0, 0.28 / max(length(gradient), 0.0001));
+    normal = adjusted / max(length(adjusted), 0.0001);
+  }
+}
+`;
+
+// A narrow reflected horizon models the blue light spilling over a planet's
+// limb. Only outside faces catch it. Drive and wound emission stay untouched.
+const HORIZON = /* glsl */`
+if (gl_FrontFacing) {
+  vec3 eyeDir = vViewPosition / max(length(vViewPosition), 0.0001);
+  float grazing = 1.0 - clamp(dot(normal, eyeDir), 0.0, 1.0);
+  vec3 reflected = reflect(-eyeDir, normal);
+  float sky = smoothstep(-0.85, 0.64, reflected.y);
+  float edge = grazing * grazing * (0.52 + 0.48 * grazing);
+  float sheen = (0.28 + metalnessFactor) * (1.0 - roughnessFactor * 0.6);
+  vec3 horizon = mix(vec3(0.035, 0.050, 0.088), vec3(0.22, 0.36, 0.54), sky);
+  outgoingLight += horizon * edge * sheen;
+}
+`;
+
+export function applyFinish(shader: Shader, plated = false): void {
+  if (!shader.fragmentShader.includes('#include <roughnessmap_fragment>')) return;
+  if (plated) {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>\n${RELIEF}`);
+  } else {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFinishPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinishPos = transformed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFinishPos;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CASTING}`);
+  }
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${HORIZON}\n#include <opaque_fragment>`);
+}
+
+const finished = new WeakSet<Material>();
+
+function coat(material: Material): void {
+  if (material.userData.plating || finished.has(material) || material.transparent ||
+      !(material as MeshStandardMaterial).isMeshStandardMaterial) return;
+  finished.add(material);
+  material.onBeforeCompile = shader => applyFinish(shader);
+  material.customProgramCacheKey = () => 'casting-1';
+  material.needsUpdate = true;
+}
+
+/** Applied at model creation, never per frame. Repeated hulls share materials. */
+export function finishHull(group: Object3D): void {
+  group.traverse(object => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    if (Array.isArray(mesh.material)) mesh.material.forEach(coat);
+    else coat(mesh.material);
+  });
+}

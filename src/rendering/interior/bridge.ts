@@ -9,12 +9,12 @@ import { screenUv, type ScreenName } from './instruments';
  *
  * It is a combat information centre (bridgeSpec.ts says what stands where): an upper deck with the commanding
  * officer's console, a pit ahead with the tactical plot over its projector, the helm under a framed canopy, and
- * officers at their stations.
+ * empty watch stations.
  *
- * The whole room is eight meshes whatever its size (seven where no one is aboard): its structure (walls, decks,
+ * The whole room is seven meshes whatever its size: its structure (walls, decks,
  * frames, consoles and chairs, tinted by vertex colour so that they share one material), its strip
  * lights, its lit trims, its screens, its holograms, its glass, and the tactical display on the glass across the
- * bow. It is drawn in a pass of its own over the battle (interiorView.ts), so its cost is eight
+ * bow. It is drawn in a pass of its own over the battle (interiorView.ts), so its cost is seven
  * draw calls while the eye is on a bridge and nothing at any other time.
  */
 export interface BridgeMaterials {
@@ -100,6 +100,28 @@ function panel(corners: readonly P3[], toward: P3, metres = true): THREE.BufferG
   return g;
 }
 
+/** A clipped-corner casting with a sloping chamfer around the face. The back
+ * seats against the wall or console. Flat normals keep each facet distinct. */
+function casting(w: number, h: number, d: number, corner: number): THREE.BufferGeometry {
+  const ring = (inset: number, z: number): P3[] => {
+    const a = w / 2 - inset, b = h / 2 - inset, c = corner - inset * 0.45;
+    return [[-a + c,-b,z], [a - c,-b,z], [a,-b + c,z], [a,b - c,z],
+      [a - c,b,z], [-a + c,b,z], [-a,b - c,z], [-a,-b + c,z]];
+  };
+  const bevel = Math.min(d * 0.38, corner * 0.5);
+  const base = ring(0, -d / 2), ridge = ring(0, d / 2 - bevel), face = ring(bevel, d / 2);
+  const panels = [panel(face, [0, 0, d])];
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    const outside: P3 = [base[i][0] + base[j][0], base[i][1] + base[j][1], d];
+    panels.push(panel([base[i], base[j], ridge[j], ridge[i]], outside));
+    panels.push(panel([ridge[i], ridge[j], face[j], face[i]], outside));
+  }
+  const geometry = mergeGeometries(panels, false);
+  for (const p of panels) p.dispose();
+  return geometry;
+}
+
 /** Show one picture of the instruments' canvas on a shape, whatever its own texture coordinates were (0 to 1). */
 function onAtlas<G extends THREE.BufferGeometry>(g: G, name: ScreenName): G {
   const [u0, v0, u1, v1] = screenUv(name), uv = g.getAttribute('uv') as THREE.BufferAttribute;
@@ -157,6 +179,7 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   const Wc = W - cant;
   const wall = palette.wall, dark = scale(wall, 0.42), frame = scale(wall, 0.26), floor = palette.deck, fit = palette.fitting, stripe = scale(palette.stripe, 0.55);
   const lamp = rgb(palette.light, 1.5), haptic = rgb(palette.haptic, 1.35), plotInk = rgb(palette.plot, 1.25);
+  const seam = rgb(0x050c15), metal = scale(wall, 1.28);
   const instruments: BuiltBridge['instruments'] = {};
   const inside: P3 = [0, 0, -1];
   const pit = dais - deck;
@@ -200,6 +223,31 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   holograms.add(screen('plate', plateW, plateW / 6), { y: headY - 0.01, z: -F + 0.25 });
   instruments.plate = V(0, headY - 0.01, -F + 0.25);
 
+  // Twin ventilation banks frame the registration plate. All hardware stays
+  // above the header's lower edge, including on the compact bridge.
+  for (const sign of [-1, 1]) {
+    const length = N - plateW / 2 - 0.12;
+    const at = placeAt(sign * (plateW / 2 + 0.035 + length / 2), headY, -F + 0.245, 0);
+    structure.add(casting(length, 0.268, 0.102, 0.058), at(0, 0, 0.028), dark);
+    structure.add(casting(length - 0.105, 0.164, 0.03, 0.033), at(0, 0.004, 0.085), seam);
+    for (let i = 0; i < 12; i++) {
+      const x = (i - 5.5) * (length - 0.24) / 12;
+      structure.add(box(0.034, 0.107, 0.027), at(x, 0.018, 0.112, { rz: -sign * 0.34 }), metal);
+    }
+    trims.add(box(length - 0.26, 0.011, 0.012), at(0, -0.061, 0.107), scale(plotInk, 0.78));
+    for (const j of [-1, 0, 1]) trims.add(new THREE.PlaneGeometry(0.044, 0.014), at(j * 0.058, -0.108, 0.083), haptic);
+    // Stepped longitudinal ceiling with recessed lighting and inlaid conduits.
+    const rail = sign * Math.min(0.62 * k, N * 0.4);
+    for (const side of [-1, 1]) {
+      structure.add(box(0.053, 0.117, A + F - 1.2), { x: rail + 0.095 * side, y: top, z: (A - F) / 2 + 0.2 }, frame);
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = sign * (N * 0.69), y = top + 0.025, z = -F + 0.79 + i * 0.55;
+      structure.add(casting(N * 0.56, 0.5, 0.05, 0.059), { x, y, z, rx: Math.PI / 2 }, i % 2 ? dark : frame);
+      trims.add(new THREE.PlaneGeometry(N * 0.32, 0.015), { x, y: y - 0.03, z: z + 0.17, rx: Math.PI / 2 }, scale(lamp, 0.48));
+    }
+  }
+
   const bowRun = Math.hypot(W - N, F - S);
   for (const s of [-1, 1]) {
     const x = s * (N + W) / 2, z = -(F + S) / 2, ry = Math.atan2(-(F - S), s * (W - N));
@@ -208,6 +256,14 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     structure.add(box(bowRun, 0.1, 0.3), { x, y: sill, z, ry }, fit);
     structure.add(box(bowRun + 0.3, head, 0.36), { x: x + nx * 0.06, y: headY, z: z + nz * 0.06, ry }, frame);
     lights.add(box(bowRun * 0.5, 0.03, 0.06), { x: x + nx * 0.3, y: brow + 0.015, z: z + nz * 0.3, ry }, lamp);
+    // Fascia stepped back from the continuous canopy, with a recessed emitter.
+    const fascia = placeAt(x + nx * 0.24, headY, z + nz * 0.24, Math.atan2(nx, nz));
+    structure.add(casting(bowRun - 0.22, 0.25, 0.115, 0.06), fascia(0, 0.019, 0.018), dark);
+    structure.add(box(bowRun * 0.78, 0.082, 0.026), fascia(0, 0.022, 0.078), seam);
+    lights.add(box(bowRun * 0.63, 0.028, 0.027), fascia(0, 0.022, 0.095), lamp);
+    for (const j of [-1, 1]) {
+      trims.add(new THREE.PlaneGeometry(0.115, 0.025), fascia(j * bowRun * 0.358, 0.022, 0.094), haptic);
+    }
     // The post at the shoulder, where the glass ends and the wall begins.
     structure.add(box(0.26, top + 0.06 - deck, 0.3), { x: s * W, y: (top + 0.06 + deck) / 2, z: -S }, frame);
     glass.add(new THREE.PlaneGeometry(bowRun, pane), { x, y: paneY, z, ry });
@@ -247,7 +303,15 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   const chair = (at: Place): void => {
     structure.add(box(0.5, 0.1, 0.48), at(0, 0.47, 0), fit);
     structure.add(box(0.48, 0.62, 0.09), at(0, 0.82, 0.27), fit);
-    structure.add(box(0.4, 0.03, 0.02), at(0, 1.0, 0.322), stripe);
+    structure.add(casting(0.454, 0.54, 0.045, 0.068), at(0, 0.835, 0.33), dark);
+    structure.add(box(0.32, 0.147, 0.016), at(0, 0.862, 0.353), seam);
+    for (let i = 0; i < 4; i++) structure.add(new THREE.PlaneGeometry(0.264, 0.012), at(0, 0.81 + i * 0.03, 0.365), metal);
+    structure.add(box(0.4, 0.03, 0.02), at(0, 1.0, 0.354), stripe);
+    trims.add(new THREE.PlaneGeometry(0.145, 0.009), at(0, 1.0, 0.366), plotInk);
+    for (const s of [-1, 1]) {
+      structure.add(box(0.06, 0.215, 0.062), at(s * 0.253, 0.6, 0.072), dark);
+      structure.add(box(0.066, 0.056, 0.331), at(s * 0.253, 0.73, 0.02), fit);
+    }
     structure.add(new THREE.CylinderGeometry(0.07, 0.15, 0.42, 8), at(0, 0.21, 0), frame);
   };
 
@@ -352,10 +416,35 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   }
   const hand: [ScreenName, number][] = [['status', -1], ['target', 1]];
   for (const [name, s] of hand) {
-    const x = s * 1.42 * k, y = railY + 0.06, z = railZ + 0.03, size = 0.34 + 0.1 * k;
-    structure.add(box(size + 0.06, size + 0.06, 0.04), { x, y, z: z - 0.01, rx: -0.56, ry: -s * 0.5 }, fit);
-    screens.add(screen(name, size, size), { x: x - s * 0.01, y: y + 0.014, z: z + 0.018, rx: -0.56, ry: -s * 0.5 });
+    const x = s * 1.3 * k, y = railY + 0.036, z = railZ + 0.03, size = 0.385 + 0.1 * k;
+    // Place the layers in the panel's own tilted frame. A world-space offset
+    // would let its screen and the bezel intersect when viewed from the side.
+    const rx = -0.4, ry = -s * 0.57, at = placeAt(x, y, z, ry);
+    const layer = (u: number, v: number, normal: number): Pose =>
+      at(u, v * Math.cos(rx) - normal * Math.sin(rx), v * Math.sin(rx) + normal * Math.cos(rx), { rx });
+    structure.add(casting(size + 0.123, size + 0.091, 0.1, 0.056), layer(0, 0, -0.038), metal);
+    structure.add(casting(size + 0.074, size + 0.041, 0.03, 0.02), layer(0, 0, 0.018), seam);
+    screens.add(screen(name, size, size), layer(0, 0, 0.035));
+    for (const side of [-1, 1]) {
+      const u = side * (size / 2 + 0.019);
+      for (let j = -5; j <= 5; j++) {
+        trims.add(new THREE.PlaneGeometry(0.01, 0.02), layer(u, j * 0.035, 0.035), j === 5 ? haptic : scale(plotInk, j < 0 ? 0.25 : 0.78));
+      }
+      structure.add(box(0.072, 0.038, 0.046), layer(side * size * 0.3, -(size / 2 + 0.029), 0.006), fit);
+    }
     instruments[name] = V(x, y, z);
+  }
+
+  // Recessed keypad deck and rotary selectors on the captain's console.
+  structure.add(casting(0.155 * k, 0.312, 0.066, 0.03), { y: dais + 0.677, z: front + 0.22, rx: -1.3 }, fit);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = sign * k * 0.633, y = dais + 0.691 - i * 0.019, z = front + 0.145 + i * 0.086;
+      structure.add(new THREE.CylinderGeometry(0.031, 0.036, 0.046, 9), { x, y, z, rx: 0.22 }, metal);
+      trims.add(new THREE.CircleGeometry(0.016, 9), { x, y: y + 0.024, z: z + 0.006, rx: -1.35 }, i === 0 ? haptic : plotInk);
+    }
+    structure.add(box(0.045, 0.055, 0.362), { x: sign * (C - 0.015), y: dais + 0.672, z: front + 0.21, rx: 0.22 }, metal);
+    trims.add(box(0.015, 0.006, 0.252), { x: sign * (C - 0.015), y: dais + 0.704, z: front + 0.21, rx: 0.22 }, plotInk);
   }
 
   const group = new THREE.Group();

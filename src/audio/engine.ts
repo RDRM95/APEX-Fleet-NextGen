@@ -1,3 +1,5 @@
+import { activityAfter, Ambience, distanceCutoff, Exterior } from './field';
+
 /**
  * Procedural Web Audio sound design. No recorded assets: every sound is
  * synthesised (noise bursts, filtered oscillators, modulated drones). Audio
@@ -118,7 +120,13 @@ export class AudioEngine {
   private sfxBus?: GainNode;
   private musicBus?: GainNode;
   private noiseBuffer?: AudioBuffer;
-  private ambienceStarted = false;
+  private ambience?: Ambience;
+  private exterior?: Exterior;
+  private activity = 0;
+  private noiseOffset = 0;
+  private lastDrive = -1;
+  private lastMuted = false;
+  private lastSeat?: AudioScene['seat'];
   private lastPlay = new Map<SoundId, number>();
   /** The space sounds are sent into: a long dark tail made once from noise. */
   private space?: ConvolverNode;
@@ -126,7 +134,6 @@ export class AudioEngine {
   private played = new Map<SoundId, number>();
   /** The beds that sound all the time (see sceneLevels), made the first time a scene is set. */
   private beds?: { air: GainNode; hum: GainNode; drive: GainNode; driveTone: OscillatorNode };
-  private scene: AudioScene = { seat: 'none', thrust: 0, alert: 0 };
   private nextBlip = 0;
   private nextKlaxon = 0;
   settings: AudioSettings = { master: 0.8, sfx: 0.9, music: 0.5, muted: false };
@@ -148,8 +155,12 @@ export class AudioEngine {
     if (!Ctx) return;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
+    // A remembered mute must be effective before the first gesture's click.
+    this.master.gain.value = this.settings.muted ? 0 : this.settings.master;
     this.sfxBus = this.ctx.createGain();
     this.musicBus = this.ctx.createGain();
+    this.sfxBus.gain.value = this.settings.sfx;
+    this.musicBus.gain.value = this.settings.music;
     const comp = this.ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 6;
@@ -173,9 +184,14 @@ export class AudioEngine {
         smooth += ((Math.random() * 2 - 1) - smooth) * (0.5 - 0.42 * t);
         data[i] = smooth * Math.exp(-5.2 * t) * (i < 400 ? i / 400 : 1);
       }
+      // Discrete, asymmetric early reflections precede the diffuse metal tail.
+      // The convolver normalises the complete impulse, including these taps.
+      data[Math.round(this.ctx.sampleRate * (c ? 0.022 : 0.015))] += 5;
+      data[Math.round(this.ctx.sampleRate * (c ? 0.037 : 0.049))] -= 3.5;
     }
     this.space = this.ctx.createConvolver();
     this.space.buffer = impulse;
+    this.exterior = new Exterior(this.ctx, this.sfxBus, this.space);
     const wet = this.ctx.createGain();
     wet.gain.value = 0.9;
     this.space.connect(wet).connect(this.sfxBus);
@@ -183,8 +199,19 @@ export class AudioEngine {
   }
 
   /** A sound's own way to the listener: placed left or right, and a share of it sent into the space. */
-  private voice(id: SoundId, pan: number): AudioNode {
-    const ctx = this.ctx!, out = ctx.createGain();
+  private voice(id: SoundId, pan: number, distance: number): AudioNode {
+    const ctx = this.ctx!;
+    const field = OUTSIDE.has(id) ? this.exterior : undefined;
+    // A distant salvo loses brightness before it loses body. Substitute this
+    // filter for the input gain, keeping the same per-event node count.
+    let out: AudioNode;
+    if (field && distance > 2) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = Math.min(ctx.sampleRate * 0.45, distanceCutoff(distance));
+      filter.Q.value = -2;
+      out = filter;
+    } else out = ctx.createGain();
     let last: AudioNode = out;
     if (pan && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
@@ -192,12 +219,12 @@ export class AudioEngine {
       out.connect(panner);
       last = panner;
     }
-    last.connect(this.sfxBus!);
+    last.connect(field?.dry ?? this.sfxBus!);
     const send = spaceOf(id);
     if (send > 0 && this.space) {
       const share = ctx.createGain();
       share.gain.value = send;
-      last.connect(share).connect(this.space);
+      last.connect(share).connect(field?.wet ?? this.space);
     }
     return out;
   }
@@ -205,6 +232,8 @@ export class AudioEngine {
   applySettings(): void {
     if (!this.ctx || !this.master || !this.sfxBus || !this.musicBus) return;
     const s = this.settings;
+    this.exterior?.vacuum(!!s.vacuum);
+    if (s.muted || s.vacuum) this.activity = 0;
     this.master.gain.setTargetAtTime(s.muted ? 0 : s.master, this.ctx.currentTime, 0.05);
     this.sfxBus.gain.setTargetAtTime(s.sfx, this.ctx.currentTime, 0.05);
     this.musicBus.gain.setTargetAtTime(s.music, this.ctx.currentTime, 0.05);
@@ -225,7 +254,10 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
     src.connect(f).connect(g).connect(dest);
-    src.start(t);
+    // Stagger repeated layers within the same two-second sample, avoiding
+    // identical transients and unintended reinforcement during a salvo.
+    this.noiseOffset = (this.noiseOffset + 0.763933) % 2;
+    src.start(t, this.noiseOffset);
     src.stop(t + duration + 0.05);
   }
 
@@ -239,6 +271,11 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    // Give long sweeps a body. A single exponential down to the noise
+    // floor used to bury most of their pitch motion after the attack.
+    if (duration >= 0.65) {
+      g.gain.exponentialRampToValueAtTime(gain * 0.22, t + duration * 0.31);
+    }
     g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     o.connect(g).connect(dest);
     o.start(t);
@@ -253,6 +290,9 @@ export class AudioEngine {
   play(id: SoundId, distance = 0, intensity = 1, pan = 0): void {
     if (!this.ctx || !this.sfxBus || this.settings.muted) return;
     if (this.settings.vacuum && OUTSIDE.has(id)) return;
+    const att = intensity / (1 + Math.max(0, distance) / 25);
+    // Inaudible events must not take a slot from the next nearby ship.
+    if (!Number.isFinite(att) || att < 0.02) return;
     const now = this.ctx.currentTime;
     if (now - this.budgetTime > 0.1) {
       this.budgetTime = now;
@@ -265,13 +305,14 @@ export class AudioEngine {
     if (now - last < minGap) return;
     this.lastPlay.set(id, now);
     this.budget++;
-    const att = Math.min(1, 1 / (1 + distance / 25)) * intensity;
-    if (att < 0.02) return;
+    if (OUTSIDE.has(id) || id === 'gunner_spinal' || id === 'gunner_beam' || id === 'gunner_thanix') {
+      this.activity = activityAfter(this.activity, 0, spaceOf(id) * 0.29 * att);
+    }
     const count = (this.played.get(id) ?? 0) + 1;
     this.played.set(id, count);
     // Each playing is tuned a little off the last (the interface is not: its tones are its own).
     const j = id.startsWith('ui') || id === 'alert' ? 1 : detuneOf(count);
-    const bus = this.voice(id, pan);
+    const bus = this.voice(id, pan, distance);
     switch (id) {
       case 'ui_open':
         // Soft command-terminal wake: low contact tone and delayed data chirp.
@@ -415,15 +456,21 @@ export class AudioEngine {
           const lfo = this.ctx.createOscillator();
           lfo.frequency.value = 11;
           const lg = this.ctx.createGain();
-          lg.gain.value = 0.15 * att;
+          // The throat of the beam opens over the first blast, then decays.
+          // Repeated fire can overlap without leaving a full-level drone.
+          const t = this.ctx.currentTime;
+          lg.gain.setValueAtTime(0.0001, t);
+          lg.gain.exponentialRampToValueAtTime(0.15 * att, t + 0.094);
+          lg.gain.exponentialRampToValueAtTime(0.065 * att, t + 0.78);
+          lg.gain.exponentialRampToValueAtTime(0.0001, t + 2.45);
           const carrier = this.ctx.createOscillator();
           carrier.type = 'triangle';
-          carrier.frequency.value = 140;
+          carrier.frequency.setValueAtTime(144 * j, t);
+          carrier.frequency.exponentialRampToValueAtTime(115 * j, t + 2.45);
           const cg = this.ctx.createGain();
           cg.gain.value = 0;
           lfo.connect(lg).connect(cg.gain);
           carrier.connect(cg).connect(bus);
-          const t = this.ctx.currentTime;
           lfo.start(t);
           carrier.start(t);
           lfo.stop(t + 2.5);
@@ -516,9 +563,10 @@ export class AudioEngine {
 
   /** Low atmospheric drone + engine ambience; idempotent. */
   startAmbience(): void {
-    if (!this.ctx || !this.musicBus || this.ambienceStarted) return;
-    this.ambienceStarted = true;
+    if (!this.ctx || !this.musicBus || this.ambience) return;
     const ctx = this.ctx;
+    this.ambience = new Ambience(ctx, this.musicBus);
+    const bed = this.ambience.bed;
     const make = (freq: number, type: OscillatorType, gain: number, detune = 0) => {
       const o = ctx.createOscillator();
       o.type = type;
@@ -526,7 +574,7 @@ export class AudioEngine {
       o.detune.value = detune;
       const g = ctx.createGain();
       g.gain.value = gain;
-      o.connect(g).connect(this.musicBus!);
+      o.connect(g).connect(bed);
       o.start();
       return g;
     };
@@ -545,7 +593,7 @@ export class AudioEngine {
     f.type = 'lowpass';
     f.frequency.value = 220;
     pad.disconnect();
-    pad.connect(f).connect(this.musicBus);
+    pad.connect(f).connect(bed);
     // Distant rumble bed.
     if (this.noiseBuffer) {
       const src = ctx.createBufferSource();
@@ -556,7 +604,7 @@ export class AudioEngine {
       nf.frequency.value = 120;
       const ng = ctx.createGain();
       ng.gain.value = 0.12;
-      src.connect(nf).connect(ng).connect(this.musicBus);
+      src.connect(nf).connect(ng).connect(bed);
       src.start();
     }
   }
@@ -568,7 +616,6 @@ export class AudioEngine {
    * vacuum on.
    */
   setScene(scene: AudioScene, dt: number): void {
-    this.scene = scene;
     if (!this.ctx || !this.sfxBus || !this.noiseBuffer) return;
     const ctx = this.ctx;
     if (!this.beds) {
@@ -601,12 +648,23 @@ export class AudioEngine {
       driveTone.start();
       this.beds = { air, hum, drive, driveTone };
     }
-    const levels = sceneLevels(scene), now = ctx.currentTime, muted = this.settings.muted ? 0 : 1;
-    this.beds.air.gain.setTargetAtTime(levels.air * muted, now, 0.4);
-    this.beds.hum.gain.setTargetAtTime(levels.hum * muted, now, 0.4);
-    this.beds.drive.gain.setTargetAtTime(levels.drive * muted, now, 0.25);
-    // The drive's note rises a little with thrust.
-    this.beds.driveTone.frequency.setTargetAtTime(34 + 14 * Math.max(0, Math.min(1, scene.thrust)), now, 0.3);
+    const inside = scene.seat === 'bridge';
+    this.activity = dt === 0 && scene.seat === 'none' ? 0 : activityAfter(this.activity, dt);
+    this.ambience?.update(this.activity, scene.alert, inside);
+    this.exterior?.relocate(inside, !!this.settings.vacuum);
+    const thrust = Math.max(0, Math.min(1, scene.thrust));
+    // The audio clock continues a glide between frames. Leave an unchanged
+    // automation target alone instead of scheduling it once per video frame.
+    if (scene.seat !== this.lastSeat || this.lastMuted !== this.settings.muted || Math.abs(thrust - this.lastDrive) >= 0.005) {
+      const levels = sceneLevels(scene), now = ctx.currentTime, muted = this.settings.muted ? 0 : 1;
+      this.beds.air.gain.setTargetAtTime(levels.air * muted, now, 0.4);
+      this.beds.hum.gain.setTargetAtTime(levels.hum * muted, now, 0.4);
+      this.beds.drive.gain.setTargetAtTime(levels.drive * muted, now, 0.25);
+      this.beds.driveTone.frequency.setTargetAtTime(34 + 14 * thrust, now, 0.3);
+      this.lastSeat = scene.seat;
+      this.lastMuted = this.settings.muted;
+      this.lastDrive = thrust;
+    }
     if (scene.seat !== 'bridge') { this.nextBlip = 0; this.nextKlaxon = 0; return; }
     this.nextBlip -= dt;
     if (this.nextBlip <= 0) {

@@ -29,6 +29,10 @@ export interface InstrumentData {
   /** Undefined for a hull that carries no barrier. */
   barrier: number | undefined;
   thrust: number;
+  heat: number;
+  armour: number;
+  sensors: number;
+  engines: number;
   /** Compass bearing of the bow, 0 to 360, and its climb in degrees. */
   bearing: number;
   climb: number;
@@ -103,6 +107,10 @@ export function readInstruments(ship: ShipState, target: ShipState | undefined, 
     name: ship.name, speed,
     hull: share(ship.hull, ship.maxHull),
     barrier: ship.maxBarriers > 0 ? share(ship.barriers, ship.maxBarriers) : undefined,
+    heat: share(ship.heat, ship.heatCapacity),
+    armour: share(ship.armour, ship.maxArmour),
+    sensors: share(ship.subsystems.sensors, 1),
+    engines: share(ship.subsystems.engines, 1),
     thrust: Math.min(1, Math.max(0, ship.engineThrust ?? 0.5)),
     bearing: ((Math.atan2(ship.heading.x, ship.heading.z) * 180) / Math.PI + 360) % 360,
     climb: (Math.asin(Math.min(1, Math.max(-1, ship.heading.y))) * 180) / Math.PI,
@@ -148,7 +156,7 @@ const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 export const inkOf = (palette: { haptic: number; plot: number; light: number; alert: number }, navy: string): InstrumentInk =>
   ({ haptic: hex(palette.haptic), plot: hex(palette.plot), light: hex(palette.light), alert: hex(palette.alert), navy });
 
-const FONT = '"Share Tech Mono", "DejaVu Sans Mono", Consolas, monospace';
+const FONT = '"IBM Plex Mono", "Share Tech Mono", "DejaVu Sans Mono", Consolas, monospace';
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, value: number, colour: string, cells = 12): void {
@@ -163,7 +171,7 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
 
 /** A display's ground and header: dark glass washed with its own colour, a filled header with a cut corner, brackets at the corners. */
 function frame(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], title: string, colour: string): void {
-  ctx.fillStyle = 'rgba(2, 6, 12, 0.92)';
+  ctx.fillStyle = '#050c15';
   ctx.fillRect(x, y, w, h);
   const wash = ctx.createLinearGradient(0, y, 0, y + h);
   wash.addColorStop(0, colour); wash.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -171,7 +179,7 @@ function frame(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, nu
   ctx.fillStyle = wash;
   ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
   // The header, its far corner cut.
-  ctx.globalAlpha = 0.3;
+  ctx.globalAlpha = 0.22;
   ctx.fillStyle = colour;
   ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + w - 22, y + 6); ctx.lineTo(x + w - 6, y + 22); ctx.lineTo(x + w - 6, y + 36); ctx.lineTo(x + 6, y + 36); ctx.closePath(); ctx.fill();
   ctx.globalAlpha = 0.7;
@@ -188,14 +196,15 @@ function frame(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, nu
   ctx.font = `bold 15px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(title, x + 16, y + 27);
+  ctx.fillStyle = '#eff9ff';
+  ctx.fillText(title, x + 16, y + 27, w - 38);
+  ctx.fillStyle = colour;
 }
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /**
- * Paint every screen. `seconds` is the wall clock, for the things that move by themselves (the plot's sweep, a
- * station's scrolling trace). Called a few times a second, not every frame.
+ * Paint every screen. `seconds` is the wall clock, for the things that move by themselves (the plot's sweep, the door's lock). Called a few times a second, not every frame.
  */
 export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentData, ink: InstrumentInk, seconds: number): void {
   const warn = d.condition === 'critical' ? ink.alert : ink.haptic;
@@ -217,9 +226,22 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     for (const ring of [1, 2 / 3, 1 / 3]) { ctx.globalAlpha = ring === 1 ? 1 : 0.5; ctx.lineWidth = ring === 1 ? 4 : 2; ctx.beginPath(); ctx.arc(cx, cy, r * ring, 0, Math.PI * 2); ctx.stroke(); }
     ctx.globalAlpha = 0.3;
     ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
+    // Local reference spokes and perimeter divisions stay fixed under the sweep.
+    for (let tick = 0; tick < 96; tick++) {
+      const angle = tick * Math.PI / 48, ux = Math.sin(angle), uy = -Math.cos(angle);
+      const outer = r - 5, inner = outer - (tick % 8 === 0 ? 16 : tick % 2 === 0 ? 9 : 5);
+      ctx.globalAlpha = tick % 8 === 0 ? 0.94 : 0.54;
+      ctx.beginPath(); ctx.moveTo(cx + inner * ux, cy + inner * uy); ctx.lineTo(cx + outer * ux, cy + outer * uy); ctx.stroke();
+    }
     // The sweep.
     const a = seconds * 0.9;
-    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = ink.plot;
+    for (let i = 0; i < 8; i++) {
+      ctx.globalAlpha = 0.13 * (1 - i / 8);
+      const theta = a - Math.PI / 2 - i * 0.052;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r - 5, theta - 0.053, theta); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 0.7;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r); ctx.stroke();
     ctx.globalAlpha = 1;
     for (const c of d.contacts) {
@@ -236,8 +258,8 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     ctx.fillStyle = ink.plot;
     ctx.font = `bold 18px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(`${d.plotRange} KM`, cx, cy - r + 26);
-    ctx.fillText(`${d.friends} · ${d.hostiles}`, cx, cy + r - 14);
+    ctx.fillText(`${d.plotRange} KM`, cx, cy - r + 41);
+    ctx.fillText(`${d.friends} · ${d.hostiles}`, cx, cy + r - 27);
   }
 
   // --- The helm: bearing tape, climb, speed and thrust.
@@ -250,9 +272,23 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     ctx.fillText(`${d.speed.toFixed(2)}`, x + 22, y + 96);
     ctx.font = `16px ${FONT}`;
     ctx.fillText('KM/S', x + 150, y + 96);
-    ctx.fillText(`BRG ${d.bearing.toFixed(0).padStart(3, '0')}   CLIMB ${d.climb >= 0 ? '+' : '−'}${Math.abs(d.climb).toFixed(0).padStart(2, '0')}`, x + 22, y + 128);
+    ctx.fillText(`BRG ${(Math.round(d.bearing) % 360).toString().padStart(3, '0')}   CLIMB ${d.climb >= 0 ? '+' : '−'}${Math.abs(d.climb).toFixed(0).padStart(2, '0')}`, x + 22, y + 128);
     ctx.fillText('THRUST', x + 22, y + 166);
     bar(ctx, x + 100, y + 152, w - 130, 16, d.thrust, ink.haptic, 24);
+    // Vertical attitude indicator reads the vessel's actual climb angle.
+    const ax = x + w - 96, ay = y + 91;
+    ctx.strokeStyle = ink.plot; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(ax, ay, 45, 0, 2 * Math.PI); ctx.stroke();
+    ctx.save();
+    ctx.clip();
+    const horizon = ay + Math.min(42, Math.max(-42, d.climb * 0.85));
+    ctx.fillStyle = ink.plot; ctx.globalAlpha = 0.28;
+    ctx.fillRect(ax - 46, ay - 46, 92, horizon - ay + 46);
+    ctx.globalAlpha = 0.92; ctx.fillRect(ax - 45, horizon, 90, 2);
+    ctx.fillStyle = ink.haptic;
+    ctx.fillRect(ax - 30, ay - 2, 21, 4); ctx.fillRect(ax + 9, ay - 2, 21, 4);
+    ctx.fillRect(ax - 2, ay - 2, 4, 4);
+    ctx.restore();
     // Bearing tape: a tick every ten degrees, sliding with the bow.
     ctx.save();
     ctx.beginPath(); ctx.rect(x + 22, y + 186, w - 44, 52); ctx.clip();
@@ -274,11 +310,12 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
   {
     const s = SCREENS.status, [x, y, w] = s;
     frame(ctx, s, clip(d.name.toUpperCase(), 24), warn);
-    ctx.font = `15px ${FONT}`;
+    ctx.font = `bold 18px ${FONT}`;
     ctx.textAlign = 'left';
     const row = (label: string, value: number | undefined, at: number, colour: string): void => {
-      ctx.fillStyle = colour;
+      ctx.fillStyle = ink.light;
       ctx.fillText(label, x + 16, y + at);
+      ctx.fillStyle = colour;
       ctx.textAlign = 'right';
       ctx.fillText(value === undefined ? 'NONE' : pct(value), x + w - 16, y + at);
       ctx.textAlign = 'left';
@@ -325,7 +362,7 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     d.guns.forEach((g, i) => {
       const at = y + 58 + i * 40, colour = g.firing ? '#ffffff' : g.ready >= 1 ? ink.plot : ink.haptic;
       ctx.fillStyle = colour;
-      ctx.fillText(clip(g.name.toUpperCase(), 20), x + 16, at);
+      ctx.fillText(clip(g.name.toUpperCase(), 20), x + 16, at, w - 96);
       ctx.textAlign = 'right';
       ctx.fillText(g.firing ? 'FIRING' : g.ready >= 1 ? 'READY' : pct(g.ready), x + w - 16, at);
       ctx.textAlign = 'left';
@@ -335,43 +372,58 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     if (!d.guns.length) { ctx.fillStyle = ink.haptic; ctx.globalAlpha = 0.6; ctx.fillText('NO BATTERY', x + 16, y + 120); ctx.globalAlpha = 1; }
   }
 
-  // --- Crew stations: sensors (a scrolling trace), power (bars that breathe), signals (lines of traffic).
+  // --- Side stations. A front elevation through the same contacts as the
+  // tactical plot makes a high or low approach visible without a second scan.
   {
     const s = SCREENS.sensors, [x, y, w, h] = s;
-    frame(ctx, s, 'SENSORS', ink.plot);
-    ctx.strokeStyle = ink.plot; ctx.lineWidth = 2;
-    for (let line = 0; line < 3; line++) {
-      ctx.globalAlpha = 0.9 - line * 0.25;
-      ctx.beginPath();
-      for (let i = 0; i <= 44; i++) {
-        const u = i / 44, v = Math.sin(u * 9 + seconds * (1.3 + line * 0.7) + line * 2) * Math.sin(u * 23 - seconds * 0.6) * (0.5 + 0.5 * Math.min(1, d.hostiles / 12));
-        const px = x + 16 + u * (w - 32), py = y + 86 + line * 56 + v * 20;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
+    frame(ctx, s, 'CONTACT ELEVATION', ink.plot);
+    const mid = x + w / 2, level = y + 127;
+    ctx.fillStyle = ink.plot;
+    for (let i = -2; i <= 2; i++) {
+      ctx.globalAlpha = i === 0 ? 0.58 : 0.25;
+      ctx.fillRect(mid + i * 51, level - 72, 1, 144);
+      ctx.fillRect(mid - 102, level + i * 36, 204, 1);
     }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = ink.plot; ctx.font = `13px ${FONT}`; ctx.textAlign = 'left';
-    ctx.fillText(`CONTACTS ${d.friends + d.hostiles}`, x + 16, y + h - 18);
+    for (const c of d.contacts) {
+      const px = mid + c.x * 100, py = level - Math.max(-1, Math.min(1, c.lift)) * 70;
+      const radius = 1 + c.weight;
+      ctx.fillStyle = c.friend ? ink.plot : '#ff705f';
+      ctx.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+      if (c.target) {
+        ctx.strokeStyle = '#ffbe66'; ctx.lineWidth = 2;
+        ctx.strokeRect(px - 7, py - 7, 14, 14);
+      }
+    }
+    ctx.fillStyle = ink.light; ctx.font = `bold 14px ${FONT}`; ctx.textAlign = 'left';
+    ctx.fillText(`CONTACTS ${d.friends + d.hostiles}`, x + 16, y + h - 23, 140);
+    ctx.fillStyle = ink.plot; ctx.textAlign = 'right';
+    ctx.fillText(`±${d.plotRange} KM`, x + w - 15, y + h - 23);
   }
   {
     const s = SCREENS.power, [x, y, w] = s;
-    frame(ctx, s, 'POWER', ink.haptic);
-    ['DRIVE CORE', 'KINETIC BARRIERS', 'MAIN BATTERY', 'LIFE SUPPORT', 'HEAT SINKS'].forEach((label, i) => {
-      const value = i === 0 ? 0.35 + 0.6 * d.thrust : i === 1 ? d.barrier ?? 0 : i === 2 ? (d.guns[0]?.ready ?? 0) : i === 3 ? 0.92 : 0.5 + 0.3 * Math.sin(seconds * 0.5 + 1);
-      ctx.fillStyle = ink.haptic; ctx.font = `12px ${FONT}`; ctx.textAlign = 'left';
+    frame(ctx, s, 'SYSTEMS', ink.haptic);
+    const systems: [string, number][] = [
+      ['DRIVE CORE', d.engines], ['KINETIC BARRIERS', d.barrier ?? 0],
+      ['ARMOUR', d.armour], ['SENSORS', d.sensors], ['THERMAL LOAD', d.heat],
+    ];
+    systems.forEach(([label, value], i) => {
+      const colour = i === 4 ? value > 0.85 ? ink.alert : ink.haptic : value < 0.35 ? ink.alert : ink.plot;
+      ctx.fillStyle = ink.light; ctx.font = `bold 14px ${FONT}`; ctx.textAlign = 'left';
       ctx.fillText(label, x + 16, y + 58 + i * 38);
-      bar(ctx, x + 16, y + 64 + i * 38, w - 32, 10, value, i === 1 ? ink.plot : ink.haptic, 20);
+      ctx.fillStyle = colour; ctx.textAlign = 'right';
+      ctx.fillText(i === 1 && d.barrier === undefined ? 'NONE' : pct(value), x + w - 16, y + 58 + i * 38);
+      bar(ctx, x + 16, y + 64 + i * 38, w - 32, 10, value, colour, 20);
     });
   }
   {
     const s = SCREENS.comms, [x, y] = s;
     frame(ctx, s, 'SIGNALS', ink.haptic);
-    ctx.font = `12px ${FONT}`; ctx.textAlign = 'left';
+    ctx.font = `bold 13px ${FONT}`; ctx.textAlign = 'left';
     const lines = [`FLEET NET     ${d.friends} LINKED`, `HOSTILE       ${d.hostiles} TRACKED`, `PLOT RANGE    ${d.plotRange} KM`,
       d.target ? `ENGAGING      ${clip(d.target.name.toUpperCase(), 12)}` : 'ENGAGING      —',
-      d.condition === 'steady' ? 'DAMAGE CTRL   STANDING BY' : 'DAMAGE CTRL   WORKING', `BRG ${d.bearing.toFixed(0).padStart(3, '0')} SPD ${d.speed.toFixed(2)}`];
-    lines.forEach((text, i) => { ctx.fillStyle = i === 4 && d.condition !== 'steady' ? ink.alert : ink.haptic; ctx.globalAlpha = 0.95 - 0.06 * i; ctx.fillText(text, x + 16, y + 62 + i * 30); });
+      d.condition === 'steady' ? 'DAMAGE CTRL   STANDING BY' : 'DAMAGE CTRL   WORKING', `BRG ${(Math.round(d.bearing) % 360).toString().padStart(3, '0')} SPD ${d.speed.toFixed(2)}`];
+    lines.forEach((text, i) => { ctx.fillStyle = i === 4 && d.condition !== 'steady' ? ink.alert : ink.haptic; ctx.globalAlpha = 0.95 - 0.06 * i; ctx.fillText(text, x + 16, y + 62 + i * 30, 222); });
     ctx.globalAlpha = 1;
   }
 
@@ -380,8 +432,8 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     const [x, y, w, h] = SCREENS.plate;
     ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = ink.light; ctx.textAlign = 'center';
-    ctx.font = `bold 34px ${FONT}`; ctx.fillText(clip(d.name.toUpperCase(), 34), x + w / 2, y + 58);
-    ctx.globalAlpha = 0.7; ctx.font = `18px ${FONT}`; ctx.fillText(ink.navy, x + w / 2, y + 96); ctx.globalAlpha = 1;
+    ctx.font = `bold 44px ${FONT}`; ctx.fillText(clip(d.name.toUpperCase(), 34), x + w / 2, y + 58, w - 36);
+    ctx.fillStyle = ink.plot; ctx.globalAlpha = 0.95; ctx.font = `bold 22px ${FONT}`; ctx.fillText(ink.navy, x + w / 2, y + 96); ctx.globalAlpha = 1;
   }
   {
     const [x, y, w, h] = SCREENS.keys;
@@ -390,8 +442,12 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) {
       // Keys light as if worked: a slow pattern, the same for the same instant.
       const lit = Math.sin(row * 1.7 + col * 2.3 + Math.floor(seconds * 2) * (0.6 + 0.1 * ((row * 6 + col) % 5))) > 0.55;
-      ctx.globalAlpha = lit ? 0.95 : 0.3;
-      ctx.fillRect(x + 14 + col * 39, y + 14 + row * 39, 32, 32);
+      ctx.fillStyle = row === 0 ? ink.light : col % 3 === 0 ? ink.plot : ink.haptic;
+      ctx.globalAlpha = lit ? 0.7 : 0.15;
+      ctx.fillRect(x + 14 + col * 39, y + 14 + row * 39, 32, 30);
+      ctx.globalAlpha = lit ? 1 : 0.45;
+      ctx.fillRect(x + 14 + col * 39, y + 14 + row * 39, 32, 4);
+      ctx.fillRect(x + 19 + col * 39, y + 32 + row * 39, 8 + (col + row) % 4 * 4, 3);
     }
     ctx.globalAlpha = 1;
   }
@@ -479,7 +535,7 @@ export const bearingOf = (c: Pick<PlotContact, 'x' | 'y'>): number => Math.atan2
  */
 export function paintDisplay(ctx: CanvasRenderingContext2D, d: InstrumentData, ink: InstrumentInk, seconds: number, glass: DisplayGlass): void {
   const [W, H] = DISPLAY_SIZE, cx = W / 2, eye = H * glass.tanUp / (glass.tanUp + glass.tanDown);
-  const hostile = '#ff4a3a', marked = '#ffe08a';
+  const hostile = '#ff7060', marked = '#ffbe66';
   ctx.clearRect(0, 0, W, H);
   ctx.lineCap = 'butt';
   ctx.textBaseline = 'alphabetic';
@@ -511,7 +567,7 @@ export function paintDisplay(ctx: CanvasRenderingContext2D, d: InstrumentData, i
   ctx.fillStyle = 'rgba(2, 8, 16, 0.8)'; ctx.fillRect(cx - 50, 18, 100, 34);
   ctx.strokeStyle = ink.plot; ctx.lineWidth = 2; ctx.strokeRect(cx - 50, 18, 100, 34);
   ctx.fillStyle = '#ffffff'; ctx.font = `bold 24px ${FONT}`;
-  ctx.fillText(d.bearing.toFixed(0).padStart(3, '0'), cx, 44);
+  ctx.fillText((Math.round(d.bearing) % 360).toString().padStart(3, '0'), cx, 44);
   ctx.fillStyle = ink.plot;
   ctx.beginPath(); ctx.moveTo(cx, stripY - 2); ctx.lineTo(cx - 8, 54); ctx.lineTo(cx + 8, 54); ctx.closePath(); ctx.fill();
 
@@ -555,10 +611,18 @@ export function paintDisplay(ctx: CanvasRenderingContext2D, d: InstrumentData, i
   const gun = d.guns[0];
   ctx.strokeStyle = ink.plot; ctx.lineWidth = 2; ctx.globalAlpha = 0.5;
   ctx.beginPath(); ctx.arc(cx, eye, 40, 0, Math.PI * 2); ctx.stroke();
+  // Index marks divide the reload indicator into eighths without obscuring
+  // the sight centre. The long marks align to its four axes.
+  for (let tick = 0; tick < 8; tick++) {
+    const angle = tick * Math.PI / 4, dx = Math.cos(angle), dy = Math.sin(angle);
+    const outer = tick % 2 === 0 ? 64 : 60;
+    ctx.beginPath(); ctx.moveTo(cx + dx * 56, eye + dy * 56);
+    ctx.lineTo(cx + dx * outer, eye + dy * outer); ctx.stroke();
+  }
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 28, eye + Math.sin(a) * 28); ctx.lineTo(cx + Math.cos(a) * 12, eye + Math.sin(a) * 12); ctx.stroke(); }
   ctx.globalAlpha = 0.35;
   for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + side * 70, eye); ctx.lineTo(cx + side * 190, eye); ctx.lineTo(cx + side * 190, eye + 10); ctx.stroke(); }
-  ctx.globalAlpha = 0.8; ctx.fillStyle = ink.plot; ctx.font = `14px ${FONT}`; ctx.textAlign = 'left';
+  ctx.globalAlpha = 0.94; ctx.fillStyle = ink.plot; ctx.font = `bold 16px ${FONT}`; ctx.textAlign = 'left';
   ctx.fillText(`CLIMB ${d.climb >= 0 ? '+' : '−'}${Math.abs(d.climb).toFixed(0).padStart(2, '0')}`, cx + 200, eye + 5);
   ctx.textAlign = 'right';
   ctx.fillText(`${d.speed.toFixed(2)} KM/S`, cx - 200, eye + 5);
@@ -566,9 +630,9 @@ export function paintDisplay(ctx: CanvasRenderingContext2D, d: InstrumentData, i
     const ready = gun.ready >= 1, colour = gun.firing ? '#ffffff' : ready ? ink.plot : ink.haptic;
     ctx.strokeStyle = colour; ctx.lineWidth = 5; ctx.globalAlpha = gun.firing ? 1 : ready ? 0.7 + 0.25 * Math.sin(seconds * 4) : 0.9;
     ctx.beginPath(); ctx.arc(cx, eye, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, gun.ready)); ctx.stroke();
-    ctx.globalAlpha = 0.9; ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.font = `bold 13px ${FONT}`;
+    ctx.globalAlpha = 0.9; ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.font = `bold 16px ${FONT}`;
     ctx.fillText(clip(gun.name.toUpperCase(), 26), cx, eye + 84);
-    ctx.font = `13px ${FONT}`;
+    ctx.font = `bold 15px ${FONT}`;
     ctx.fillText(gun.firing ? 'FIRING' : ready ? 'READY' : `CHARGING ${pct(gun.ready)}`, cx, eye + 102);
   }
 

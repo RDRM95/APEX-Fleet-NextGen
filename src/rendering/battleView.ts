@@ -14,6 +14,7 @@ import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
 import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
+import { finishHull } from './finish';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
 import { detailReach } from '@/core/hardwareProfile';
 import { engineGlowSize, explosionSize, farPointBrightness, muzzleFlashSize, tracerColour } from './visualWeight';
@@ -96,9 +97,9 @@ export interface GraphicsSettings {
 const INITIAL_FAR_POINTS = 2048;
 const INTERIOR_KEEP_SECONDS = 30;
 /** The sun on a hull, and the fill that rides with the camera. */
-const SUN_LIGHT = 2.3, FILL_LIGHT = 0.45;
+const SUN_LIGHT = 2.65, FILL_LIGHT = 0.38;
 /** How strongly hulls mirror their surroundings: from outside, and from a seat aboard. */
-const ENVIRONMENT = 0.35, SEAT_ENVIRONMENT = 0.06;
+const ENVIRONMENT = 0.31, SEAT_ENVIRONMENT = 0.06;
 /** A detonation smaller than this in the picture (its size over its distance) is drawn as its flash alone. */
 export const DETONATION_DETAIL_ANGLE = 0.0016;
 /** With the reduced-flash setting: this much of every flash's brightness and of every dip in exposure. */
@@ -243,12 +244,12 @@ export class BattleView {
     // The sun does the lighting; what fills the shade is kept low, so that a hull has a lit side and a shaded
     // one and its form is read. (Until 7 Dec 2026 the fills together were four fifths of the sun, and a pale
     // hull was near white from every side.)
-    this.sunLight = new THREE.DirectionalLight(0xfff2e0, SUN_LIGHT);
+    this.sunLight = new THREE.DirectionalLight(0xffedd8, SUN_LIGHT);
     this.scene.add(this.sunLight);
-    this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a1420, 0.4));
+    this.scene.add(new THREE.HemisphereLight(0x99c2ff, 0x2a2235, 0.48));
     this.scene.add(new THREE.AmbientLight(0x404a60, 0.25));
     // Camera-relative fill so hulls stay readable when viewed against the sun.
-    this.fillLight = new THREE.DirectionalLight(0xb8c8e8, FILL_LIGHT);
+    this.fillLight = new THREE.DirectionalLight(0xb4ccff, FILL_LIGHT);
     this.scene.add(this.fillLight, this.fillLight.target);
     this.scene.add(this.effects.group, this.instances.group, this.emitterLights.group);
     const farGeom = new THREE.BufferGeometry();
@@ -281,7 +282,7 @@ export class BattleView {
     this.blasts = [];
     this.endPrewarm(true);
     if (this.env) { this.scene.remove(this.env.group); disposeEnvironment(this.env); }
-    this.env = buildEnvironment(sim.config.environment, this.bloom !== undefined);
+    this.env = buildEnvironment(sim.config.environment, this.bloom !== undefined, this.settings.quality);
     this.scene.add(this.env.group);
     this.sunLight.position.copy(this.env.sunDirection).multiplyScalar(10_000);
     this.sunLight.target.position.set(0, 0, 0);
@@ -329,6 +330,7 @@ export class BattleView {
     let v = this.visuals.get(ship.id);
     if (v) return v;
     const built = instantiateShip(ship.classId);
+    finishHull(built.group);
     const glows: THREE.Sprite[] = [];
     if (this.settings.showEngineGlow) {
       const color = ship.faction === 'reaper' ? built.glowColor : getFaction(ship.faction).engineColourHex;

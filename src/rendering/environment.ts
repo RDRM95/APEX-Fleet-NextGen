@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { orbitalVista, type Orbit, type OrbitQuality } from './orbit/vista';
 import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
 import type { Environment } from '@/simulation/types';
 import { Rng } from '@/core/rng';
@@ -129,41 +130,6 @@ export function makePlanetTexture(style: PlanetStyle, size = 1024): THREE.Canvas
       }
     }
     ctx.putImageData(img, 0, 0);
-  });
-}
-
-/** A planetary surface receives sunlight, not the camera-relative studio fill
- * used to keep metallic ships legible. Its day/night boundary stays fixed as
- * the spectator camera moves. Cloud alpha uses the same solar shading. */
-function planetSurfaceMaterial(map: THREE.Texture, sunDirection: THREE.Vector3, opacity = 1): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, sunDirection: { value: sunDirection.clone().normalize() }, opacity: { value: opacity } },
-    vertexShader: `
-      #include <common>
-      #include <logdepthbuf_pars_vertex>
-      varying vec2 vUv; varying vec3 vWorldNormal;
-      void main(){
-        vUv = uv;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        #include <logdepthbuf_vertex>
-      }`,
-    fragmentShader: `
-      #include <logdepthbuf_pars_fragment>
-      uniform sampler2D map; uniform vec3 sunDirection; uniform float opacity;
-      varying vec2 vUv; varying vec3 vWorldNormal;
-      void main(){
-        #include <logdepthbuf_fragment>
-        vec4 albedo = texture2D(map, vUv);
-        float alpha = albedo.a * opacity;
-        if(alpha < 0.015) discard;
-        float daylight = max(0.0, dot(normalize(vWorldNormal), sunDirection));
-        vec3 irradiance = vec3(0.008, 0.012, 0.020) + vec3(1.12, 1.06, 0.98) * daylight;
-        gl_FragColor = vec4(albedo.rgb * irradiance, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-    transparent: true, depthWrite: false,
   });
 }
 
@@ -437,126 +403,49 @@ export interface EnvironmentBuild {
   name: string;
 }
 
-/**
- * Build an environment. Planet radii are compressed (Earth drawn at 1/3 real
- * scale, placed so it fills the lower sky from a low-orbit battle) — this is
- * a visual choice, not a simulation value.
- */
-/** `hdr`: the scene is drawn into the HDR target (bloom on), so hand-written shaders convert their colours. */
-export function buildEnvironment(env: Environment, hdr = false): EnvironmentBuild {
-  const group = new THREE.Group();
-  const sky: THREE.Object3D[] = [];
-  const stars = makeStarfield(undefined, undefined, hdr);
-  const band = makeGalaxyBand();
-  sky.push(stars, band);
-  group.add(stars, band);
+// Keep the original compressed world radii. An oblique orbital plane
+// lets the fleet and the limb share a frame at the tactical starting yaw.
+const theatres: Record<Environment, Orbit> = {
+  earth_orbit: { name: 'Earth orbit', region: 0, style: PLANET_STYLES.earth, radius: 21000,
+    position: new THREE.Vector3(-7000, -22900, 10400), moon: true },
+  palaven_orbit: { name: 'Palaven orbit', region: 1, style: PLANET_STYLES.palaven, radius: 19000,
+    position: new THREE.Vector3(11400, -20600, -4000), moon: true },
+  thessia_orbit: { name: 'Thessia orbit', region: 2, style: PLANET_STYLES.thessia, radius: 20000,
+    position: new THREE.Vector3(-8600, -21400, 11400) },
+  relay: { name: 'Charon Relay / Pluto', region: 3, style: PLANET_STYLES.pluto, radius: 2300,
+    position: new THREE.Vector3(7200, -3400, -9800) },
+  rannoch_orbit: { name: 'Rannoch orbit', region: 4, style: PLANET_STYLES.rannoch, radius: 18000,
+    position: new THREE.Vector3(2500, -21900, 3100) },
+  surkesh_orbit: { name: 'Sur’Kesh orbit', region: 5, style: PLANET_STYLES.surkesh, radius: 19500,
+    position: new THREE.Vector3(-4500, -22700, 8500), moon: true },
+  deep_space: { name: 'Deep space', region: 6, style: PLANET_STYLES.earth, radius: 0,
+    position: new THREE.Vector3() },
+  citadel: { name: 'The Citadel, Serpent Nebula', region: 7, style: PLANET_STYLES.earth, radius: 0,
+    position: new THREE.Vector3() },
+};
 
-  const sunDirection = new THREE.Vector3(0.55, 0.35, -0.75).normalize();
-  let planet: THREE.Mesh | undefined;
-  let name = 'Deep space';
-
-  const addPlanet = (style: PlanetStyle, radius: number, position: THREE.Vector3, label: string, moon?: boolean) => {
-    const tex = makePlanetTexture(style);
-    const mat = planetSurfaceMaterial(tex, sunDirection);
-    mat.transparent = false;
-    mat.depthWrite = true;
-    const p = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 64), mat);
-    p.position.copy(position);
-    p.rotation.set(0, 1.2, 1.1);
-    p.name = 'planet';
-    group.add(p);
-    const atm = makeAtmosphere(radius, style.atmosphere, sunDirection, 1, hdr);
-    atm.position.copy(position);
-    group.add(atm);
-    planet = p;
-    name = label;
-    if (moon) {
-      const mg = new THREE.MeshStandardMaterial({ color: 0x9a9a98, roughness: 1 });
-      const m = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.27, 32, 24), mg);
-      m.position.copy(position).add(new THREE.Vector3(radius * 4.5, radius * 1.4, -radius * 3.5));
-      group.add(m);
-    }
-  };
-
-  switch (env) {
-    case 'earth_orbit':
-      addPlanet(PLANET_STYLES.earth, 21_000, new THREE.Vector3(0, -24_500, 6_000), 'Earth orbit', true);
-      break;
-    case 'palaven_orbit':
-      addPlanet(PLANET_STYLES.palaven, 19_000, new THREE.Vector3(2_000, -22_500, 4_000), 'Palaven orbit', true);
-      break;
-    case 'thessia_orbit':
-      addPlanet(PLANET_STYLES.thessia, 20_000, new THREE.Vector3(-3_000, -23_500, 5_000), 'Thessia orbit');
-      break;
-    case 'rannoch_orbit':
-      addPlanet(PLANET_STYLES.rannoch, 18_000, new THREE.Vector3(0, -21_500, 7_000), 'Rannoch orbit');
-      break;
-    case 'surkesh_orbit':
-      addPlanet(PLANET_STYLES.surkesh, 19_500, new THREE.Vector3(1_500, -23_000, 5_500), 'Sur’Kesh orbit', true);
-      break;
-    case 'citadel': {
-      const citadel = makeCitadel();
-      citadel.position.set(-520, -120, 260);
-      citadel.rotation.set(0.5, 0.9, 0.2);
-      group.add(citadel);
-      // Serpent Nebula haze.
-      const haze = new THREE.Mesh(new THREE.SphereGeometry(150_000, 24, 12), new THREE.MeshBasicMaterial({ color: 0x5a3a8a, side: THREE.BackSide, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
-      haze.renderOrder = -9;
-      group.add(haze);
-      sky.push(haze);
-      name = 'The Citadel, Serpent Nebula';
-      break;
-    }
-    case 'relay': {
-      const relay = makeCharonRelay();
-      relay.position.set(1250, 220, -1650);
-      relay.rotation.set(0.16, 0.42, -0.1);
-      group.add(relay);
-      addPlanet(PLANET_STYLES.pluto, 2300, new THREE.Vector3(7200, -3400, -9800), 'Charon Relay / Pluto');
-      break;
-    }
-    case 'deep_space':
-      break;
+/** The sky, landmarks and visible sun share a single illumination direction. */
+export function buildEnvironment(env: Environment, hdr = false, quality: OrbitQuality = 'high'): EnvironmentBuild {
+  const result = orbitalVista(theatres[env], hdr, quality);
+  if (env === 'citadel') {
+    const citadel = makeCitadel();
+    citadel.position.set(-520, -120, 260);
+    citadel.rotation.set(0.5, 0.9, 0.2);
+    result.group.add(citadel);
+  } else if (env === 'relay') {
+    const relay = makeCharonRelay();
+    relay.position.set(1250, 220, -1650);
+    relay.rotation.set(0.16, 0.42, -0.1);
+    result.group.add(relay);
   }
+  return result;
+}
 
-  // The sun, far along the way to it: a small hard core, a glow that falls away fast, and fine rays. (It was a
-  // glow that fell away slowly, which the picture showed as a flat pale disc.)
-  const sunCanvas = document.createElement('canvas');
-  sunCanvas.width = sunCanvas.height = 512;
-  const sctx = sunCanvas.getContext('2d')!;
-  const grad = sctx.createRadialGradient(256, 256, 0, 256, 256, 256);
-  grad.addColorStop(0, 'rgba(255,255,250,1)');
-  grad.addColorStop(0.03, 'rgba(255,252,240,1)');
-  grad.addColorStop(0.07, 'rgba(255,236,190,0.5)');
-  grad.addColorStop(0.16, 'rgba(255,214,150,0.14)');
-  grad.addColorStop(0.4, 'rgba(255,200,130,0.035)');
-  grad.addColorStop(1, 'rgba(255,200,120,0)');
-  sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, 512, 512);
-  sctx.globalCompositeOperation = 'lighter';
-  for (const [angle, reach, strength] of [[0, 250, 0.5], [Math.PI / 2, 250, 0.5], [Math.PI / 4, 120, 0.16], [-Math.PI / 4, 120, 0.16]] as const) {
-    sctx.save();
-    sctx.translate(256, 256);
-    sctx.rotate(angle);
-    for (const [thick, share] of [[2, 1], [9, 0.22]] as const) {
-      const ray = sctx.createLinearGradient(-reach, 0, reach, 0);
-      ray.addColorStop(0, 'rgba(255,236,200,0)');
-      ray.addColorStop(0.5, `rgba(255,244,220,${strength * share})`);
-      ray.addColorStop(1, 'rgba(255,236,200,0)');
-      sctx.fillStyle = ray;
-      sctx.fillRect(-reach, -thick / 2, reach * 2, thick);
-    }
-    sctx.restore();
-  }
-  const sunTex = new THREE.CanvasTexture(sunCanvas);
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  sun.position.copy(sunDirection).multiplyScalar(150_000);
-  sun.scale.setScalar(34_000);
-  sun.name = 'sun';
-  group.add(sun);
-  sky.push(sun);
-
-  return { group, sunDirection, skyObjects: sky, planet, name };
+/** For a separately composed still. Aim the camera before constructing the vista. */
+export function buildHeroEnvironment(camera: THREE.PerspectiveCamera, hdr = false,
+  region: 'earth' | 'palaven' | 'thessia' = 'earth'): EnvironmentBuild {
+  const env = region === 'palaven' ? 'palaven_orbit' : region === 'thessia' ? 'thessia_orbit' : 'earth_orbit';
+  return orbitalVista(theatres[env], hdr, 'ultra', camera);
 }
 
 /** Release all procedural landmark/sky GPU resources between redeployments.

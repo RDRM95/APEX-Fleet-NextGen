@@ -5,7 +5,7 @@
  * The bridge is a ship's, not an aircraft's, and it is a combat information centre: the commanding officer stands
  * on an upper deck at a command console, looking down into a pit. In the pit a holographic tactical plot stands
  * over its projector, the helm sits under the windows with its displays hanging in the air before it, and
- * officers stand at stations along either bow. Crew stations line the upper deck's walls. The room is dark and
+ * watch stations run along either bow. Empty stations line the upper deck's walls. The room is dark and
  * lit by its instruments. The windows are one sweep of glass round the bow with no bar across it (the owner, 7 Dec
  * 2026: "no bars on the window, looks sloppy, something better, like a cool tactical display"), and the glass
  * across the bow carries a tactical display of its own. The pattern is the Systems Alliance's;
@@ -79,7 +79,7 @@ const lin = (hex: number): readonly [number, number, number] => {
  * haptics, a blue plot. The rooms are dark on purpose: they are lit by what the crew work at. */
 const NAVIES: Record<string, { navy: string; arched: boolean; seated: boolean; palette: BridgePalette }> = {
   alliance: { navy: 'SYSTEMS ALLIANCE NAVY', arched: false, seated: true,
-    palette: { wall: lin(0x566272), deck: lin(0x2a3038), fitting: lin(0x1b2027), stripe: lin(0x2f6fd0), light: 0xbfdcff, haptic: 0xff9a3c, plot: 0x6fc2ff, alert: 0xff3a2a } },
+    palette: { wall: lin(0x4c5d75), deck: lin(0x202c3b), fitting: lin(0x172234), stripe: lin(0x469ed2), light: 0xc4eaff, haptic: 0xffbe66, plot: 0x69d8ff, alert: 0xff3a2a } },
   turian: { navy: 'TURIAN HIERARCHY', arched: false, seated: true,
     palette: { wall: lin(0x5a6369), deck: lin(0x282e33), fitting: lin(0x191d21), stripe: lin(0x9a2a2a), light: 0xd4f2ff, haptic: 0x7fe0ff, plot: 0x9fe8ff, alert: 0xff4030 } },
   asari: { navy: 'ASARI REPUBLICS', arched: true, seated: true,
