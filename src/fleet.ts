@@ -217,3 +217,11 @@ export class Fleet {
     }
   }
 }
+
+// Helm roll is normalised into [-π, π]. Crossing the boundary must keep
+// turning through the short arc even at frame rates above the tick rate.
+export function interpolateRoll(from: number, to: number, t: number) {
+  const tau = 2 * Math.PI
+  const delta = to - from
+  return from + (delta - Math.round(delta / tau) * tau) * t
+}

@@ -74,3 +74,11 @@ for (const kind of kinds) {
     }
   })
 }
+
+import { interpolateRoll } from '../src/fleet'
+test('helm roll interpolates continuously through the inverted attitude in either direction', () => {
+  const inverted = Math.PI - 0.025
+  assert.equal(interpolateRoll(inverted, -inverted, 0.5), Math.PI)
+  assert.equal(interpolateRoll(-inverted, inverted, 0.5), -Math.PI)
+  assert.equal(interpolateRoll(0, 1, 0.25), 0.25)
+})

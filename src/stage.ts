@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Cosmos } from './cosmos'
-import { Fleet, rotation } from './fleet'
+import { Fleet, rotation, interpolateRoll } from './fleet'
 import { DT } from './sim'
 import { Bridge } from './bridge'
 import { Effects } from './effects'
@@ -53,7 +53,7 @@ export class Stage {
       this.matrixAngles.set(
         a[i] + (s.pitch - a[i]) * t,
         a[i + 1] + (s.yaw - a[i + 1]) * t,
-        a[i + 2] + (s.roll - a[i + 2]) * t,
+        interpolateRoll(a[i + 2], s.roll, t),
         'YXZ',
       ),
     )
