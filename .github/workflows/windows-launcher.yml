@@ -72,6 +72,8 @@ jobs:
   publish:
     name: Publish only the tested game to remaster-live
     needs: launch
+    outputs:
+      previous: ${{ steps.push.outputs.previous }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,6 +85,7 @@ jobs:
           name: player
           path: ${{ runner.temp }}/player
       - name: Append to the download branch without modifying the source branch
+        id: push
         shell: bash
         run: |
           set -euo pipefail
@@ -92,6 +95,7 @@ jobs:
           parent=()
           if [[ -n "$(git ls-remote origin refs/heads/remaster-live)" ]]; then
             git fetch --depth=1 origin refs/heads/remaster-live
+            echo "previous=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
             parent=(-p FETCH_HEAD)
           fi
           # Use a separate index so no source files or workflows enter the download.
@@ -104,3 +108,41 @@ jobs:
           git ls-tree --name-only "$tree"
           commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
           git push origin "$commit:refs/heads/remaster-live"
+
+  upgrade:
+    name: Upgrade the previous public ZIP on Windows
+    runs-on: windows-2025
+    needs: publish
+    if: needs.publish.outputs.previous != ''
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check public delivery, offline relaunch and recovery with the previous launcher
+        shell: pwsh
+        env:
+          PREVIOUS: ${{ needs.publish.outputs.previous }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest "https://github.com/RDRM95/APEX-Fleet-NextGen/archive/$env:PREVIOUS.zip" -OutFile previous.zip
+          Expand-Archive -LiteralPath previous.zip -DestinationPath extracted
+          Set-Location (Get-ChildItem extracted -Directory | Select-Object -First 1).FullName
+          @'
+          import assert from 'node:assert/strict';
+          import { setTimeout as wait } from 'node:timers/promises';
+          import { loadGame } from './scripts/launcher.mjs';
+          const start = mode => loadGame({ root: process.cwd(), mode });
+          const before = await start('bundled');
+          let game;
+          for (const delay of [0, 5000, 15000]) {
+            await wait(delay);
+            game = await start('normal');
+            if (game.manifest.source === process.env.GITHUB_SHA) break;
+          }
+          assert.equal(game.manifest.source, process.env.GITHUB_SHA);
+          assert.deepEqual((await start('offline')).files, game.files);
+          assert.deepEqual((await start('previous')).files, before.files);
+          console.log('Verified upgrade from build', before.manifest.sequence, 'to', game.manifest.sequence);
+          '@ | node --input-type=module

@@ -120,6 +120,15 @@
   border-bottom: 1px solid var(--line);
   gap: 5cqw;
 }
+.ops-edition > span {
+  display: block;
+  text-align: center;
+  color: var(--orange);
+  font: 600 0.78em/1.2 var(--head);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 .ops-brand {
   white-space: nowrap;
   gap: 0.43em;

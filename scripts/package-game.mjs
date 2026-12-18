@@ -7,13 +7,15 @@ const out = 'windows-build';
 const source = process.env.GITHUB_SHA || process.argv[2];
 const sequence = Number(process.env.GITHUB_RUN_NUMBER || process.argv[3]);
 const manifest = { format: 1, source, sequence, files: [] };
+const index = (await readFile('dist/index.html', 'utf8'))
+  .replace('</title>', ' · Build ' + sequence + '</title>\n    <meta name="apex-build" content="' + sequence + '">');
 
 async function collect(path = '') {
   for (const entry of await readdir(join('dist', path), { withFileTypes: true })) {
     const key = path + entry.name;
     if (entry.isDirectory()) await collect(key + '/');
     else if (entry.isFile()) {
-      const data = await readFile(join('dist', key));
+      const data = key === 'index.html' ? Buffer.from(index) : await readFile(join('dist', key));
       manifest.files.push({ path: key, bytes: data.length, sha256: digest(data) });
     } else throw Error('Unexpected build entry ' + key);
   }
@@ -27,7 +29,9 @@ await mkdir(join(out, 'game', 'assets'), { recursive: true });
 await mkdir(join(out, 'scripts'));
 await mkdir(join(out, 'licenses'));
 for (const file of manifest.files) {
-  await copyFile(join('dist', file.path), join(out, 'game', file.path));
+  const dest = join(out, 'game', file.path);
+  if (file.path === 'index.html') await writeFile(dest, index);
+  else await copyFile(join('dist', file.path), dest);
 }
 await writeFile(join(out, 'game.json'), JSON.stringify(manifest, null, 2) + '\n');
 await writeFile(join(out, '.gitattributes'), '* -text\n');

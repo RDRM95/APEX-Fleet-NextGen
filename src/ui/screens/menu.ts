@@ -59,8 +59,12 @@ export function renderMenu(app: App): HTMLElement {
       },
       [icon ? symbol(icon) : null, caption],
     );
+  const build = document.querySelector<HTMLMetaElement>('meta[name="apex-build"]')?.content;
   const header = el('header', { class: 'ops-head' }, [
-    el('div', { class: 'ops-brand' }, [el('i'), el('b', {}, 'APEX'), ' FLEET']),
+    el('div', { class: 'ops-edition' }, [
+      el('div', { class: 'ops-brand' }, [el('i'), el('b', {}, 'APEX'), ' FLEET']),
+      el('span', {}, 'Reaper War Remastered'),
+    ]),
     el('nav', { 'aria-label': 'Operations' }, [
       menuButton('Operations', () => choose(features[0]), 'current'),
       menuButton('Custom Battle', () => app.show('custom'), '', 'browse', 'Fleet builder'),
@@ -226,7 +230,7 @@ export function renderMenu(app: App): HTMLElement {
     el(
       'small',
       { title: 'Unofficial fan project. Mass Effect belongs to Electronic Arts and BioWare.' },
-      'Remaster  /  ' + __APP_VERSION__,
+      build ? 'Remaster  /  Build ' + build : 'Remaster  /  ' + __APP_VERSION__,
     ),
   ]);
   choose(chosen);

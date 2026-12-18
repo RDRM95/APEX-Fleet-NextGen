@@ -151,3 +151,44 @@ test('reject malformed manifests and unsafe Windows paths before fetching any fi
     });
   }
 });
+
+test('a corrupt cached asset falls back offline, then repairs on the next connected launch', async t => {
+  const root = await starter(t);
+  const previous = release(2), live = release(3);
+  expectRelease(await start(root, { live: previous }), previous);
+  expectRelease(await start(root, { live }), live);
+  const key = digest(live.files.get('assets/main.js')) + '.js';
+  await writeFile(join(root, '.apex-updates', 'files', key), 'damaged bytes');
+  await local(root, 'offline', previous);
+  expectRelease(await start(root, { live }), live);
+  await local(root, 'offline', live);
+  await local(root, 'previous', previous);
+});
+
+test('an untrusted GitHub ref or a rate limit never becomes a download URL', async t => {
+  const root = await starter(t);
+  for (const response of [
+    Response.json({ object: { type: 'commit', sha: '../../other-repo' } }),
+    Response.json({ object: { type: 'blob', sha: 'a'.repeat(40) } }),
+    new Response('Too many requests', { status: 429 }),
+  ]) {
+    const requests = [];
+    const game = await loadGame({ root, log: () => {}, fetchImpl: async (url, opts) => {
+      requests.push([url, opts.redirect]);
+      return response;
+    } });
+    assert.deepEqual(requests, [[refURL, 'error']]);
+    expectRelease({ game }, release(1));
+  }
+});
+
+test('source-only installation downloads a verified game once and then works offline', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'APEX source '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await assert.rejects(start(root), /No verified local game/);
+  const live = release(5);
+  const first = await start(root, { live });
+  expectRelease(first, live);
+  assert.equal(first.requests.length, 2 + live.files.size);
+  await local(root, 'offline', live);
+});

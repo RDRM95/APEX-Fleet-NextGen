@@ -224,6 +224,8 @@ export function serve(getGame) {
       'Content-Type': mime.get(extname(key)), 'Content-Length': data.length,
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+        "worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       'X-APEX-Source': game.manifest.source,
     });
     res.end(req.method === 'HEAD' ? undefined : data);
