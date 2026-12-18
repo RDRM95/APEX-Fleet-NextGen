@@ -18,7 +18,9 @@ export function avoid(ships: Unit[], grid: Grid) {
     const xi = Math.floor((u.x-r)/w), yi = Math.floor((u.y-r)/w), zi = Math.floor((u.z-r)/w)
     const xf = Math.floor((u.x+r)/w), yf = Math.floor((u.y+r)/w), zf = Math.floor((u.z+r)/w)
     for (let i=xi; i<=xf; i++) for (let j=yi; j<=yf; j++) for (let k=zi; k<=zf; k++) {
-      for (let id=grid.first(i,j,k); id>=0; id=grid.next[id]) {
+      const key = grid.key(i,j,k)
+      for (let id=grid.first(key); id>=0; id=grid.next[id]) {
+        if (grid.cell[id] !== key) continue
         const b = ships[id], clearance = u.radius+b.radius+.095
         let x = u.x-b.x
         const y = u.y-b.y, z = u.z-b.z
@@ -59,6 +61,7 @@ export function steer(u: Unit, ships: Unit[], tick: number, helm?: Helm) {
     u.yaw += clamp(helm.yaw,1)*turn
     u.pitch = clamp(u.pitch + clamp(helm.pitch,1)*turn,dotLimit)
     u.roll += clamp(helm.roll,1)*turn*1.5
+    u.roll -= Math.round(u.roll/(2*Math.PI))*(2*Math.PI)
     const cy = Math.cos(u.yaw), sy = Math.sin(u.yaw), cp = Math.cos(u.pitch), sp = Math.sin(u.pitch)
     const cr = Math.cos(u.roll), sr = Math.sin(u.roll)
     const right = helm.strafe*cr-helm.lift*sr, up = helm.strafe*sr+helm.lift*cr
@@ -73,7 +76,10 @@ export function steer(u: Unit, ships: Unit[], tick: number, helm?: Helm) {
   const escort = ships[u.escort]
   if (u.order === 'escort' && !escort?.alive) { u.order = 'engage'; u.anchor = -1 }
   if (u.order === 'regroup' && !anchor?.alive && !u.point) { u.order = 'engage'; u.anchor = -1 }
-  if (u.point) {
+  if (u.launchAt > tick && base?.alive) {
+    dx = base.vx; dy = base.vy; dz = base.vz
+    aiming = false
+  } else if (u.point) {
     dx = u.point.x-u.x; dy = u.point.y-u.y; dz = u.point.z-u.z
     if (u.order === 'withdraw') aiming = false
     if (dx*dx+dy*dy+dz*dz < .01 && u.order === 'move') u.order = 'hold'
@@ -107,8 +113,8 @@ export function steer(u: Unit, ships: Unit[], tick: number, helm?: Helm) {
     aiming = false
     if (dx*dx+dy*dy+dz*dz < .34) u.rearm++
     else u.rearm = 0
+    if (u.rearm >= 32 && u.kind === 'fighter') u.ammo = 2
     if (u.rearm >= 32 && !u.recalling) {
-      u.ammo = 2
       u.rearm = 0
       u.launchAt = tick
     }

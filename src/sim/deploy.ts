@@ -84,7 +84,7 @@ function roster(config: Config): [Kind[], Kind[]] {
   }
   if (!Number.isSafeInteger(total) || total < 2 || total > 100000) throw new RangeError('Invalid fleet size')
   const theatre = config.scenario === 'custom' ? 'sol' : config.scenario
-  const split = Math.round(total * (theatre === 'palaven' ? .65 : theatre === 'veil' ? .57 : .62))
+  const split = Math.round(total * (theatre === 'palaven' ? .56 : theatre === 'veil' ? .545 : .58))
   for (let i=0; i<total; i++) {
     const side = i < split ? 0 : 1
     const index = list[side].length
@@ -116,7 +116,7 @@ export function deploy(config: Config): Unit[] {
   const profiles = new Map<Kind,Spec>()
   const counts = new Map<Kind,number>()
   const fleets = roster(config)
-  const positions = lanes(Math.max(...fleets.map(f => f.filter(k => wingOf[k] !== 4).length || f.length)))
+  const positions = lanes(Math.max(...fleets.map(f => f.length)))
   for (const side of [0,1] as const) {
     const parents: number[] = []
     const direction = side ? -1 : 1
@@ -133,7 +133,7 @@ export function deploy(config: Config): Unit[] {
       const parent = wing === 4 && parents.length ? parents[child % parents.length] : -1
       const yaw = side ? Math.PI : 0
       let x: number, y: number, z: number, launchAt = -1
-      if (parent >= 0) {
+      if (parent >= 0 && child < parents.length * 12) {
         const base = units[parent], rank = Math.floor(child++ / parents.length)
         const distance = base.spec.length
         x = base.x + (rank % 2 ? 1 : -1) * (.19 + (rank >> 1)*.05) * distance
@@ -141,6 +141,7 @@ export function deploy(config: Config): Unit[] {
         z = base.z - direction * (.58 + (rank >> 1)*.12) * distance
         launchAt = Math.min(5, Math.floor(rank/2)) * 5
       } else {
+        if (parent >= 0) child++
         const slot = positions[lane++]
         const jitter = () => lane === 1 ? 0 : random.next()-.5
         x = slot.x * (side ? 2.8 : 2.05) + jitter()*.95 + (slot.z % 2)*.74
@@ -158,7 +159,7 @@ export function deploy(config: Config): Unit[] {
       const turn = wing === 4 ? 2.9 : wing === 0 ? .43 : wing === 2 || k === 'destroyer' ? 1.23 : .69
       units.push({
         id, side, wing, kind:k, name, spec, x,y,z, yaw, pitch:0, roll:0,
-        vx:0, vy:0, vz:-direction * spec.speed * (wing === 4 ? .75 : .36),
+        vx:0, vy:0, vz:launchAt > 0 ? units[parent].vz : -direction * spec.speed * (wing === 4 ? .75 : .36),
         hull:spec.hull, armor:spec.armor, barrier:spec.barrier, heat:0, alive:true,
         power:'balanced', order:'engage', kills:0, target:-1,
         cooldown:k === 'turian' ? .7 : .08 + random.next() * Math.min(2.2, spec.cooldown),

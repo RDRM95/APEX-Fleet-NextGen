@@ -4,23 +4,31 @@ import type { Unit } from './deploy'
 function slot(i: number, n: number, shape: Formation, spacing: number, facing: number): Vec {
   if (!i) return { x:0, y:0, z:0 }
   const col = (i+1)>>1, side = i%2 ? 1 : -1
-  const width = Math.ceil(Math.sqrt(n)*1.5)
+  const width = Math.ceil(Math.cbrt(n)*1.9)
   if (shape === 'sphere') {
     const a = i * 2.399963
     const y = n > 2 ? (i-1)/(n-2)*2-1 : 0
-    const r = spacing * Math.max(1, .34*Math.sqrt(n))
+    const r = spacing * Math.max(1, .72*Math.cbrt(n)) * (n <= 128 ? 1 : Math.cbrt(((i*547)%n+1)/n))
     const d = r * Math.sqrt(1-y*y)
     return { x:d*Math.cos(a), y:y*r, z:d*Math.sin(a) }
   }
   if (shape === 'column') {
-    const row = i % width
-    const file = Math.floor(i/width)
-    return { x:Math.ceil(file/2)*(file%2?1:-1)*spacing, y:0, z:facing*row*spacing }
+    const row = i % (2*width)
+    const depth = Math.ceil(width/3)
+    const band = Math.floor(i/(2*width)), file = band % depth
+    const level = Math.floor(band/depth)
+    return {
+      x:Math.ceil(file/2)*(file%2?1:-1)*spacing,
+      y:Math.ceil(level/2)*(level%2?1:-1)*spacing,
+      z:facing*row*spacing,
+    }
   }
-  const row = Math.floor((col-1)/width), lane = (col-1)%width+1
+  const band = Math.floor((col-1)/width), lane = (col-1)%width+1
+  const height = Math.ceil(width*.45)
+  const row = band%height, rank = Math.floor(band/height)
   return {
     x:side*lane*spacing, y:Math.ceil(row/2)*(row%2?1:-1)*spacing,
-    z:shape === 'wedge' ? facing*lane*spacing*.57 : 0,
+    z:facing*spacing*(rank + (shape === 'wedge' ? lane*.57 : 0)),
   }
 }
 
@@ -40,6 +48,7 @@ export function issue(ships: Unit[], ids: number[], c: Command) {
   }
   const n = members.length, facing = side ? -1 : 1
   x /= n; y /= n; z /= n
+  const spacing = Math.max(.4, Math.min(length*1.35, n > 200 ? 1.2 : 2.8))
   const leader = members.reduce((a,b) => a.wing <= b.wing ? a : b)
   const index = members.indexOf(leader)
   members[index] = members[0]
@@ -60,6 +69,7 @@ export function issue(ships: Unit[], ids: number[], c: Command) {
     if (c.order) {
       u.order = c.order
       u.focus = u.escort = -1
+      if (c.order === 'engage' || c.order === 'move') u.anchor = -1
       u.point = null
       u.nextTrack = 0
       if (c.order === 'focus') u.target = u.focus = target.id
@@ -73,7 +83,7 @@ export function issue(ships: Unit[], ids: number[], c: Command) {
     // Reposition orders keep the current spread until an explicit shape
     // is selected. A formation by itself steers the wing about its lead.
     if (c.formation || c.order === 'regroup' || c.order === 'escort') {
-      u.offset = slot(i,n,c.formation ?? 'wedge',length*1.35, facing)
+      u.offset = slot(i,n,c.formation ?? 'wedge',spacing, facing)
       u.anchor = i === 0 ? -1 : leader.id
       if (u.order === 'move' && !c.order) u.order = 'hold'
       if (u.order === 'hold') u.point = { x:x+u.offset.x, y:y+u.offset.y, z:z+u.offset.z }

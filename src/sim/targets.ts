@@ -71,8 +71,13 @@ export class Tracks {
           const reach = pass ? Math.min(16,u.spec.range*.8) : 0
           const a = Math.round((u.x+fx*reach)/w), b = Math.round((u.y+fy*reach)/w), c = Math.round((u.z+fz*reach)/w)
           for (let x=a-1; x<=a; x++) for (let y=b-1; y<=b; y++) for (let z=c-1; z<=c; z++) {
+            const key = grid.key(x,y,z)
             let depth = 0
-            for (let id=grid.first(x,y,z); id>=0 && depth<5; id=grid.next[id],depth++) candidate(id)
+            for (let id=grid.first(key); id>=0 && depth<5; id=grid.next[id]) {
+              if (grid.cell[id] !== key) continue
+              depth++
+              candidate(id)
+            }
           }
         }
         for (let i=0; i<18; i++) candidate(ids[Math.floor(this.rng.next()*ids.length)])
