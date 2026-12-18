@@ -1,3 +1,4 @@
+import { portrait } from '../portraits';
 import type { App } from '../app';
 import { el, fmtNum, provenanceBadge, setChildren } from '../dom';
 import { createShipyard } from '../shipyard';
@@ -128,7 +129,7 @@ export function renderDatabase(app: App): HTMLElement {
         current = c;
         app.playUi('ui_click');
         renderEntry();
-      } }, c.name);
+      } }, [portrait(c.id),el('span',{},c.name)]);
       nav.append(button);
       entries.push({ ship: c, button, terms: [c.name, c.id, c.shortName, c.role, FACTIONS[fid].name].join(' ').toLowerCase() });
     }

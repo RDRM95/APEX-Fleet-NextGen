@@ -234,3 +234,36 @@
  .screen,.ops-shell * {transition:none;animation:none}
 }
 input,textarea,[contenteditable='true'] {caret-color:#dbe7f5}
+
+.hull-portrait {width:clamp(62px,5.45cqw,124px);aspect-ratio:9/4;display:inline-block;flex:none;
+ background:url('./art/hulls.webp') no-repeat;filter:drop-shadow(0 2px 3px #01030690)}
+.yard-database .codex-nav button.btn:not([hidden]) {display:flex;align-items:center;padding:5px;gap:.55em}
+.yard-database .codex-nav .hull-portrait {width:clamp(52px,4.85cqw,93px)}
+.hull-line {padding:5px 0}
+.hull-line span {display:inline-block;vertical-align:middle;width:calc(100% - clamp(62px,5.45cqw,124px) - .65em);margin-left:.65em}
+.hull-line i {vertical-align:middle}
+.hull-line span .dim {margin-top:.22em}
+[data-screen=custom] [data-fleet-card] td.num {padding-inline:5px 0}
+[data-screen=custom] [data-count] {padding-inline:4px}
+
+[data-screen=campaign_setup] .grid2 {max-width:1540px;margin:auto}
+[data-screen=campaign_setup] .panel {padding:clamp(18px,2cqw,38px)}
+[data-screen=campaign_setup] .panel.orange {background:linear-gradient(#0d1b2d 0%,#091726fc 46%,#091726d4 60%,#0917261a 100%),url('./art/earth.webp') bottom center/100% auto no-repeat,#0d1b2d}
+[data-screen=campaign_setup] .grid2 .panel p {margin:1em auto}
+[data-screen=campaign_setup] .kv {margin-bottom:1.25em;line-height:1.8;font-size:clamp(14px,1.04cqw,22px)}
+[data-screen=campaign] .screen-body>.row {align-items:stretch}
+[data-screen=campaign] .screen-body>.row>.panel {padding:11px 16px;flex:1;min-width:130px}
+[data-screen=campaign] .screen-body>.row>.panel .panel-title {margin-bottom:6px}
+[data-screen=campaign] .screen-body>.row>.row {align-items:center;justify-content:end}
+[data-screen=campaign] .screen-body>.row>.row .btn {padding-inline:.8em}
+[data-screen=campaign] .screen-body>.row .spacer {display:none}
+[data-screen=campaign] .campaign-layout>.col {min-width:0}
+[data-screen=campaign] .campaign-layout>.col>.panel {flex:none;min-width:0}
+[data-screen=campaign] .campaign-layout>.panel {align-self:start;padding:0!important}
+@container(min-width:1110px) and (min-height:645px){
+ [data-screen=campaign] .screen-body {display:flex;flex-direction:column;gap:14px}
+ [data-screen=campaign] .campaign-layout {grid-template-columns:minmax(0,1fr) clamp(340px,28cqw,640px);grid-template-rows:minmax(0,1fr);margin-top:0;min-height:0;flex:auto}
+ [data-screen=campaign] .campaign-layout>.col {overflow:auto;min-height:0;padding-right:4px}
+ [data-screen=campaign] .campaign-layout>.panel {align-self:stretch;display:flex;align-items:center;justify-content:center;min-height:0;background:#040c18}
+ [data-screen=campaign] .galaxy-map {width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:1200/760;border:0}
+}

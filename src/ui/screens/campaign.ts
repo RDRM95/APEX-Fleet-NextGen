@@ -1,3 +1,4 @@
+import { galaxyBackground } from '../galaxyBackground';
 import type { App } from '../app';
 import { el, fmtNum, setChildren } from '../dom';
 import { RELAYS, SYSTEMS, getSystem, type SystemId } from '@/campaign/galaxy';
@@ -21,7 +22,9 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
   let selectedFleetId: string | undefined;
   let busy = false;
 
-  const canvas = el('canvas', { class: 'galaxy-map', width: 1200, height: 760 });
+  // Preserve the original 1200 × 760 chart and hit coordinates at any pixel density.
+  const scale = Math.min(2, Math.max(1, Math.ceil(innerWidth * devicePixelRatio / 1750)));
+  const canvas = el('canvas', { class: 'galaxy-map', width: 1200 * scale, height: 760 * scale });
   const ctx = canvas.getContext('2d')!;
   const sysPanel = el('div');
   const fleetPanel = el('div');
@@ -32,31 +35,29 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
   const modalHost = el('div');
   const pos = (id: SystemId) => {
     const s = getSystem(id);
-    return { x: (s.x / 100) * canvas.width, y: (s.y / 100) * canvas.height };
+    return { x: (s.x / 100) * 1200, y: (s.y / 100) * 760 };
   };
 
   const save = () => void storage.set('campaign', state);
 
+  // Offsets for the fixed atlas keep names clear of neighbouring worlds,
+  // and leave the space directly above each marker for live fleet counts.
+  const labelOffset: Record<SystemId, [number, number]> = {
+    sol: [0, 40], arcturus: [-28, 0], exodus: [0, 36], horizon: [-26, 0],
+    trebia: [32, -12], widow: [30, 0], athena: [-30, 0], annos: [30, -8],
+    krogan_dmz: [0, 35], tikkun: [29, 0], omega: [0, 37], tasale: [33, 0],
+    kite_nest: [0, -68], pax: [-32, -9], hades_gamma: [0, -68],
+  };
   const draw = () => {
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#06090f';
-    ctx.fillRect(0, 0, w, h);
-    // Grid.
-    ctx.strokeStyle = 'rgba(79,163,255,0.07)';
-    for (let x = 0; x < w; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
-    }
-    for (let y = 0; y < h; y += 48) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
+    const w = 1200, h = 760;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.drawImage(galaxyBackground(), 0, 0, w, h);
+    ctx.strokeStyle = 'rgba(113,185,234,0.065)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 24; x < w; x += 64) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 24; y < h; y += 64) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
     // Reaper front: glow around occupied systems.
     for (const s of SYSTEMS) {
       const st = state.systems[s.id];
@@ -75,7 +76,9 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
       const pa = pos(a);
       const pb = pos(b);
       const contested = state.systems[a].controller === 'reaper' || state.systems[b].controller === 'reaper';
-      ctx.strokeStyle = contested ? 'rgba(255,90,70,0.45)' : 'rgba(79,163,255,0.35)';
+      const active = a === selectedSystem || b === selectedSystem;
+      ctx.lineWidth = active ? 2.3 : 1.45;
+      ctx.strokeStyle = contested ? '#ff796fb8' : active ? '#86eaffdf' : '#72cfff80';
       ctx.setLineDash(contested ? [6, 6] : []);
       ctx.beginPath();
       ctx.moveTo(pa.x, pa.y);
@@ -98,51 +101,77 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
       ctx.setLineDash([]);
     }
     // Systems.
-    ctx.font = '11px Consolas, "Roboto Mono", monospace';
+    ctx.lineJoin = 'round';
+    const text = (label: string, x: number, y: number, colour: string) => {
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#040d1af2';
+      ctx.strokeText(label, x, y);
+      ctx.fillStyle = colour;
+      ctx.fillText(label, x, y);
+    };
     for (const s of SYSTEMS) {
       const st = state.systems[s.id];
       const p = pos(s.id);
       const colour = ALLEGIANCE_COLOUR[st.controller];
       const r = s.homeworldOf ? 9 : 6;
+      const selected = selectedSystem === s.id;
+      const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 31);
+      glow.addColorStop(0, colour + 'c5');
+      glow.addColorStop(.5, colour + '44');
+      glow.addColorStop(1, colour + '00');
+      ctx.fillStyle = glow;
+      ctx.fillRect(p.x - 31, p.y - 31, 62, 62);
       ctx.fillStyle = colour;
-      ctx.globalAlpha = 0.25;
+      ctx.strokeStyle = '#02111e';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r + 6, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, r + 1, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#effbff';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, r * .44, 0, Math.PI * 2);
       ctx.fill();
       if (s.homeworldOf) {
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#e7faff';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, r + 3, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
         ctx.stroke();
       }
-      if (selectedSystem === s.id) {
-        ctx.strokeStyle = '#ff8a1f';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(p.x - r - 9, p.y - r - 9, (r + 9) * 2, (r + 9) * 2);
+      if (selected) {
+        ctx.strokeStyle = '#ffd083';
+        ctx.lineWidth = 3;
+        for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(p.x + dx * 11, p.y + dy * 20);
+          ctx.lineTo(p.x + dx * 20, p.y + dy * 20);
+          ctx.lineTo(p.x + dx * 20, p.y + dy * 11);
+          ctx.stroke();
+        }
       }
-      ctx.fillStyle = '#dbe7f5';
-      ctx.textAlign = 'center';
-      ctx.fillText(s.world.toUpperCase(), p.x, p.y + r + 14);
-      ctx.fillStyle = '#8aa3c0';
-      ctx.fillText(s.name, p.x, p.y + r + 26);
+      const [dx, dy] = labelOffset[s.id];
+      ctx.textAlign = dx < 0 ? 'right' : dx > 0 ? 'left' : 'center';
+      ctx.font = 'bold 17px "Barlow Condensed", Arial, sans-serif';
+      text(s.world.toUpperCase(), p.x + dx, p.y + dy, selected ? '#ffcf82' : '#eff9ff');
+      ctx.font = '14px "IBM Plex Mono", Consolas, monospace';
+      text(s.name, p.x + dx, p.y + dy + 17, '#a3c5df');
       // Fleet markers.
       const here = fleetsAt(state, s.id);
       const allied = here.filter((f) => f.allegiance === 'allied');
       const reapers = here.filter((f) => f.allegiance === 'reaper');
       const cerb = here.filter((f) => f.allegiance === 'cerberus');
-      let ox = -14;
+      ctx.font = 'bold 15px "IBM Plex Mono", Consolas, monospace';
+      const ships = (list: CampaignFleet[]) => String(list.reduce((a, f) => a + fleetShipCount(f.counts), 0));
+      const span = (list: CampaignFleet[]) => list.length ? ctx.measureText(ships(list)).width + 25 : 0;
+      let ox = 6 - (span(allied) + span(reapers) + span(cerb)) / 2;
       const marker = (list: CampaignFleet[], colour: string, shape: 'diamond' | 'tri') => {
         if (list.length === 0) return;
-        const n = list.reduce((a, f) => a + fleetShipCount(f.counts), 0);
+        const n = ships(list);
         ctx.fillStyle = colour;
         ctx.beginPath();
         const mx = p.x + ox;
-        const my = p.y - r - 12;
+        const my = p.y - 34;
         if (shape === 'diamond') {
           ctx.moveTo(mx, my - 6);
           ctx.lineTo(mx + 6, my);
@@ -157,8 +186,8 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
         ctx.fill();
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'left';
-        ctx.fillText(String(n), mx + 9, my + 4);
-        ox += 36;
+        text(n, mx + 9, my + 5, '#f4fbff');
+        ox += span(list);
       };
       marker(allied, ALLEGIANCE_COLOUR.allied, 'diamond');
       marker(reapers, ALLEGIANCE_COLOUR.reaper, 'tri');
@@ -177,8 +206,12 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
     }
     // Legend.
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#8aa3c0';
-    ctx.fillText('◆ allied fleet   ▲ Reaper fleet   ring = homeworld   red haze = harvest', 12, h - 12);
+    ctx.font = '15px "IBM Plex Mono", Consolas, monospace';
+    text('◆ Allied fleet', 28, h - 24, '#82c9ff');
+    text('▲ Reaper fleet', 210, h - 24, '#ff8173');
+    text('▲ Cerberus', 399, h - 24, '#ffba72');
+    text('◎ Homeworld', 551, h - 24, '#e5f5ff');
+    text('Red haze indicates harvest', 732, h - 24, '#a9bdd4');
   };
 
   const renderStatus = () => {
@@ -434,8 +467,8 @@ export function renderCampaign(app: App, state: CampaignState): HTMLElement {
 
   canvas.addEventListener('click', (e) => {
     const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    const x = ((e.clientX - rect.left) / rect.width) * 1200;
+    const y = ((e.clientY - rect.top) / rect.height) * 760;
     let best: SystemId | undefined;
     let bestD = 30;
     for (const s of SYSTEMS) {

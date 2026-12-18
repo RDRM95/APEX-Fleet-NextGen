@@ -11,7 +11,7 @@ const browser=await chromium.launch({
 });
 const errors=[];
 const page=await browser.newPage({viewport:{width:1440,height:810}});
-page.setDefaultTimeout(90000);
+page.setDefaultTimeout(150000);
 page.on('pageerror',err=>{errors.push(err.message);console.error(err.message.slice(0,300))});
 page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,420))}});
 const shot=async name=>{
@@ -24,7 +24,8 @@ const menu=id=>click('[data-menu="'+id+'"]');
 const back=()=>click('.screen-footer button');
 const ready=()=>page.waitForSelector('.shipyard[data-state="ready"]');
 try {
- await page.goto(process.argv[2]||'http://127.0.0.1:4173/',{waitUntil:'networkidle'});
+ const url=process.argv.find(arg=>arg.startsWith('http'))||'http://127.0.0.1:4173/';
+ await page.goto(url,{waitUntil:'networkidle'});
  await page.waitForSelector('.ops-shell');
  if(!process.argv.includes('--battle-only')){
   await shot('operations');
@@ -43,6 +44,13 @@ try {
   await click('.scenario-list button:visible');
   assert.match(await page.innerText('.mission-copy h2'),/Palaven/i);
   await back();
+  await menu('new-galactic-campaign');
+  await page.fill('input[type="number"]','77');
+  await shot('campaign-setup');
+  await click('[data-action="start-campaign"]');
+  await page.waitForSelector('.galaxy-map');
+  await shot('campaign');
+  await page.getByRole('button',{name:'Menu',exact:true}).click();
   await menu('custom-battle');
   await shot('builder');
   await click('[data-action="add-fleet-A"]');
@@ -53,6 +61,7 @@ try {
   assert.equal(await page.locator('[data-class]').count(),96);
   await click('[data-class="alliance_dreadnought"]');
   await ready();
+  assert.equal(await page.locator('.codex-nav .hull-portrait').count(),96);
   await shot('shipyard');
   await page.fill('[data-yard-search]','Omaha');
   await ready();
@@ -77,12 +86,24 @@ try {
  }
  if(!process.argv.includes('--menu-only')){
   await page.setViewportSize({width:1280,height:720});
+  if(process.argv.includes('--worker')){
+   await page.evaluate(()=>{
+    const app=window.reaperwar;
+    app.prefs.simulationThread='worker';
+    app.prefs.graphics.quality='medium';
+    app.prefs.graphics.bloom=false;
+   });
+  }
   await click('[data-world="0"]');
   await menu('quick-battle');
   await page.fill('input[type="number"]','42');
   await click('[data-action="launch"]');
   await page.waitForSelector('[data-action="pause"]');
   console.log('Battle hulls',await page.evaluate(()=>window.reaperwar.battle.sim.ships.length));
+  if(process.argv.includes('--worker')){
+   await page.waitForFunction(()=>window.reaperwar.battle.sim.tick>3);
+   assert.equal(await page.evaluate(()=>!!window.reaperwar.battle.worker),true);
+  }
   await page.evaluate(()=>document.querySelector('[data-action="pause"]').click());
   await shot('tactical');
   await page.evaluate(()=>{
@@ -92,6 +113,9 @@ try {
   });
   await page.waitForFunction(()=>window.reaperwar.battle.view.interiorActive);
   await shot('bridge');
+  await page.evaluate(()=>{const b=window.reaperwar.battle; b.toggleHud(); b.toggleHud()});
+  await shot('bridge-clean');
+  await page.evaluate(()=>window.reaperwar.battle.toggleHud());
   await page.evaluate(()=>{const b=window.reaperwar.battle; b.toggleHud(); b.toggleHud(); b.setCamera('follow')});
   await shot('orbit');
  }

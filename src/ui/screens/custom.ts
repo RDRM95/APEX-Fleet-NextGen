@@ -1,3 +1,4 @@
+import { portrait } from '../portraits';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
 import { el } from '../dom';
@@ -162,8 +163,8 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
         el('option', { value, selected: value === (f.oculus === undefined ? 'setting' : String(f.oculus)) }, label)))]) : null,
       el('table', {}, [
         el('tbody', {}, classes.map((c) => el('tr', {}, [
-          el('td', {}, [c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)]),
-          el('td', { class: 'num', style: { width: '110px' } }, el('input', { type: 'number', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '80px' }, onchange: (e: Event) => {
+          el('td', {class:'hull-line'}, [portrait(c.id),el('span',{},[c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)])]),
+          el('td', { class: 'num', style: { width: '68px' } }, el('input', { type: 'number', 'aria-label':c.name+' count', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '62px' }, onchange: (e: Event) => {
             f.counts[c.id] = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0));
             render();
           } })),
