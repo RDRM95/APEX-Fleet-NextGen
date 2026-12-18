@@ -6,15 +6,13 @@ Play the original Reaper War simulator with a rebuilt presentation. This develop
 
 ## Play on Windows
 
-1. [Download the remaster ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster.zip) and choose **Extract All** in File Explorer.
-2. Open the extracted folder and double-click **PLAY_APEX_FLEET.cmd**. Keep it beside `package.json`. The launcher uses your installed Node.js and npm. It installs missing or outdated dependencies from the lockfile on first use and reuses them on subsequent launches.
-3. Leave the launcher window open while playing. If a browser tab does not open once Vite is ready, visit [the local GPU game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished. Double-click the same file to play again.
+1. [Download the ready-to-play Windows ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip). Choose **Extract All** into a new, writable folder. This includes the tested game and its launcher. Use [Node.js 24 LTS](https://nodejs.org/en/download) and a browser with WebGL 2 and graphics acceleration.
+2. Double-click **PLAY_APEX_FLEET.cmd**. Leave the window open while playing. If a browser tab does not open, visit [the local GPU game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished.
+3. Double-click the same file each time you play. It checks for the latest tested remaster and downloads only changed game files. If GitHub is unavailable, it opens a verified local copy. You can make a desktop shortcut. Keep Windows security protections enabled.
 
-If you already extracted this remaster, you can [download the launcher alone](https://github.com/RDRM95/APEX-Fleet-NextGen/blob/remaster/PLAY_APEX_FLEET.cmd) using GitHub’s **Download raw file** button. Place it in that folder. It checks the project name before installing anything.
+**Upgrading from the original launcher** takes one new ZIP. Extract it separately. Use the same browser profile and address to retain remaster saves. The game works offline even on first use with the ready-to-play ZIP. Git and npm installs are unnecessary for players.
 
-Use [Node.js 24 LTS](https://nodejs.org/en/download) if you need Node.js. Vite supports Node 20 from 20.19 onward, or Node 22.12 and newer. Use a current browser with WebGL 2 and graphics acceleration. The manual commands remain `npm ci` and `npm run play`.
-
-This starts a local Vite server that listens on this PC. On first use the Local GPU profile selects Ultra rendering and a simulation worker. The browser chooses the graphics adapter. Lower quality in Settings if needed. Use **Ctrl+Alt+Up / Down** for interface size and **Ctrl+Alt+0** to reset it. Keep security protections enabled. This branch has no Windows executable or auto-updater.
+[Offline and recovery options](docs/PLAYER.md) include `--offline`, `--previous` and `--bundled`. The launcher listens only on this PC. The Local GPU profile selects Ultra rendering and a simulation worker on first use. The browser chooses the graphics adapter. Lower quality in Settings if needed. Use **Ctrl+Alt+Up / Down** for interface size and **Ctrl+Alt+0** to reset it.
 
 **Saves** belong to a browser profile and site address. To bring an original Reaper War save across, choose **Settings → Export save data** there first. Keep that backup. In the remaster use **Settings → Import save data** in a fresh profile or after exporting your existing remaster data. The two builds use separate local addresses. The first NextGen visual pass has a different save format.
 
@@ -51,7 +49,12 @@ For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your
 
 ## Development and checks
 
+For local source changes use `npm ci` then `npm run play`. The double-click launcher follows the tested [remaster-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) channel. Starting it from the source ZIP requires GitHub access on first use.
+
+Every push to `remaster` runs the [Windows workflow](.github/workflows/windows-launcher.yml). It builds the game, tests the extracted player package with Edge, and publishes the same files to `remaster-live` only after the checks pass. The launcher resolves that public branch to a commit, verifies file sizes and SHA-256 hashes against its manifest, then switches its local cache. This trusts the GitHub repository and its publishing workflow. Only browser assets are updated. The launcher does not run downloaded install scripts or replace itself.
+
 ```console
+node --test scripts/launcher.test.mjs
 npm run check:parity
 npm run build
 npm test

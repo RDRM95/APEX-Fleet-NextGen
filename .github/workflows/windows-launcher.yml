@@ -2,17 +2,17 @@ name: Windows launcher
 on:
   push:
     branches: [remaster]
-    paths:
-      - PLAY_APEX_FLEET.cmd
-      - package*.json
-      - vite.config.ts
-      - .github/workflows/windows-launcher.yml
 permissions:
   contents: read
+concurrency:
+  group: remaster-live
+  cancel-in-progress: true
+
 jobs:
   launch:
+    name: Build and play the ZIP in Edge
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,49 +20,87 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify first install and offline relaunch from an extracted ZIP
+      - name: Test updates, offline play and rollback
+        run: node --test scripts/launcher.test.mjs
+      - run: npm ci --include=dev --include=optional --no-audit --no-fund
+      - run: npm run check:parity
+      - run: npm run build
+      - run: node scripts/package-game.mjs
+      - name: Launch from an extracted package and verify the local GPU profile and worker battle
         shell: pwsh
         env:
           BROWSER: none
+          PW_LAUNCHER: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Remastered)'
           $zip = Join-Path $env:RUNNER_TEMP 'remaster.zip'
-          git archive --format=zip -o $zip HEAD
+          Compress-Archive -Path windows-build/* -DestinationPath $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $game
           $cmd = Join-Path $game 'PLAY_APEX_FLEET.cmd'
           $url = 'http://127.0.0.1:5186/?profile=local-gpu'
-          $marker = Join-Path $game 'node_modules/.first-start'
-          Set-Location -LiteralPath $game
-          foreach ($pass in 1,2) {
-            if ($pass -eq 2) { $env:npm_config_offline = 'true' }
-            $out = Join-Path $env:RUNNER_TEMP "apex-$pass.log"
-            $err = Join-Path $env:RUNNER_TEMP "apex-$pass.err"
-            $process = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""{0}""' -f $cmd) -WorkingDirectory $env:RUNNER_TEMP -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-            try {
-              $ready = $false
-              $limit = (Get-Date).AddSeconds(150)
-              while ((Get-Date) -lt $limit -and !$process.HasExited) {
-                try {
-                  $page = Invoke-WebRequest -Uri $url -TimeoutSec 3
-                  $ready = $page.Content -match 'APEX Fleet'
-                } catch { $ready = $false }
-                if ($ready) { break }
-                Start-Sleep -Seconds 1
-              }
-              if (!$ready) { throw "Launch $pass failed" }
-              if ($pass -eq 1) {
-                New-Item -ItemType File -Path $marker | Out-Null
-                $env:PW_PORT = 5186
-                $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-                & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts --grep 'the launcher address' --workers=1
-                if ($LASTEXITCODE -ne 0) { throw 'Edge profile check failed' }
-              } elseif (!(Test-Path -LiteralPath $marker)) {
-                throw 'Second launch reinstalled dependencies'
-              }
-              Write-Host "Launch $pass reached the game"
-            } finally {
-              if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }
-              Get-Content $out,$err
+          $out = Join-Path $env:RUNNER_TEMP 'apex.log'
+          $err = Join-Path $env:RUNNER_TEMP 'apex.err'
+          $process = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""{0}" --bundled"' -f $cmd) -WorkingDirectory $env:RUNNER_TEMP -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          try {
+            $ready = $false
+            $limit = (Get-Date).AddSeconds(45)
+            while ((Get-Date) -lt $limit -and !$process.HasExited) {
+              try {
+                $page = Invoke-WebRequest -Uri $url -TimeoutSec 3
+                $ready = $page.Headers['X-APEX-Source'] -contains $env:GITHUB_SHA
+              } catch { $ready = $false }
+              if ($ready) { break }
+              Start-Sleep -Seconds 1
             }
+            if (!$ready) { throw "The packaged game did not start" }
+            $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts --workers=1
+            if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
+          } finally {
+            if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }
+            Get-Content $out,$err
           }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player
+          path: windows-build/
+          include-hidden-files: true
+          retention-days: 2
+          if-no-files-found: error
+
+  publish:
+    name: Publish only the tested game to remaster-live
+    needs: launch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: player
+          path: ${{ runner.temp }}/player
+      - name: Append to the download branch without modifying the source branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/remaster | cut -f1)" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          parent=()
+          if [[ -n "$(git ls-remote origin refs/heads/remaster-live)" ]]; then
+            git fetch --depth=1 origin refs/heads/remaster-live
+            parent=(-p FETCH_HEAD)
+          fi
+          # Use a separate index so no source files or workflows enter the download.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/player-index"
+          git --work-tree="$RUNNER_TEMP/player" add -f --all .
+          tree=$(git write-tree)
+          git cat-file -e "$tree:game.json"
+          git cat-file -e "$tree:game/index.html"
+          git cat-file -e "$tree:.gitattributes"
+          git ls-tree --name-only "$tree"
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/remaster-live"
