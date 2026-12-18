@@ -26,6 +26,7 @@ the ship's crew fly again.
 
 4 starts the cinematic director. 5 enters free flight. H hides the HUD.
 P saves a 2160p PNG without interface overlays. Press ? for the full guide.
+F8 measures frame times on this computer during 15 seconds of live play.
 Esc opens the battle menu. End sortie returns to operations and records
 the engagement for replay. Local browser storage must be available to retain
 settings, a custom roster and the last recording between launches.

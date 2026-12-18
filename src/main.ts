@@ -257,7 +257,7 @@ function action(id:string){
   case 'reset':custom=rosterFor(config);menu('builder');break
   case 'clear':custom={};menu('builder');break
   case 'pause':if(s){s.paused=!s.paused;sound.ui('pause');if(s.paused)record()}break
-  case 'hud':hidden=!hidden;ui.hidden=hidden;if(hidden)el('toast').className='';break
+  case 'hud':hidden=!hidden;ui.hidden=hidden;overlay.ctx.canvas.hidden=hidden;if(hidden)el('toast').className='';break
   case 'manifest':manifest();break
   case 'all':s?.group(-1);view('Tactical');break
   case 'move':
@@ -493,6 +493,7 @@ function frame(now:number){
      const t=performance.now()
      const replay=s.replay
      while(acc>=DT&&sim.winner===null&&!s.paused){
+       stage.beforeStep(sim)
        s.step(keys,firing&&performance.now()>=fireAfter);acc-=DT
        stage.fx.add(sim.events,sim.time)
        for(const e of sim.events)events.push(e)

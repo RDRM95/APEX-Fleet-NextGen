@@ -1,8 +1,8 @@
-import {Vector3,Matrix4} from 'three'
+import {Vector3,Matrix4,Quaternion} from 'three'
 import type { Stage } from './stage'
 import type {Session} from './session'
 import type {Ship,Vec} from './types'
-const p=new Vector3(),proj=new Matrix4()
+const attitude=new Quaternion(),p=new Vector3(),proj=new Matrix4()
 const amber='#ffc76e',blue='#6fdcff',red='#ff8072'
 export type Box={x:number;y:number;w:number;h:number}
 export class Overlay {
@@ -81,8 +81,7 @@ export class Overlay {
     }
     if(hidden)return
     if(helm){
-      const {pitch,yaw}=s.ship
-      p.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
+      p.set(0,0,-1).applyQuaternion(stage.attitude(s.ship,attitude))
         .multiplyScalar(100).add(c.position).applyMatrix4(proj)
       if(p.z<=1){
         g.strokeStyle=amber;g.beginPath()

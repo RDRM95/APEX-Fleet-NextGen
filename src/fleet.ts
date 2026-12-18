@@ -8,7 +8,7 @@ import type { Effects } from './effects'
 export const rotation = (ship:Pick<Ship,'pitch'|'roll'|'yaw'>,q=new T.Quaternion()) =>
   q.setFromEuler(euler.set(ship.pitch,ship.yaw,ship.roll,'YXZ'))
 const euler=new T.Euler()
-const position=new T.Vector3(), q=new T.Quaternion(), scale=new T.Vector3()
+const position=new T.Vector3(), scale=new T.Vector3()
 const matrix=new T.Matrix4(), info=new T.Color(), tip=new T.Vector3(), trail=new T.Vector3()
 
 // All pigment and emission values are linear. InstanceColor is a compact
@@ -163,8 +163,8 @@ export class Fleet {
       this.fx.light(tip,size*.25,0x76caff,.92)
     }
   }
-  ship(s:Ship,at:Vec,hero:boolean) {
-    this.draw(s.kind,at,rotation(s,q),s.spec.length,s.id,s.hull/s.spec.hull,
+  ship(s:Ship,at:Vec,hero:boolean,attitude:T.Quaternion) {
+    this.draw(s.kind,at,attitude,s.spec.length,s.id,s.hull/s.spec.hull,
       Math.min(1,Math.hypot(s.vx,s.vy,s.vz)/s.spec.speed),hero)
   }
   end(){

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Cosmos } from './cosmos'
 import { Fleet,rotation } from './fleet'
+import { DT } from './sim'
 import { Bridge } from './bridge'
 import { Effects } from './effects'
 import { sideOf } from './catalog'
@@ -22,6 +23,27 @@ function predict(s:Ship,f:number,out:T.Vector3){
   return out.set(s.x+s.vx*f,s.y+s.vy*f,s.z+s.vz*f)
 }
 export class Stage {
+  // Preserve the last pair of attitudes. All cameras and meshes sample
+  // the same short arc without writing display state into the simulation.
+  private previous?:Simulation
+  private angles=new Float64Array(0)
+  private blend=1
+  private matrixAngles=new T.Euler()
+  private displayed=new T.Quaternion()
+  beforeStep(sim:Simulation){
+    this.previous=sim
+    if(this.angles.length<sim.ships.length*3)this.angles=new Float64Array(sim.ships.length*3)
+    for(const s of sim.ships){
+      const i=s.id*3
+      this.angles[i]=s.pitch; this.angles[i+1]=s.yaw; this.angles[i+2]=s.roll
+    }
+  }
+  attitude(s:Ship,out:T.Quaternion){
+    if(this.blend===1)return rotation(s,out)
+    const i=s.id*3, a=this.angles,t=this.blend
+    return out.setFromEuler(this.matrixAngles.set(
+      a[i]+(s.pitch-a[i])*t, a[i+1]+(s.yaw-a[i+1])*t, a[i+2]+(s.roll-a[i+2])*t,'YXZ'))
+  }
   readonly camera=new T.PerspectiveCamera(40,1,.001,5000)
   readonly scene=new T.Scene()
   readonly sky=new Cosmos()
@@ -193,7 +215,7 @@ export class Stage {
       c.lookAt(pos.addScaledVector(local,.5))
     }else{
       const a=cut%3===2?1.86:-.78
-      c.position.copy(pos).add(arm(a+u*.66,.26-.18*u,r*(1.95-.5*u)).applyQuaternion(rotation(s,q)))
+      c.position.copy(pos).add(arm(a+u*.66,.26-.18*u,r*(1.95-.5*u)).applyQuaternion(this.attitude(s,q)))
       c.lookAt(pos.addScaledVector(dir.set(0,0,-1).applyQuaternion(q),r*.19))
     }
     return s
@@ -201,6 +223,7 @@ export class Stage {
   battle(sim:Simulation,focus:Ship,extra:number,helm:boolean){
     const c=this.camera
     const time=sim.time+extra
+    this.blend=this.previous===sim?Math.min(1,extra/DT):1
     let s=focus
     predict(s,extra,pos)
     c.up.copy(up);c.near=.001;c.fov=48
@@ -210,7 +233,7 @@ export class Stage {
         c.near=Math.max(.001,this.distance*.001)
         break
       case 'Follow':
-        c.position.copy(pos).add(arm(helm?0:this.turn,helm?.19:this.elevation,this.distance*s.spec.length).applyQuaternion(rotation(s,q)))
+        c.position.copy(pos).add(arm(helm?0:this.turn,helm?.19:this.elevation,this.distance*s.spec.length).applyQuaternion(this.attitude(s,q)))
         c.up.applyQuaternion(q)
         c.lookAt(helm?pos.addScaledVector(dir.set(0,0,-1).applyQuaternion(q),s.spec.length*1.85):pos)
         c.near=Math.max(.0001,s.spec.length*.003)
@@ -220,7 +243,7 @@ export class Stage {
         this.bridge.update(s,sim,time,this.yaw,this.pitch,c.aspect)
         c.fov=60*this.zoom
         c.position.copy(pos)
-        c.quaternion.copy(rotation(s,q)).multiply(new T.Quaternion().setFromEuler(new T.Euler(this.pitch,this.yaw,0,'YXZ')))
+        c.quaternion.copy(this.attitude(s,q)).multiply(new T.Quaternion().setFromEuler(new T.Euler(this.pitch,this.yaw,0,'YXZ')))
         c.near=.0006
         break
       case 'Free': c.rotation.set(this.pitch,this.yaw,0,'YXZ');c.fov=55*this.zoom;break
@@ -229,7 +252,7 @@ export class Stage {
     this.begin(time,sim.config.scenario,sim)
     for(const unit of sim.ships){
       if(!unit.alive||unit===s&&this.mode==='Bridge')continue
-      this.fleet.ship(unit,predict(unit,extra,pos),s===unit&&this.mode!=='Tactical')
+      this.fleet.ship(unit,predict(unit,extra,pos),s===unit&&this.mode!=='Tactical',this.attitude(unit,this.displayed))
     }
     this.draw(this.mode==='Bridge')
     return s

@@ -137,3 +137,4 @@ aside{margin-left:auto;gap:.6rem}
  .builder{top:100px;max-height:calc(100vh - 110px);padding:1rem}.builder h2{font-size:1.8rem}
  .fleet-list small{display:none}.yard-picker{bottom:3vh}.specs{margin:.7em 0;gap:.3em;padding:.7em 0}
 }
+[hidden]{display:none!important}
