@@ -20,3 +20,7 @@ dist-standalone/
 
 # Parallel work checkouts.
 .claude/worktrees/
+
+# Ready-to-play package and local game updates.
+windows-build/
+.apex-updates/
