@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { orbitalVista, type Orbit, type OrbitQuality } from './orbit/vista';
 import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
+import { makeCharonRelay } from './orbit/relay';
+import { makeCitadel } from './orbit/citadel';
+import { makeCollectorBase } from './orbit/collectorBase';
 import type { LocationId } from './locations';
 import { Rng } from '@/core/rng';
 
@@ -299,105 +302,7 @@ export function paintSky(noise: (x: number, y: number) => number): (x: number, y
   };
 }
 
-/**
- * The Citadel: Presidium ring (7.2 km diameter, canon) and five wards
- * (~44 km long, canon), built at render scale. Original procedural model.
- */
-export function makeCitadel(): THREE.Group {
-  const g = new THREE.Group();
-  const hull = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.5, roughness: 0.45 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a4250, metalness: 0.6, roughness: 0.5 });
-  const lights = new THREE.MeshStandardMaterial({ color: 0xcfe4ff, emissive: 0x9fc8ff, emissiveIntensity: 1.8 });
-  const ringR = 36; // 3.6 km radius
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, 5, 10, 48), hull);
-  g.add(ring);
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(ringR, 5.4, 10, 48, Math.PI * 2), lights);
-  inner.scale.set(1, 1, 0.2);
-  g.add(inner);
-  const hubGeo = new THREE.CylinderGeometry(ringR * 0.55, ringR * 0.55, 3, 32, 1, true);
-  hubGeo.rotateX(Math.PI / 2);
-  g.add(new THREE.Mesh(hubGeo, dark));
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4, 40, 10), hull);
-  tower.rotation.x = Math.PI / 2;
-  tower.position.set(0, 0, 20);
-  g.add(tower);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const ward = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 440), hull);
-    body.position.set(0, 0, 220 + ringR * 0.6);
-    ward.add(body);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(23, 1.2, 420), dark);
-    plate.position.set(0, 5, 230 + ringR * 0.6);
-    ward.add(plate);
-    // Ward lights: city grid on the inner face.
-    for (let j = 0; j < 14; j++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 8), lights);
-      strip.position.set(0, -4.8, 60 + ringR * 0.6 + j * 28);
-      ward.add(strip);
-    }
-    // Wards attach at the ring and open outward (partially open Citadel).
-    ward.position.set(Math.cos(a) * ringR, Math.sin(a) * ringR, 0);
-    ward.rotation.z = a + Math.PI / 2;
-    ward.rotation.x = -0.18;
-    g.add(ward);
-  }
-  g.name = 'citadel';
-  return g;
-}
-
-/** Procedural mass relay, positioned off the main fleet approach corridor. */
-export function makeCharonRelay(): THREE.Group {
-  const g = new THREE.Group();
-  g.name = 'charon-mass-relay';
-  const hull = new THREE.MeshStandardMaterial({
-    color: 0x647a90, metalness: 0.86, roughness: 0.3,
-  });
-  const edges = new THREE.MeshStandardMaterial({
-    color: 0x1c334b, metalness: 0.78, roughness: 0.35,
-  });
-  const light = new THREE.MeshBasicMaterial({
-    color: 0x70c4ff, transparent: true, opacity: 0.68, depthWrite: false,
-  });
-  const mainY = new THREE.Vector3(0, 1, 0);
-  const bar = (a: [number,number,number], b: [number,number,number], thickness: number,
-    material: THREE.Material): void => {
-    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b);
-    const offset = end.clone().sub(start);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(thickness * 0.85, thickness,
-      offset.length(), 8), material);
-    beam.position.copy(start).add(end).multiplyScalar(0.5);
-    beam.quaternion.setFromUnitVectors(mainY, offset.normalize());
-    g.add(beam);
-  };
-  for (const sign of [-1, 1]) {
-    // Split, hooked relay arms around the blue field core.
-    bar([sign*35,-260,-4],[sign*98,-95,0],17,hull);
-    bar([sign*98,-95,0],[sign*126,75,0],19,hull);
-    bar([sign*126,75,0],[sign*67,258,-6],13,hull);
-    bar([sign*73,-184,0],[sign*118,-70,0],8,edges);
-    bar([sign*118,-70,0],[sign*145,100,0],7,edges);
-    for (const y of [-130, 0, 135]) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(27, 42, 25),edges);
-      plate.position.set(sign * (110 + Math.abs(y) * .08),y,0);
-      plate.rotation.z=sign*0.28;
-      g.add(plate);
-    }
-  }
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(25,2),
-    new THREE.MeshBasicMaterial({color:0x83d5ff,transparent:true,opacity:.68,depthWrite:false}));
-  g.add(core);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(55,3.8,8,56), light);
-  g.add(ring);
-  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(31,1.8,6,48),light);
-  innerRing.rotation.y = Math.PI/5;
-  g.add(innerRing);
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(22,370,25),hull);
-  spine.position.z=-49;
-  g.add(spine);
-  return g;
-}
-
+export { makeCharonRelay, makeCitadel };
 
 export interface EnvironmentBuild {
   group: THREE.Group;
@@ -444,7 +349,9 @@ const theatres: Record<LocationId, Orbit> = {
 /** The sky, landmarks and visible sun share a single illumination direction. */
 export function buildEnvironment(env: LocationId, hdr = false, quality: OrbitQuality = 'high'): EnvironmentBuild {
   const result = orbitalVista(theatres[env], hdr, quality);
-  if (env === 'citadel') {
+  if (env === 'collector_base') {
+    result.group.add(makeCollectorBase(quality));
+  } else if (env === 'citadel') {
     const citadel = makeCitadel();
     citadel.position.set(-520, -120, 260);
     citadel.rotation.set(0.5, 0.9, 0.2);

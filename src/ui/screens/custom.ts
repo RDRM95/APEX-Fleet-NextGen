@@ -2,23 +2,17 @@ import { portrait } from '../portraits';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
 import { el } from '../dom';
+import { openAtlas } from '../orbitalAtlas';
+import { LOCATIONS, locationIds, isLocation, type LocationId } from '@/rendering/locations';
 import { buildCustomBattle, type CustomBattleInput, type CustomFaction, type CustomFleetInput } from '@/scenarios';
 import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASS_LIST, getShipClass } from '@/data/ships';
 import { CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, SANDBOX_FACTION_IDS, isCrossoverFaction } from '@/data/types';
 import { isShipAllowedInRules } from '@/timelines/lore';
-import { FORMATION_LABELS, type Environment, type FormationType } from '@/simulation/types';
+import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 import { storage } from '@/core/storage';
 
-const ENVIRONMENTS: { id: Environment; label: string }[] = [
-  { id: 'earth_orbit', label: 'Earth orbit' },
-  { id: 'palaven_orbit', label: 'Palaven orbit' },
-  { id: 'thessia_orbit', label: 'Thessia orbit' },
-  { id: 'rannoch_orbit', label: 'Rannoch orbit' },
-  { id: 'surkesh_orbit', label: 'Sur’Kesh orbit' },
-  { id: 'citadel', label: 'The Citadel' },
-  { id: 'deep_space', label: 'Deep space' },
-];
+type Setup = CustomBattleInput & { location?: LocationId };
 
 /** Default fleet compositions per faction (fixed, not scaled by timeline). */
 export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: FormationType; counts: Record<string, number> }> = {
@@ -66,14 +60,36 @@ const DEFAULT_INPUT: CustomBattleInput = {
 
 const newFleet = (fac: CustomFaction): CustomFleetInput => ({ faction: fac, name: FACTION_DEFAULTS[fac].name, formation: FACTION_DEFAULTS[fac].formation, counts: { ...FACTION_DEFAULTS[fac].counts }, arrivalTime: 0 });
 
-export function renderCustom(app: App, params?: { template?: CustomBattleInput }): HTMLElement {
-  let input: CustomBattleInput = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
+export function renderCustom(app: App, params?: { template?: Setup; location?: LocationId }): HTMLElement {
+  let input: Setup = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
+  const setLocation = (location: LocationId) => {
+    input.environment = LOCATIONS[location].environment;
+    input.location = location;
+  };
+  if (params?.location) setLocation(params.location);
+  // These are optional sandbox rosters, separate from the authored scenario list.
+  const loadEncounter = (location: 'collector_base' | 'dark_space') => {
+    const hive = location === 'collector_base';
+    input = {
+      ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed,
+      sideA: { ...newFleet('alliance'), name: hive ? 'Omega 4 survey group' : 'Rim expedition',
+        counts: hive ? { alliance_carrier: 1, alliance_cruiser: 2, alliance_frigate: 4 }
+          : { alliance_dreadnought: 2, alliance_cruiser: 4, alliance_frigate: 8 } },
+      sideB: { ...newFleet('reaper'), name: hive ? 'Collector picket' : 'Returning vanguard',
+        counts: hive ? { collector_cruiser: 2 } : { reaper_capital: 1, reaper_destroyer: 2 } },
+      extraA: [], extraB: [], reinforcementCounts: {}, startingDistanceKm: hive ? 54 : 96,
+    };
+    setLocation(location);
+    rosterNotice = '';
+    render();
+  };
   let rosterNotice = '';
   if (!params?.template) input.rulesId = app.prefs.lastTimelineId;
-  if (!params?.template) void storage.get<CustomBattleInput | undefined>('customBattle', undefined).then((saved) => {
+  if (!params?.template) void storage.get<Setup | undefined>('customBattle', undefined).then((saved) => {
     if (saved && saved.sideA && saved.sideB) {
-      const copy: CustomBattleInput = JSON.parse(JSON.stringify(saved));
+      const copy: Setup = JSON.parse(JSON.stringify(saved));
       input = { ...DEFAULT_INPUT, ...copy, sideA: { ...DEFAULT_INPUT.sideA, ...copy.sideA }, sideB: { ...DEFAULT_INPUT.sideB, ...copy.sideB }, extraA: copy.extraA ?? [], extraB: copy.extraB ?? [] };
+      if (params?.location) setLocation(params.location);
       // Older saves carried a Reaper-keyed reinforcement roster regardless of side B's faction.
       if (!saved.reinforcementFaction) input.reinforcementFaction = input.sideB.faction;
       if (!saved.rosterMode) input.rosterMode = hasCrossoverFleet() ? 'multiverse' : 'mass_effect';
@@ -199,6 +215,8 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
   };
 
   const render = () => {
+    const place = isLocation(input.location) && LOCATIONS[input.location].environment === input.environment
+      ? input.location : input.environment;
     const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
     const rf = input.reinforcementFaction ?? input.sideB.faction;
@@ -222,7 +240,23 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
             } }, app.allTimelines().map((t) => el('option', { value: t.id, selected: input.rulesId === t.id }, t.name)))]),
             input.rosterMode === 'multiverse' ? el('p', { class: 'dim', 'data-action': 'crossover-estimate-note', style: { fontSize: '11px' } }, 'Crossover ships and relative power are AU simulation estimates. Settings retain different power tiers; equal hull counts are not equal forces.') : null,
             currentRules().strictLore ? el('p', { class: 'dim', 'data-action': 'strict-roster-note', style: { fontSize: '11px' } }, 'Strict lore allows Mass Effect hulls only and excludes AU-only designs. Unknown numerical specifications remain labelled simulation estimates.') : null,
-            el('label', { class: 'field' }, ['Battlefield', el('select', { onchange: (e: Event) => (input.environment = (e.target as HTMLSelectElement).value as Environment) }, ENVIRONMENTS.map((x) => el('option', { value: x.id, selected: input.environment === x.id }, x.label)))]),
+            el('div', { class: 'field' }, [
+              el('label', { class: 'field' }, ['Battlefield', el('select', {
+                'data-action': 'battlefield',
+                onchange: (e: Event) => {
+                  const value = (e.target as HTMLSelectElement).value;
+                  if (isLocation(value)) { setLocation(value); render(); }
+                },
+              }, locationIds.map(id => el('option', { value: id, selected: place === id },
+                LOCATIONS[id].name + (id.endsWith('_orbit') ? ' orbit' : ''))))]),
+              el('button', { class: 'btn small view-location', 'data-action': 'view-location',
+                onclick: () => openAtlas(app, place, id => { setLocation(id); render(); }, true) },
+                'Inspect in orbital atlas'),
+              place === 'collector_base' || place === 'dark_space' ? el('button', {
+                class: 'btn small', 'data-action': 'location-roster', onclick: () => loadEncounter(place),
+                title: 'Replace both fleets and reinforcements with a custom encounter for this location',
+              }, place === 'collector_base' ? 'Load Omega 4 fleets' : 'Load Rim expedition fleets') : null,
+            ]),
             el('label', { class: 'field' }, ['Battlespace layout', el('select', { 'data-action': 'theatre-layout', onchange: (e: Event) => {
               input.theatreLayout = (e.target as HTMLSelectElement).value as 'three_dimensional' | 'legacy_plane';
             } }, [
@@ -260,7 +294,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
                 input.rosterMode = 'multiverse'; input.rulesId = 'multiverse_crossover';
                 input.sideA = newFleet(a); input.sideB = newFleet(b); input.extraA = []; input.extraB = [];
                 input.reinforcementFaction = b; input.reinforcementCounts = {}; input.reinforcementTime = 0;
-                input.environment = 'deep_space'; input.startingDistanceKm = 120;
+                setLocation('deep_space'); input.startingDistanceKm = 120;
                 rosterNotice = ''; render();
               } }, label)),
               el('button', { class: 'btn small', onclick: () => {
@@ -297,7 +331,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
                 input.reinforcementFaction = 'reaper';
                 input.reinforcementCounts = { reaper_capital: 3, reaper_destroyer: 8 };
                 input.reinforcementTime = 90;
-                input.environment = 'earth_orbit';
+                setLocation('earth_orbit');
                 render();
               } }, 'Sword Fleet at Earth (united fleets vs Harbinger + Cerberus)'),
               el('button', { class: 'btn small', onclick: () => {
@@ -307,6 +341,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
                 input.sideB = newFleet('reaper');
                 input.sideB.counts = { reaper_capital: 5, reaper_destroyer: 10, harbinger: 1 };
                 input.extraB = [];
+                setLocation('earth_orbit');
                 render();
               } }, 'Harbinger at Earth (large engagement)'),
             ]),
@@ -334,7 +369,9 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
         if (sideHulls('A') === 0 || sideHulls('B') === 0) return app.toast('BOTH SIDES NEED AT LEAST ONE SHIP');
         void storage.set('customBattle', JSON.parse(JSON.stringify(input)) as CustomBattleInput);
         app.selectTimeline(input.rulesId);
-        app.startBattle(buildCustomBattle(input, app.getTimeline(input.rulesId)));
+        const config = buildCustomBattle(input, app.getTimeline(input.rulesId));
+        if (isLocation(input.location)) config.worldState = { ...config.worldState, orbitalLocation: input.location };
+        app.startBattle(config);
       } }, 'Launch →'),
     ]),
   ]);

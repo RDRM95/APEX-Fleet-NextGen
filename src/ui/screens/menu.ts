@@ -1,5 +1,6 @@
 import type { App } from '../app';
 import { el } from '../dom';
+import { openAtlas } from '../orbitalAtlas';
 import { SCENARIOS, type ScenarioDef } from '@/scenarios';
 
 const paths = {
@@ -69,6 +70,8 @@ export function renderMenu(app: App): HTMLElement {
       menuButton('Operations', () => choose(features[0]), 'current'),
       menuButton('Custom Battle', () => app.show('custom'), '', 'browse', 'Fleet builder'),
       menuButton('Fleet Database', () => app.show('database'), '', 'compass', 'Shipyard'),
+      menuButton('Orbital Atlas', () => openAtlas(app, chosen.environment,
+        location => app.show('custom', { location })), '', 'globe', 'Atlas'),
       menuButton('Codex', () => app.show('codex'), ''),
     ]),
     el('aside', {}, [
