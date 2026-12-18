@@ -56,7 +56,7 @@ function starfield(uniforms: Record<string, T.IUniform>, count: number, hdr: boo
         tint = mix(vec3(.455,.661,1.),vec3(.89,.97,1.),m);
         tint = mix(tint,vec3(1.,.713,.41),smoothstep(.807,1.,m));
         tint *= (.212+light*.875)*smoothstep(.03,.21,distance(position,sun));
-        gl_PointSize = (2.6+light*3.6+pow(light,12.)*7.)*screen;
+        gl_PointSize = (2.6+light*3.6+pow(max(0.,light),12.)*7.)*screen;
       }`,
     fragmentShader: /* glsl */ `
       ${SCENE_COLOUR_GLSL}
@@ -66,7 +66,7 @@ function starfield(uniforms: Record<string, T.IUniform>, count: number, hdr: boo
         vec2 p = gl_PointCoord-.5;
         float d = length(p);
         float val = exp(-d*d*91.) + .18*exp(-d*8.);
-        val += pow(light,7.)*.145*exp(-abs(p.x*p.y)*230.)*(1.-smoothstep(.08,.5,d));
+        val += pow(max(0.,light),7.)*.145*exp(-abs(p.x*p.y)*230.)*(1.-smoothstep(.08,.5,d));
         gl_FragColor = additiveOut(tint*val,1.);
       }`,
     blending: T.AdditiveBlending,

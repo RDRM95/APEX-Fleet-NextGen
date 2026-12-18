@@ -155,14 +155,14 @@ vec3 satellite(vec3 v, vec3 center, float r) {
   float hill = rock.r*.48+rock.b*.28+texture2D(noiseMap,3.7*uv).b*.24;
   hill += crater(uv*2.7,light)+crater(uv*6.3,light)+crater(uv*13.,light);
   float day = smoothstep(-.25,.74,dot(n,sun));
-  float rim = pow(1.-max(0.,dot(-v,n)), 4.);
+  float rim = pow(max(0.,1.-max(0.,dot(-v,n))), 4.);
   return vec3(.013,.022,.036) + vec3(.79,.82,.895)*(day+.022)*hill + vec3(.37,.46,.57)*rim*day;
 }
 
 void main() {
   vec3 v = normalize(ray);
   float facing = dot(v,planet);
-  float disc = sqrt(1.-radius*radius);
+  float disc = sqrt(max(0.,1.-radius*radius));
   float h = radius>0. ? (disc-facing)/radius : 10.;
   float ds = distance(v,sun);
   float airDist = abs(h)*(.634/max(.1,radius));
