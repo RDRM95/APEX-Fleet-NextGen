@@ -46,12 +46,20 @@ export class Session {
     const ids=[...this.selection]
     this.sim.command(ids,order)
     this.recording.inputs.push({tick:this.sim.tick,ids,order})
-    if(order.order)this.helm=false
+    if(order.order){this.helm=false;this.lock=-1}
   }
   takeOver(){
     // A command can be issued on a paused frame. Keep only events already consumed.
     this.recording={version:1,config:this.sim.config,end:this.sim.tick,inputs:this.recording.inputs.slice(0,this.cursor)}
     this.replay=false
+  }
+  private playInputs(){
+    const b=this.sim
+      while(this.recording.inputs[this.cursor]?.tick===b.tick){
+        const input=this.recording.inputs[this.cursor++]
+        if('controls' in input)this.last=input.controls??undefined
+        else b.command(input.ids,input.order)
+      }
   }
   step(keys:Set<string>,firing:boolean){
     const b=this.sim
@@ -59,11 +67,7 @@ export class Session {
     const axis=(a:string,z:string)=>Number(keys.has(a))-Number(keys.has(z))
     let controls:Helm|undefined
     if(this.replay){
-      while(this.recording.inputs[this.cursor]?.tick===b.tick){
-        const input=this.recording.inputs[this.cursor++]
-        if('controls' in input)this.last=input.controls??undefined
-        else b.command(input.ids,input.order)
-      }
+      this.playInputs()
       controls=this.last
     }else{
       if(this.helm){
@@ -78,7 +82,7 @@ export class Session {
       }
     }
     b.step(controls)
-    if(this.replay&&b.tick>=this.recording.end){this.takeOver();this.paused=true}
+    if(this.replay&&b.tick>=this.recording.end){this.playInputs();this.takeOver();this.paused=true}
     if(!this.replay)this.recording.end=b.tick
     if(!b.ships[this.lock]?.alive)this.lock=-1
   }

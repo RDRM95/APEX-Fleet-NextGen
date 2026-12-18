@@ -39,12 +39,12 @@ export class Overlay {
     const focal=h*.5*c.projectionMatrix.elements[5]
     this.clear()
     this.radius.fill(0)
-    if(hidden||stage.mode==='Director')return
+    if(stage.mode==='Director')return
     proj.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     const n=s.sim.ships.length
     let labels=0
     g.lineWidth=1.4;g.font='500 12px "IBM Plex Mono",monospace'
-    const target=s.sim.ships[s.lock>=0?s.lock:s.ship.target]
+    const target=s.sim.ships[helm&&s.lock>=0?s.lock:s.ship.target]
     for(const u of s.sim.ships){
       if(!u.alive||u.id===s.focus&&(stage.mode==='Bridge'||stage.mode==='Follow'))continue
       const i=u.id
@@ -53,7 +53,7 @@ export class Overlay {
       const x=this.x[i]=(p.x+1)*w/2, y=this.y[i]=(1-p.y)*h/2
       const r=this.radius[i]=Math.max(3,u.spec.length*focal*.5/c.position.distanceTo(u))
       const selected=s.selection.has(i),primary=i===s.focus||i===this.hover||u===target
-      if(!primary&&!tactical)continue
+      if(hidden||!primary&&!tactical)continue
       const color=selected?amber:u.side?red:blue
       g.strokeStyle=g.fillStyle=color
       const scale=primary?Math.max(10,Math.min(r+4,38)):selected?5:n>900?1.5:u.wing===4?2:3.5
@@ -79,11 +79,17 @@ export class Overlay {
         g.fillRect(lx,y+5,len*Math.max(0,u.hull/u.spec.hull),2)
       }
     }
+    if(hidden)return
     if(helm){
-      g.strokeStyle=amber;g.beginPath()
-      const z=stage.mode==='Follow'?h/2-h*.064:h/2
-      g.arc(w/2,z,12,0,Math.PI*2)
-      g.moveTo(w/2-24,z);g.lineTo(w/2-6,z);g.moveTo(w/2+24,z);g.lineTo(w/2+6,z);g.stroke()
+      const {pitch,yaw}=s.ship
+      p.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
+        .multiplyScalar(100).add(c.position).applyMatrix4(proj)
+      if(p.z<=1){
+        g.strokeStyle=amber;g.beginPath()
+        const x=w*(1+p.x)*.5,y=h*(1-p.y)*.5
+        g.arc(x,y,12,0,Math.PI*2)
+        g.moveTo(x-24,y);g.lineTo(x-6,y);g.moveTo(x+24,y);g.lineTo(x+6,y);g.stroke()
+      }
     }
     if(tactical){
       const dest=marker??s.ship.point

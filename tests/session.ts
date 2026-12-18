@@ -46,3 +46,13 @@ test('a selection cannot mix opposing sides and will transfer on loss',()=>{
  a.select([77],true)
  assert.deepEqual([...a.selection],[77])
 })
+test('playback includes the last command made on a paused tick',()=>{
+ const s=new Session(config)
+ s.helm=true;s.lock=75;s.step(new Set(),false)
+ s.command({order:'hold'})
+ assert.equal(s.lock,-1)
+ const b=new Session(config,s.recording)
+ b.step(new Set(),false)
+ assert.equal(b.ship.order,'hold')
+ assert.deepEqual(b.sim.ships,s.sim.ships)
+})

@@ -1,6 +1,7 @@
 import './style.css'
 import './battle.css'
 import { Stage, views, type Scale, type View } from './stage'
+import { Scope } from './scope'
 import { Overlay } from './overlay'
 import { Sound } from './sound'
 import { Session, speeds, type Recording } from './session'
@@ -32,6 +33,9 @@ const keys=new Set<string>()
 const overlay=new Overlay(el('overlay'))
 const sound=new Sound()
 let stage:Stage
+let scope:Scope
+let fireAfter=0, photo=false, restore=false
+const groups=new Map<string,number[]>()
 
 function notify(message:string){
   const t=el('toast')
@@ -46,7 +50,7 @@ function audio(){
 function resize(){stage.resize(prefs.quality);stage.showGrid=prefs.grid;overlay.resize()}
 function menu(p:Page){
   if(game)record()
-  game=null;page=p;hidden=false;cancelMove();overlay.clear();stage.fx.clear();close()
+  game=null;page=p;hidden=false;cancelMove();overlay.clear();stage.fx.clear();close();overlay.ctx.canvas.hidden=true
   ui.hidden=false;ui.className='menu'
   ui.innerHTML=nav(page,prefs.muted)+(page==='operations'?operationsMenu(config,!!saved):
     page==='shipyard'?yardMenu(model,config):builderMenu(config,custom))
@@ -62,10 +66,27 @@ function totals(){
 }
 function launch(c:Config,rec?:Recording){
   game=new Session(c,rec)
-  close();cancelMove();hidden=false;ui.hidden=false;stopped=false
+  close();cancelMove();hidden=false;ui.hidden=false;stopped=false;overlay.ctx.canvas.hidden=false
   keys.clear();stage.fx.clear();acc=0;lastTime=0;hudTime=0;overlay.hover=-1
   stage.setView(rec?'Director':'Follow',game.sim.ships.length)
   ui.innerHTML=battleHud(game)
+  groups.clear()
+  scope=new Scope(el('scope'))
+  scope.canvas.oncontextmenu=e=>e.preventDefault()
+  scope.canvas.onpointerdown=e=>{
+    const s=game
+    if(!s)return
+    const result=scope.locate(e.clientX,e.clientY,s)
+    if(!result)return
+    const {id,point}=result
+    if(moving)command({order:'move',point:{...point,y:height}})
+    else if(e.button===2){
+      if(id<0)command({order:'move',point})
+      else if(id!==s.focus)command({order:s.ship.side===s.sim.ships[id].side?'escort':'focus',target:id})
+    }else if(id>=0){s.select([id],e.shiftKey);sound.ui('select')}
+    else {if(stage.mode!=='Tactical')view('Tactical');stage.center.copy(point)}
+    hudTime=0
+  }
   refreshHud(game,stage,game.ship,false,0,prefs.perf)
   sound.ui('start')
   notify(rec?'Replay  /  Esc to take control':'1 Tactical   ·   3 Bridge   ·   C Helm   ·   Space Pause')
@@ -79,7 +100,7 @@ function record(){
 function cancelMove(){moving=false;marker=null;overlay.box=undefined}
 function view(which:View){
   if(!game)return
-  if(which!=='Bridge'&&which!=='Follow')game.helm=false
+  if(which!=='Bridge'&&which!=='Follow'){game.helm=false;game.lock=-1}
   stage.setView(which,game.sim.ships.length)
   cancelMove();hudTime=0
   el('advanced').hidden=true
@@ -114,12 +135,15 @@ function help(){
  dialog('help','Command guide',`
    <p>Hold the field by destroying the opposing fleet or forcing its withdrawal. Your ships fight on their own until you give orders. Pause to plan.</p>
    ${row('Pause · change speed','Space · [ ]')}${row('Cameras · hide HUD','1 – 5 · H')}
+   ${row('Save 2160p still without HUD','P')}
    ${row('Select · add · follow','Click · Shift · double-click')}
    ${row('Tactical box selection','Left drag')}
    ${row('Orbit · zoom','Right drag · wheel')}
    ${row('Tactical move · focus · escort','Right-click space · foe · ally')}
    ${row('Set altitude in Move mode','M then wheel')}
    ${row('Select coalition · roster','Tab · L')}
+   ${row('Assign · recall group','Ctrl · Shift + 1–9')}
+   ${row('Radar selection · order','Click · right-click')}
    ${row('Hold · engage','X · V')}
    ${row('Pan or free flight','WASD · RF · Shift')}
    ${row('Take or release helm','C')}
@@ -193,7 +217,7 @@ function action(id:string){
   case 'reset':custom=rosterFor(config);menu('builder');break
   case 'clear':custom={};menu('builder');break
   case 'pause':if(s){s.paused=!s.paused;sound.ui('pause');if(s.paused)record()}break
-  case 'hud':hidden=!hidden;ui.hidden=hidden;if(hidden)notify('H  /  Restore instruments');break
+  case 'hud':hidden=!hidden;ui.hidden=hidden;if(hidden)el('toast').className='';break
   case 'manifest':manifest();break
   case 'all':s?.group(-1);view('Tactical');break
   case 'move':
@@ -297,6 +321,10 @@ function pointerEvents(){
    mouseX=e.clientX;mouseY=e.clientY
    pointer={x:mouseX,y:mouseY,button:e.button,moved:false}
    firing=!!game?.helm&&e.button===0
+   if(firing){
+     fireAfter=performance.now()+135
+     activatePointer(mouseX,mouseY,e.button,false)
+   }
    updateMarker()
  }
  canvas.onpointermove=e=>{
@@ -326,7 +354,7 @@ function pointerEvents(){
    if(overlay.box&&game){
      game.select(overlay.area(game,overlay.box),e.shiftKey)
      overlay.box=undefined;hudTime=0
-   }else if(!pointer.moved)activatePointer(e.clientX,e.clientY,e.button,e.shiftKey)
+   }else if(!pointer.moved&&(!game?.helm||e.button!==0))activatePointer(e.clientX,e.clientY,e.button,e.shiftKey)
    pointer=undefined
  }
  canvas.onpointercancel=()=>{pointer=undefined;overlay.box=undefined;firing=false}
@@ -359,7 +387,19 @@ function keyboard(){
      else menu('operations')
      return
    }
+   if(!modal&&s&&/^Digit[1-9]$/.test(code)&&(e.ctrlKey||e.shiftKey)){
+     e.preventDefault()
+     if(e.repeat)return
+     if(e.ctrlKey){groups.set(code,[...s.selection]);notify('Assigned group '+code[5])}
+     else{
+       const members=(groups.get(code)??[]).filter(id=>s.sim.ships[id]?.alive)
+       if(members.length){s.select(members);notify('Group '+code[5]+'  /  '+members.length+' selected')}
+       else notify('Group '+code[5]+' empty')
+     }
+     return
+   }
    if(modal||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
+   if(code==='KeyP'&&!e.repeat){photo=true;return}
    if(code==='Slash'&&!e.repeat){action('help');return}
    if(!s){
      if(page==='shipyard'&&code.startsWith('Arrow'))action(code==='ArrowLeft'?'prev':'next')
@@ -395,6 +435,8 @@ function frame(now:number){
  lastTime=now
  elapsed+=dt
  const s=game
+ if(restore){resize();restore=false}
+ if(photo)stage.resize('ultra')
  if(!s){
    stage.showcase(elapsed,config.scenario,page==='shipyard'?model:null)
    sound.update(stage.camera,undefined,[],false,!!modal,dt)
@@ -408,7 +450,7 @@ function frame(now:number){
      const t=performance.now()
      const replay=s.replay
      while(acc>=DT&&sim.winner===null&&!s.paused){
-       s.step(keys,firing);acc-=DT
+       s.step(keys,firing&&performance.now()>=fireAfter);acc-=DT
        stage.fx.add(sim.events,sim.time)
        for(const e of sim.events)events.push(e)
        if(performance.now()-t>23)break
@@ -425,10 +467,23 @@ function frame(now:number){
    overlay.paint(s,stage,extra,hidden,marker)
    if(now>=hudTime&&!hidden){
      refreshHud(s,stage,subject,moving,fps,prefs.perf)
+     if(!s.helm&&stage.mode!=='Director'&&stage.mode!=='Bridge')scope.draw(s,stage)
      hudTime=now+100
    }
  }
- if(el('loading'))el('loading').remove()
+ if(photo){
+   photo=false;restore=true
+   const dimensions=canvas.width+' × '+canvas.height
+   canvas.toBlob(blob=>{
+     if(!blob){notify('Capture unavailable');return}
+     const link=document.createElement('a')
+     link.href=URL.createObjectURL(blob)
+     link.download='APEX-'+Date.now()+'.png'
+     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+     notify('Capture  /  '+dimensions)
+   })
+ }
+ if(el('loading'))requestAnimationFrame(()=>el('loading')?.remove())
  requestAnimationFrame(frame)
 }
 try{

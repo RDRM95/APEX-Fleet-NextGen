@@ -81,7 +81,7 @@ export class Stage {
   rotate(dx:number,dy:number){
     if(this.mode==='Bridge'||this.mode==='Free'){
       this.yaw-=dx*.004*this.zoom
-      if(this.mode==='Bridge')this.yaw=clamp(this.yaw,-1.32,1.32)
+      if(this.mode==='Bridge')this.yaw=T.MathUtils.euclideanModulo(this.yaw+pi,pi*2)-pi
       this.pitch=clamp(this.pitch-dy*.004*this.zoom,-1.22,1.22)
     } else {
       this.turn-=dx*.005
@@ -160,10 +160,10 @@ export class Stage {
       }
       flank('cruiser',.08,.288,.32,.265,1)
       flank('frigate',-.19,.21,.18,.13,2)
-      flank(hero,.88,-.29,.41,.34,3)
-      flank('fighter',.42,-.235,.09,.091,4)
-      flank('fighter',.29,-.269,.12,.072,5)
-      flank('fighter',.18,-.254,.18,.056,6)
+      flank(hero,.78,-.408,.47,.28,3)
+      flank('fighter',.34,-.235,.09,.091,4)
+      flank('fighter',.21,-.269,.12,.072,5)
+      flank('fighter',.10,-.254,.18,.056,6)
     }
     this.draw()
   }

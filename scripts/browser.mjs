@@ -40,7 +40,7 @@ export async function openGame(width,height,{stepped=false,software=true}={}){
  }
  try{
    await p.goto(url)
-   if(stepped)await next()
+   if(stepped){await next();await next()}
    await p.locator('#loading').waitFor({state:'detached'})
    await p.evaluate(()=>document.fonts.ready)
    await check()

@@ -1,4 +1,4 @@
-import type { EventType, SimEvent, Timeline, Vec } from '../types'
+import type { Ship, EventType, SimEvent, Timeline, Vec } from '../types'
 import { DT } from './flight'
 import type { Unit } from './deploy'
 import type { Random } from './spatial'
@@ -15,6 +15,12 @@ type Shot = {
 type ShotType = Shot['type']
 const delay = { bolt:5, beam:2, rail:5, missile:9 }
 const clamp = (x:number, min:number, max:number) => Math.min(max,Math.max(min,x))
+
+export function facingTarget(u:Ship,b:Ship,d:number) {
+  const facing=(-Math.cos(u.pitch)*(Math.sin(u.yaw)*(b.x-u.x)+Math.cos(u.yaw)*(b.z-u.z))+Math.sin(u.pitch)*(b.y-u.y))/(d||.0001)
+  const arc=u.kind==='agincourt'?.997:u.wing===0?.94:u.wing===4?.52:.32
+  return facing>=arc
+}
 
 /** A timing wheel lets a round outlive the ship that fired it. Every shooter
  * gets its turn before impacts resolve. No rendering budget affects the queue. */
@@ -69,9 +75,7 @@ export class Combat {
       this.launch(u,b,tick,'beam',67,d)
       u.heat = Math.min(1,u.heat+.07)
     }
-    const facing = (-Math.cos(u.pitch)*(Math.sin(u.yaw)*dx+Math.cos(u.yaw)*dz)+Math.sin(u.pitch)*dy)/d
-    const arc = u.kind === 'agincourt' ? .997 : u.wing === 0 ? .94 : u.wing === 4 ? .52 : .32
-    if (facing < arc) return
+    if (!facingTarget(u,b,d)) return
     if (u.kind === 'valkyrie' && !u.secondary && d <= 17) {
       this.launch(u,b,tick,'beam',455,d)
       u.secondary = 5/3

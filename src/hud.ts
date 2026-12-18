@@ -1,3 +1,4 @@
+import {facingTarget} from './sim/combat'
 import {icon,tool,type Icon} from './icons'
 import {fmt,operations,opts} from './menu'
 import {speeds,type Session} from './session'
@@ -28,7 +29,7 @@ export function battleHud(s:Session) {
     <div class="row"><small id="faction"></small><span>${tool('cycle-back','left','Previous vessel')}${tool('cycle','right','Next vessel')}</span></div>
     <h3 id="ship"></h3>
     ${['Barrier','Armour','Hull','Heat'].map((x,i)=>`<div class="gauge"><span>${x}</span><div class="meter"><i id="m${i}"></i></div><b id="v${i}"></b></div>`).join('')}
-    <div class="row"><small id="speedread"></small><small id="kills"></small></div>
+    <div id="systems"></div><div class="row"><small id="speedread"></small><small id="kills"></small></div>
   </section>
   <div class="orders">
     <div id="message"></div>
@@ -44,6 +45,7 @@ export function battleHud(s:Session) {
       ${orderButton('engage','Engage')}${orderButton('move','Move')}${orderButton('hold','Hold')}${orderButton('regroup','Regroup')}${orderButton('more','Orders')}
     </div>
   </div>
+  <canvas id="scope" aria-label="Horizontal radar" title="Select a blip or right-click to order"></canvas>
   <div class="panel target"><small>Tracking</small><strong id="track"></strong><div id="trackdata"></div>
   <button id="look" data-action="look">Follow target ${icon('next')}</button></div>
   <div class="pilot panel"><button data-action="helm" id="helm">${icon('helm')}<span>Take helm</span> <kbd>C</kbd></button></div>
@@ -84,10 +86,17 @@ export function refreshHud(s:Session,stage:Stage,subject:Ship,moving:boolean,fps
  const velocity=Math.hypot(u.vx,u.vy,u.vz).toFixed(2)+' km/s'
  text('speedread',velocity)
  text('kills',u.kills+' kills')
- const t=sim.ships[u.target]
+ const status=[]
+ if(ship.jamUntil>sim.tick)status.push('Jammed')
+ if(ship.engine<1)status.push('Drive hit')
+ if(ship.projector<1)status.push('Barrier hit')
+ if(ship.kind==='fighter')status.push(ship.recalling?'Recalled':ship.ammo===0&&ship.parent>=0?'Returning to bay':ship.ammo+' charges')
+ if(ship.kind==='dreadnought'&&sim.config.timeline==='apex')status.push(ship.ammo+' HADES')
+ text('systems',status.join(' · '))
+ const t=sim.ships[s.helm&&s.lock>=0?s.lock:u.target]
  text('track',t?.alive?t.name:'Scanning')
  const distance=t?Math.hypot(t.x-u.x,t.y-u.y,t.z-u.z):0
- const ready=u.cooldown>.05?u.cooldown.toFixed(1)+' s':u.heat>.91?'Cooling':distance>u.spec.range?'Out of range':'Ready'
+ const ready=ship.jamUntil>sim.tick?'Jammed':!s.helm&&ship.holdFire?'Held':u.cooldown>.05?u.cooldown.toFixed(1)+' s':u.heat>.91?'Cooling':distance>u.spec.range?'Out of range':t&&!facingTarget(u,t,distance)?'Off axis':'Ready'
  text('trackdata',t?.alive?distance.toFixed(1)+' km  /  '+ready:'No active contact')
  ;(el('look') as HTMLButtonElement).disabled=!t?.alive
  el('track').style.color=t?.side?'var(--red)':'var(--blue)'
