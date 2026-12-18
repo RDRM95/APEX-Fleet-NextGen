@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { orbitalVista, type Orbit, type OrbitQuality } from './orbit/vista';
 import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
-import type { Environment } from '@/simulation/types';
+import type { LocationId } from './locations';
 import { Rng } from '@/core/rng';
 
 /**
- * Space environments: procedural starfield, galaxy band, a planet with a
- * shader atmosphere, moon and sun. No external textures: everything is
- * generated at load time on a canvas or in shaders.
+ * Starfields, planetary atmospheres, moons and orbital landmarks. The live
+ * renderer uses geographic maps for Earth and Luna and seeded fields elsewhere.
  */
 
 function noiseCanvas(size: number, seed: number, paint: (ctx: CanvasRenderingContext2D, rng: Rng, size: number) => void): THREE.CanvasTexture {
@@ -66,6 +65,12 @@ export interface PlanetStyle {
 }
 
 export const PLANET_STYLES: Record<string, PlanetStyle> = {
+  tuchanka: { ocean: [66,42,35], land: [142,61,27], landHigh: [225,154,74], ice: [186,156,123], atmosphere: 0xff9144, cloudiness: .112, seaLevel: .23, seed: 132 },
+  eden_prime: { ocean: [7,42,61], land: [66,91,30], landHigh: [167,174,104], ice: [213,235,246], atmosphere: 0x58ddcb, cloudiness: .26, seaLevel: .475, seed: 96 },
+  horizon: { ocean: [23,48,86], land: [124,72,96], landHigh: [206,151,122], ice: [226,213,211], atmosphere: 0xef93cf, cloudiness: .31, seaLevel: .445, seed: 114 },
+  illium: { ocean: [46,28,86], land: [130,69,65], landHigh: [228,150,73], ice: [243,195,144], atmosphere: 0xff9c63, cloudiness: .34, seaLevel: .40, seed: 147 },
+  kharshan: { ocean: [13,45,67], land: [76,70,47], landHigh: [160,123,95], ice: [218,208,191], atmosphere: 0xd08157, cloudiness: .31, seaLevel: .48, seed: 183 },
+  noveria: { ocean: [17,61,102], land: [113,143,175], landHigh: [231,241,244], ice: [252,252,251], atmosphere: 0x8dd3ff, cloudiness: .24, seaLevel: .31, seed: 162 },
   earth: { ocean: [12, 38, 92], land: [52, 82, 40], landHigh: [128, 110, 78], ice: [225, 232, 240], atmosphere: 0x5aa4ff, cloudiness: 0.38, seaLevel: 0.5, seed: 7 },
   palaven: { ocean: [40, 70, 95], land: [150, 135, 100], landHigh: [200, 190, 160], ice: [230, 230, 220], atmosphere: 0xa0c8ff, cloudiness: 0.35, seaLevel: 0.46, seed: 19 },
   thessia: { ocean: [30, 60, 120], land: [90, 110, 120], landHigh: [170, 170, 190], ice: [235, 235, 245], atmosphere: 0x9fb0ff, cloudiness: 0.5, seaLevel: 0.52, seed: 31 },
@@ -405,7 +410,19 @@ export interface EnvironmentBuild {
 
 // Keep the original compressed world radii. An oblique orbital plane
 // lets the fleet and the limb share a frame at the tactical starting yaw.
-const theatres: Record<Environment, Orbit> = {
+function world(name: string, region: number, key: string, x: number, z: number): Orbit {
+  return { name, region, style: PLANET_STYLES[key], radius: 18_000, position: new THREE.Vector3(x, -21_000, z) };
+}
+
+const theatres: Record<LocationId, Orbit> = {
+  dark_space: { name: 'Dark Space', region: 8, style: PLANET_STYLES.earth, radius: 0, position: new THREE.Vector3() },
+  collector_base: { name: 'Collector Base', region: 9, style: PLANET_STYLES.earth, radius: 0, position: new THREE.Vector3() },
+  tuchanka: world('Tuchanka orbit', 10, 'tuchanka', -9200, 8900),
+  eden_prime: world('Eden Prime orbit', 11, 'eden_prime', 9170, 7200),
+  horizon: world('Horizon orbit', 12, 'horizon', 10500, 8800),
+  illium: world('Illium orbit', 13, 'illium', 6800, -1430),
+  kharshan: world('Khar’shan orbit', 14, 'kharshan', -4880, 10500),
+  noveria: world('Noveria orbit', 15, 'noveria', 9250, 11500),
   earth_orbit: { name: 'Earth orbit', region: 0, style: PLANET_STYLES.earth, radius: 21000,
     position: new THREE.Vector3(-7000, -22900, 10400), moon: true },
   palaven_orbit: { name: 'Palaven orbit', region: 1, style: PLANET_STYLES.palaven, radius: 19000,
@@ -425,7 +442,7 @@ const theatres: Record<Environment, Orbit> = {
 };
 
 /** The sky, landmarks and visible sun share a single illumination direction. */
-export function buildEnvironment(env: Environment, hdr = false, quality: OrbitQuality = 'high'): EnvironmentBuild {
+export function buildEnvironment(env: LocationId, hdr = false, quality: OrbitQuality = 'high'): EnvironmentBuild {
   const result = orbitalVista(theatres[env], hdr, quality);
   if (env === 'citadel') {
     const citadel = makeCitadel();
