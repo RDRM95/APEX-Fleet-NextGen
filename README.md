@@ -4,6 +4,14 @@
 
 Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, go to [the local game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished. You can make a Windows shortcut to the file. Leave the original files together.
 
+## Explore the new locations
+
+Open **Atlas** beside Shipyard. Select **Earth → Luna** for a close view of the Moon. On Palaven, switch between Menae and Nanus. Drag the view and scroll to zoom.
+
+For a custom encounter, choose **Collector Base → Plan battle → Load Omega 4 fleets** or **Dark Space → Plan battle → Load Rim expedition fleets** and launch. Skip the fleet preset to use your own ships. The station and debris are scenery.
+
+Follow a fighter and press **9** for the cockpit. Use **Panels** to restore the fleet controls, or **H** to cycle display modes.
+
 ## Updates and saves
 
 Each launch checks this repository's [tested build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) and downloads changed game files. Look for **Reaper War Remastered** under the APEX logo and the build number in the browser tab. The launcher window also prints the source revision. A failed check or download leaves the local game playable. The ZIP includes a complete offline copy. The launcher uses Node's built-in libraries, keeps the update cache in `.apex-updates` and never rewrites itself. Keep Windows security protections enabled.
@@ -22,4 +30,4 @@ These options apply to one launch. Double-click as usual to resume updates.
 
 [Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster) · [Windows tests and publishing](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml)
 
-Unofficial, non-commercial fan project. Mass Effect belongs to its respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`.
+Unofficial, non-commercial fan project. Mass Effect belongs to its respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](licenses/orbital-maps.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.
