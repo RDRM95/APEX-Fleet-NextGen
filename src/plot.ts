@@ -20,7 +20,7 @@ export class Plot {
     if (canvas.width === w && canvas.height === h && canvas.dataset.ready) return canvas
     canvas.width = w
     canvas.height = h
-    const g = canvas.getContext('2d', { alpha: false })!
+    const g = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
     const gradient = g.createRadialGradient(w * 0.52, h * 0.4, 0, w * 0.52, h * 0.4, Math.hypot(w, h) * 0.55)
     gradient.addColorStop(0, '#0d2335')
     gradient.addColorStop(0.54, '#081625')

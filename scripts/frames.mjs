@@ -4,6 +4,7 @@ import { openGame } from './browser.mjs'
 import { writeFile } from 'node:fs/promises'
 const width = Number(process.env.WIDTH || 1280)
 const height = Math.round((width * 9) / 16)
+const cpuCompositor = process.env.CPU_COMPOSITOR === '1'
 const plot = process.argv.includes('--plot')
 const frames = Number(process.env.FRAMES || (plot ? 120 : 20))
 const { p, browser, check, snap } = await openGame(width, height, { software: !process.env.HARDWARE })
@@ -68,11 +69,12 @@ try {
   for (const count of (process.env.COUNTS || (plot ? '128,4096,8192' : '128,4096')).split(',').map(Number)) {
     runs.push(await capture(count, plot ? 6 : count > 128 ? 1 : 2))
     await writeFile(
-      plot ? 'artifacts/plot.json' : 'artifacts/frames.json',
+      'artifacts/' + (plot ? 'plot' : 'frames') + (cpuCompositor ? '-cpu' : '') + '.json',
       JSON.stringify(
         {
           details: {
             ...details,
+            compositor: cpuCompositor ? 'CPU (--disable-gpu-compositing)' : 'default',
             rendering: plot
               ? 'Canvas 2D projection of the 3D simulation, WebGL inactive during timing'
               : 'WebGL 2',

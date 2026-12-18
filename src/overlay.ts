@@ -20,8 +20,13 @@ export class Overlay {
   private x = new Float32Array(8192)
   private y = new Float32Array(8192)
   private radius = new Float32Array(8192)
-  constructor(private canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d')!
+  constructor(
+    private canvas: HTMLCanvasElement,
+    software: boolean,
+  ) {
+    // On software WebGL, request a CPU-backed surface for the chart.
+    // Otherwise Chromium may translate every small canvas path to Vulkan.
+    this.ctx = canvas.getContext('2d', software ? { willReadFrequently: true } : undefined)!
   }
   resize() {
     this.canvas.width = Math.round(innerWidth * devicePixelRatio)

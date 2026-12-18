@@ -12,7 +12,10 @@ export async function openGame(width, height, { stepped = false, software = true
   const browser = await chromium.launch({
     executablePath,
     headless: true,
-    args: software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [],
+    args: [
+      ...(software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
+      ...(process.env.CPU_COMPOSITOR === '1' ? ['--disable-gpu-compositing'] : []),
+    ],
   })
   const p = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   const failures = [],

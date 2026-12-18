@@ -15,8 +15,13 @@ export class Scope {
   private cos = 1
   private scale = 1
   private position = new Float32Array(2 * 8192)
-  constructor(readonly canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d')!
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    software: boolean,
+  ) {
+    // On software WebGL, request a CPU-backed surface for the chart.
+    // Otherwise Chromium may translate every small canvas path to Vulkan.
+    this.ctx = canvas.getContext('2d', software ? { willReadFrequently: true } : undefined)!
     canvas.width = canvas.height = 512
     this.ctx.setTransform(2, 0, 0, 2, 256, 256)
   }

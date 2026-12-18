@@ -63,7 +63,7 @@ let mouseX = 0,
   hudTime = 0,
   toastTimer = 0
 const keys = new Set<string>()
-const overlay = new Overlay(el('overlay'))
+let overlay: Overlay
 const sound = new Sound()
 let trial: Trial | null = null
 let stage: Stage
@@ -142,7 +142,7 @@ function launch(c: Config, rec?: Recording) {
   stage.setView(rec ? 'Director' : 'Follow', game.sim.ships.length)
   ui.innerHTML = battleHud(game)
   groups.clear()
-  scope = new Scope(el('scope'))
+  scope = new Scope(el('scope'), stage.software)
   scope.canvas.oncontextmenu = (e) => e.preventDefault()
   scope.canvas.onpointerdown = (e) => {
     const s = game
@@ -903,6 +903,7 @@ function frame(now: number) {
 }
 try {
   stage = new Stage(canvas)
+  overlay = new Overlay(el('overlay'), stage.software)
   resize()
   audio()
   menu('operations')

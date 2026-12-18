@@ -64,6 +64,7 @@ export class Stage {
   readonly fx = new Effects(this.scene)
   readonly fleet = new Fleet(this.scene, this.fx)
   readonly renderer: T.WebGLRenderer
+  readonly software: boolean
   private bridge?: Bridge
   private shot = -1
   private subject = 0
@@ -93,6 +94,11 @@ export class Stage {
       powerPreference: 'high-performance',
       alpha: false,
     })
+    const gl = this.renderer.getContext()
+    const details = gl.getExtension('WEBGL_debug_renderer_info')
+    this.software = /SwiftShader|llvmpipe|software|WARP/i.test(
+      gl.getParameter(details ? details.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+    )
     this.renderer.autoClear = false
     this.renderer.info.autoReset = false
     this.floor = new T.GridHelper(120, 60, 0x6dbfff, 0x437bad)
