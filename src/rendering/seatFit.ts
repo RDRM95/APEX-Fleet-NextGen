@@ -60,6 +60,20 @@ export function readHull(group: THREE.Object3D, length: number): HullReading {
   };
 }
 
+/** A fighter's canopy bulges ahead of the pilot. Check the whole nose,
+ * including the glass, and keep the first ten degrees below the sight free.
+ * Leave an already clear seat in place so the nose remains visible. */
+export function fitCanopySeat(hull: HullReading, length: number, seat: Seat): Seat {
+  const slope = Math.tan(THREE.MathUtils.degToRad(10));
+  let up = seat.up;
+  for (let i = 0; i <= 24; i++) {
+    const distance = (0.5 - seat.forward) * i / 24;
+    const top = hull.top(0, (seat.forward + distance) * length);
+    up = Math.max(up, top / length + slope * distance + 0.004);
+  }
+  return { forward: seat.forward, up };
+}
+
 /** The looks a bridge must have clear: straight ahead, to either bow, and a little up. In the hull's frame. */
 const LOOKS = [[0, 0], [-16, 0], [16, 0], [-32, 0], [32, 0], [0, 8], [-20, 8], [20, 8]].map(([yaw, pitch]) => {
   const y = THREE.MathUtils.degToRad(yaw), p = THREE.MathUtils.degToRad(pitch);

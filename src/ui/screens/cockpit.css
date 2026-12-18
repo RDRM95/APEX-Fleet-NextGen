@@ -59,11 +59,12 @@
   filter: drop-shadow(0 0 3px #070c15);
 }
 
-/* The canopy has a stepped sill, sloped braces and edge strips. */
+/* The ellipse is centred below the viewport. Only its inside is the sill.
+   The exterior, including the entire forward aperture, must be transparent. */
 #ui .cockpit[data-style='canopy'] .cockpit-frame {
   background:
     linear-gradient(180deg,#050c15cf,transparent 12%),
-    radial-gradient(105% 42% at 50% 116%,transparent 0 78%, #69d8ff7a 78.2% 78.6%, #36495c 78.9% 80%, #0b1622 80.4% 85%, #263549 85.5% 86%, #050c15 86.5%),
+    radial-gradient(105% 42% at 50% 121%, #050c15 0 78%, #263549 78.5% 79%, #0b1622 79.5% 84%, #36495c 84.4% 85.3%, #69d8ff7a 85.5% 85.8%, transparent 86%),
     radial-gradient(ellipse at center, transparent 54%, #050c1566 91%);
 }
 #ui .cockpit[data-style='canopy'] .cockpit-frame::before,

@@ -608,7 +608,10 @@ export class CameraRig {
       // hull dying somewhere near threw a close camera about for half a second.
       const s = this.shake * Math.min(3, cam.position.distanceTo(this.currentLook) * 0.03);
       const knock = this.tmp.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
-      cam.position.add(knock);
+      // From a seat, keep the same angular kick without throwing the eye
+      // through the canopy. A full translation can exceed a fighter's length.
+      if (this.mode === 'cockpit') this.currentLook.sub(knock);
+      else cam.position.add(knock);
       // A knock moves the camera and is then eased out, riding or not: it is kept, not redrawn every frame.
       if (ride) this.relPos.add(knock);
       else if (this.standing) this.knocked.add(knock);

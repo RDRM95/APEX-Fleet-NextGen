@@ -22,7 +22,7 @@ import { detailReach } from '@/core/hardwareProfile';
 import { engineGlowSize, explosionSize, farPointBrightness, muzzleFlashSize, tracerColour } from './visualWeight';
 import { pointOnLevel, rectContains, type ScreenRect } from '@/ui/areaOrders';
 import { cockpitStyle, seatFor, type Seat } from './cockpit';
-import { fitBridgeSeat, readHull } from './seatFit';
+import { fitBridgeSeat, fitCanopySeat, readHull } from './seatFit';
 import { InteriorView } from './interior/interiorView';
 import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
 import { weaponWorldOffset } from '@/simulation/fireControl';
@@ -207,8 +207,8 @@ export class BattleView {
   /** The bridge the cockpit camera stands on: made the first time it is wanted. */
   private interior?: InteriorView;
   private interiorIdle = Infinity;
-  /** Where each class's bridge stands, measured on its model (seatFit.ts). */
-  private readonly bridgeSeats = new Map<string, Seat>();
+  /** Bridge and canopy seats, measured once on each class's model. */
+  private readonly cockpitSeats = new Map<string, Seat>();
   /** Whether a modelled bridge is being drawn round the camera. */
   get interiorActive(): boolean { return this.interior?.active ?? false; }
   /** On a modelled bridge: its windows in a picture of this size, as a CSS `clip-path`. Empty otherwise. */
@@ -1207,15 +1207,17 @@ export class BattleView {
     };
   }
 
-  /** The cockpit camera's seat in this ship: a warship's bridge stands on its hull's back, measured once for its class. */
+  /** An optic has a fixed position. Crewed hulls need a clear view over the bow. */
   private seatOf(ship: ShipState): Seat {
     const table = seatFor(ship.role, ship.faction);
-    if (cockpitStyle(ship.role, ship.faction) !== 'bridge') return table;
-    let seat = this.bridgeSeats.get(ship.classId);
+    const style = cockpitStyle(ship.role, ship.faction);
+    if (style === 'optic') return table;
+    let seat = this.cockpitSeats.get(ship.classId);
     if (!seat) {
       const template = getShipTemplate(ship.classId);
-      seat = fitBridgeSeat(readHull(template.group, template.lengthUnits), template.lengthUnits, table);
-      this.bridgeSeats.set(ship.classId, seat);
+      const fit = style === 'canopy' ? fitCanopySeat : fitBridgeSeat;
+      seat = fit(readHull(template.group, template.lengthUnits), template.lengthUnits, table);
+      this.cockpitSeats.set(ship.classId, seat);
     }
     return seat;
   }
