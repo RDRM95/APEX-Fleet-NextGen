@@ -6,21 +6,13 @@ Play the original Reaper War simulator with a rebuilt presentation. This develop
 
 ## Play on Windows
 
-1. Install [Node.js 24 LTS](https://nodejs.org/en/download). Use an up-to-date Edge or Chrome with WebGL 2 and graphics acceleration.
-2. On GitHub select the **remaster** branch, choose **Code → Download ZIP** and extract the whole folder. You can also clone this branch with Git.
+1. [Download the remaster ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster.zip) and choose **Extract All** in File Explorer.
+2. Open the extracted folder and double-click **PLAY_APEX_FLEET.cmd**. Keep it beside `package.json`. The launcher uses your installed Node.js and npm. It installs missing or outdated dependencies from the lockfile on first use and reuses them on subsequent launches.
+3. Leave the launcher window open while playing. If a browser tab does not open once Vite is ready, visit [the local GPU game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished. Double-click the same file to play again.
 
-   ```console
-   git clone --single-branch --branch remaster https://github.com/RDRM95/APEX-Fleet-NextGen.git
-   ```
+If you already extracted this remaster, you can [download the launcher alone](https://github.com/RDRM95/APEX-Fleet-NextGen/blob/remaster/PLAY_APEX_FLEET.cmd) using GitHub’s **Download raw file** button. Place it in that folder. It checks the project name before installing anything.
 
-3. Open the extracted or cloned folder containing `package.json`. Type `cmd` in the File Explorer address bar and press Enter. Run these commands in that window.
-
-   ```console
-   npm ci
-   npm run play
-   ```
-
-4. The game opens at [127.0.0.1 on port 5186](http://127.0.0.1:5186/?profile=local-gpu). Leave the terminal open during play. Press Ctrl+C there to stop. On subsequent launches run only `npm run play`.
+Use [Node.js 24 LTS](https://nodejs.org/en/download) if you need Node.js. Vite supports Node 20 from 20.19 onward, or Node 22.12 and newer. Use a current browser with WebGL 2 and graphics acceleration. The manual commands remain `npm ci` and `npm run play`.
 
 This starts a local Vite server that listens on this PC. On first use the Local GPU profile selects Ultra rendering and a simulation worker. The browser chooses the graphics adapter. Lower quality in Settings if needed. Use **Ctrl+Alt+Up / Down** for interface size and **Ctrl+Alt+0** to reset it. Keep security protections enabled. This branch has no Windows executable or auto-updater.
 

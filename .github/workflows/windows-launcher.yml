@@ -1,0 +1,68 @@
+name: Windows launcher
+on:
+  push:
+    branches: [remaster]
+    paths:
+      - PLAY_APEX_FLEET.cmd
+      - package*.json
+      - vite.config.ts
+      - .github/workflows/windows-launcher.yml
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify first install and offline relaunch from an extracted ZIP
+        shell: pwsh
+        env:
+          BROWSER: none
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Remastered)'
+          $zip = Join-Path $env:RUNNER_TEMP 'remaster.zip'
+          git archive --format=zip -o $zip HEAD
+          Expand-Archive -LiteralPath $zip -DestinationPath $game
+          $cmd = Join-Path $game 'PLAY_APEX_FLEET.cmd'
+          $url = 'http://127.0.0.1:5186/?profile=local-gpu'
+          $marker = Join-Path $game 'node_modules/.first-start'
+          Set-Location -LiteralPath $game
+          foreach ($pass in 1,2) {
+            if ($pass -eq 2) { $env:npm_config_offline = 'true' }
+            $out = Join-Path $env:RUNNER_TEMP "apex-$pass.log"
+            $err = Join-Path $env:RUNNER_TEMP "apex-$pass.err"
+            $process = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""{0}""' -f $cmd) -WorkingDirectory $env:RUNNER_TEMP -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            try {
+              $ready = $false
+              $limit = (Get-Date).AddSeconds(150)
+              while ((Get-Date) -lt $limit -and !$process.HasExited) {
+                try {
+                  $page = Invoke-WebRequest -Uri $url -TimeoutSec 3
+                  $ready = $page.Content -match 'APEX Fleet'
+                } catch { $ready = $false }
+                if ($ready) { break }
+                Start-Sleep -Seconds 1
+              }
+              if (!$ready) { throw "Launch $pass failed" }
+              if ($pass -eq 1) {
+                New-Item -ItemType File -Path $marker | Out-Null
+                $env:PW_PORT = 5186
+                $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+                & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts --grep 'the launcher address' --workers=1
+                if ($LASTEXITCODE -ne 0) { throw 'Edge profile check failed' }
+              } elseif (!(Test-Path -LiteralPath $marker)) {
+                throw 'Second launch reinstalled dependencies'
+              }
+              Write-Host "Launch $pass reached the game"
+            } finally {
+              if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }
+              Get-Content $out,$err
+            }
+          }
