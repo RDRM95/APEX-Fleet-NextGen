@@ -56,3 +56,12 @@ test('playback includes the last command made on a paused tick',()=>{
  assert.equal(b.ship.order,'hold')
  assert.deepEqual(b.sim.ships,s.sim.ships)
 })
+
+import {frameStats} from '../src/trial'
+test('frame measurements count long stalls and report a nearest-rank tail',()=>{
+ const f=frameStats([...Array(18).fill(10),30,90])
+ assert.equal(f.total,300)
+ assert.equal(f.p50,10)
+ assert.equal(f.p95,30)
+ assert.equal(f.fps,20000/300)
+})

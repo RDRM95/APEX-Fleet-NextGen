@@ -1,5 +1,6 @@
 import './style.css'
 import './battle.css'
+import { Trial } from './trial'
 import { Stage, views, type Scale, type View } from './stage'
 import { Scope } from './scope'
 import { Overlay } from './overlay'
@@ -32,6 +33,7 @@ let mouseX=0,mouseY=0,elapsed=0,acc=0,fps=0,lastTime=0,hudTime=0,toastTimer=0
 const keys=new Set<string>()
 const overlay=new Overlay(el('overlay'))
 const sound=new Sound()
+let trial:Trial|null=null
 let stage:Stage
 let scope:Scope
 let fireAfter=0, photo=false, restore=false
@@ -47,8 +49,9 @@ function audio(){
   sound.setVolume(prefs.muted?0:prefs.volume)
   sound.setMusic(prefs.music)
 }
-function resize(){stage.resize(prefs.quality);stage.showGrid=prefs.grid;overlay.resize()}
+function resize(){if(trial)stopTrial();stage.resize(prefs.quality);stage.showGrid=prefs.grid;overlay.resize()}
 function menu(p:Page){
+  if(trial)stopTrial()
   if(game)record()
   game=null;page=p;hidden=false;cancelMove();overlay.clear();stage.fx.clear();close();overlay.ctx.canvas.hidden=true
   ui.hidden=false;ui.className='menu'
@@ -122,6 +125,40 @@ function dialog(name:string,title:string,body:string){
 }
 const row=(label:string,value:string|number)=>`<div class="key">${label}<span>${value}</span></div>`
 const check=(key:'perf'|'grid'|'music'|'muted',text:string)=>`<label>${text}<input id="${key}" type="checkbox" ${prefs[key]?'checked':''}></label>`
+function stopTrial(){
+ trial?.stop()
+ trial=null
+ el('trial')?.remove()
+}
+function startTrial(){
+ if(!game||stopped)return
+ close()
+ trial=new Trial(game,stage)
+ const tag=document.createElement('div')
+ tag.id='trial';tag.textContent='Sampling frames'
+ document.body.appendChild(tag)
+}
+function measure(now:number){
+ if(!trial)return
+ const result=trial.sample(now)
+ el('trial').textContent='Benchmark   /   '+trial.remaining()+' s    ·    Esc cancels'
+ if(!result)return
+ stopTrial()
+ if(stopped)return
+ dialog('report','Frame report',`
+  ${row('Resolution',result.resolution)}
+  ${row('Profile · camera',result.profile+' · '+result.camera)}
+  ${row('Deployed · remaining',fmt(result.count)+' · '+fmt(result.remaining))}
+  ${row('Sample',result.frames+' frames in '+(result.milliseconds/1000).toFixed(2)+' s')}
+  ${row('Average',result.fps.toFixed(2)+' FPS')}
+  ${row('Frame time · median',result.median.toFixed(2)+' ms')}
+  ${row('Frame time · 95th percentile',result.p95.toFixed(2)+' ms')}
+  ${row('Mean draw calls',result.calls.toFixed(1))}
+  ${row('Battle time',result.simSeconds.toFixed(2)+' s at '+result.speed+'×')}
+  <p id="rendererName"></p>
+  <div class="row"><button data-action="measure">Run again</button><button class="gold" data-action="close">Done</button></div>`)
+ el('rendererName').textContent=result.device
+}
 function settings(){
  dialog('settings','Settings',`
    <label>Render resolution<select id="quality">${opts(['eco','balanced','native','ultra'],prefs.quality,['Performance · 62%','Balanced · 85%','Native pixels','4K · 2160p'])}</select></label>
@@ -129,7 +166,8 @@ function settings(){
    <label>Master volume<input id="volume" type="range" min="0" max="1" step=".01" value="${prefs.volume}"></label>
    ${check('music','Adaptive score')}${check('muted','Mute all sound')}
    <p>Native uses your display’s physical pixels. At 16∶9 the 4K setting renders 3840 × 2160. For slower hardware, lower the render resolution or fleet size.</p>
-   <div class="row"><button data-action="full">Fullscreen</button><button class="gold" data-action="close">Done</button></div>`)
+   <p>${game&&!stopped?'Measuring runs this battle at the selected speed for 15 seconds. Press Esc to cancel.':'In a battle, press F8 to measure frame times on this device.'}</p>
+   <div class="row"><button data-action="full">Fullscreen</button>${game&&!stopped?'<button data-action="measure">Measure FPS</button>':''}<button class="gold"  data-action="close">Done</button></div>`)
 }
 function help(){
  dialog('help','Command guide',`
@@ -186,6 +224,7 @@ function filterRoster(){
  el('found').textContent=fmt(list.length)+' matches'+(list.length>120?' · first 120 shown':'')
 }
 function action(id:string){
+ if(trial)return
  const s=game
  sound.ui('select')
  if(id.startsWith('theatre-')){config.scenario=id.slice(8) as Config['scenario'];menu('operations');return}
@@ -207,6 +246,7 @@ function action(id:string){
    break
   case 'close':close();if(!game)menu(page);break
   case 'menu':if(stopped)debrief();else pauseMenu();break
+  case 'measure':startTrial();break
   case 'settings':settings();break
   case 'help':help();break
   case 'replay':if(saved)launch(saved.config,saved);break
@@ -378,6 +418,7 @@ function keyboard(){
  document.addEventListener('keydown',e=>{
    sound.unlock()
    const s=game,code=e.code
+   if(trial){if(code==='Escape')stopTrial();return}
    if(code==='Escape'){
      if(modal)action('close')
      else if(hidden)action('hud')
@@ -399,6 +440,7 @@ function keyboard(){
      return
    }
    if(modal||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT/.test((e.target as HTMLElement).tagName))return
+   if(s&&!modal&&code==='F8'){e.preventDefault();startTrial();return}
    if(code==='KeyP'&&!e.repeat){photo=true;return}
    if(code==='Slash'&&!e.repeat){action('help');return}
    if(!s){
@@ -424,6 +466,7 @@ function keyboard(){
  window.addEventListener('blur',()=>{keys.clear();firing=false;pointer=undefined;overlay.box=undefined})
  document.addEventListener('visibilitychange',()=>{
    lastTime=0
+   if(document.hidden&&trial)stopTrial()
    if(document.hidden&&game){game.paused=true;record();sound.update(stage.camera,game.ship,[],false,true,0)}
  })
  window.addEventListener('pagehide',record)
@@ -471,6 +514,7 @@ function frame(now:number){
      hudTime=now+100
    }
  }
+ if(trial)measure(now)
  if(photo){
    photo=false;restore=true
    const dimensions=canvas.width+' × '+canvas.height

@@ -132,7 +132,7 @@ export class Fleet {
     const dist=Math.max(.001,position.distanceTo(this.camera.position))
     if(!this.frustum.intersectsSphere(this.sphere.set(position,size*.86)))return
     const px=size*this.density/dist
-    const lod=hero||px>115&&this.detail<14?0:px>20?1:2
+    const lod=hero||px>115&&this.detail<14?0:px>32?1:2
     if(lod===0)this.detail++
     const {mesh,engines}=this.batch(kind,lod)
     const n=mesh.count++
@@ -149,7 +149,7 @@ export class Fleet {
         tip.applyMatrix4(matrix)
         this.fx.light(tip,size*.33,kind==='collector'||kind==='harbinger'?0xffbb37:0xff392a,.42)
       }
-    }else if(px>8 && engines.length){
+    }else if(px>38 && engines.length){
       for(const [x,y,z,r] of engines){
         tip.set(x,y,z+.001).applyMatrix4(matrix)
         trail.set(x,y,z+r*(2+9*drive)).applyMatrix4(matrix)

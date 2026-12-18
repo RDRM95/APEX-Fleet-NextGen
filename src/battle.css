@@ -83,3 +83,4 @@ kbd{border:var(--line);padding:.14em .4em}
 #systems:empty{display:none}
 #toast{z-index:2}
 @media(min-width:1040px){.Bridge .views{left:var(--gap);transform:none}.Bridge .views button{padding:.65em .81em}}
+#trial{position:fixed;inset:0;z-index:5;padding-top:19vh;text-align:center;font:500 .9rem var(--mono);text-shadow:0 1px 3px #000;color:var(--gold)}

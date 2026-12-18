@@ -1,0 +1,39 @@
+APEX FLEET NEXTGEN   /   1.0.0
+Windows 10 and 11
+
+1. Extract the ZIP into a folder you own.
+2. Double-click "APEX Fleet.html". If prompted, open it with Microsoft Edge or
+   Google Chrome. You can also use Play.cmd, which opens the same local file.
+3. Choose an operation, fleet size and timeline. Click Deploy fleet.
+
+The entire game is inside the HTML file. It needs a current WebGL 2 browser.
+No installation, administrator access, network connection or server is needed.
+Leave graphics acceleration enabled in the browser. Use F11 for fullscreen.
+Native uses the display's physical resolution. At 16 by 9, 4K renders at
+3840 x 2160. For slower machines choose Performance and start with 32 ships.
+
+START HERE
+Space pauses the battle while you issue orders. Choose Tactical (1), select
+a wing or draw a box around ships. Right-click an enemy to focus the wing,
+an ally to escort it, or open space to move. M then the mouse wheel adjusts
+destination altitude. Tab selects the coalition. L opens the ship roster.
+
+Double-click a ship to follow it. Press 3 to enter the bridge, C to take
+the helm. W/S adjust throttle, A/D turn, arrow up/down pitch and Q/E roll.
+R/F climb and descend. Left/right arrows strafe. X stops. Hold J to fire.
+Click a contact to lock. T restores automatic tracking. Press C to let
+the ship's crew fly again.
+
+4 starts the cinematic director. 5 enters free flight. H hides the HUD.
+P saves a 2160p PNG without interface overlays. Press ? for the full guide.
+Esc opens the battle menu. End sortie returns to operations and records
+the engagement for replay. Local browser storage must be available to retain
+settings, a custom roster and the last recording between launches.
+
+Offline builds use the browser's local file permissions. If Windows opens a
+text editor, choose Open with > Microsoft Edge. If your managed browser
+blocks local HTML, build and run the source on localhost per README.md.
+
+Unofficial non-commercial fan project with original models, code and audio.
+Mass Effect belongs to its respective rights holders. Third-party software
+and font notices are embedded in APEX Fleet.html.
