@@ -25,14 +25,18 @@ export function makeField() {
       for (let k = 0; k < cells * cells; ++k) table[k] = random() - 0.5
       const mask = cells - 1
       for (let y = 0; y < size; ++y) {
-        const v = y * cells / size
+        const v = (y * cells) / size
         const row = Math.floor(v)
-        const top = row * cells, bottom = ((row + 1) & mask) * cells
-        const ty = v - row, b = ty * ty * (3 - 2 * ty)
+        const top = row * cells,
+          bottom = ((row + 1) & mask) * cells
+        const ty = v - row,
+          b = ty * ty * (3 - 2 * ty)
         for (let x = 0; x < size; ++x) {
-          const u = x * cells / size
-          const left = Math.floor(u), right = (left + 1) & mask
-          const tx = u - left, a = tx * tx * (3 - 2 * tx)
+          const u = (x * cells) / size
+          const left = Math.floor(u),
+            right = (left + 1) & mask
+          const tx = u - left,
+            a = tx * tx * (3 - 2 * tx)
           const r = table[top + left] * (1 - a) + table[top + right] * a
           const s = table[bottom + left] * (1 - a) + table[bottom + right] * a
           field[y * size + x] += amplitude * (r * (1 - b) + s * b)

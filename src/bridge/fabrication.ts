@@ -1,12 +1,34 @@
-import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Matrix4, Vector3, Color, Euler, Quaternion, Mesh, ShaderMaterial } from 'three'
+import {
+  AdditiveBlending,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Matrix4,
+  Vector3,
+  Color,
+  Euler,
+  Quaternion,
+  Mesh,
+  ShaderMaterial,
+} from 'three'
 
 export type Point = [number, number, number]
-export const steel = 0x3b475a, dark = 0x151b25, joint = 0x101624, ceramic = 0x4d586a, edge = 0x9dabc0
-export const ice = 0x9edfff, diode = 0x30bfff, gold = 0xff993d, lamp = 0xffdfac, red = 0xff4433
+export const steel = 0x3b475a,
+  dark = 0x151b25,
+  joint = 0x101624,
+  ceramic = 0x4d586a,
+  edge = 0x9dabc0
+export const ice = 0x9edfff,
+  diode = 0x30bfff,
+  gold = 0xff993d,
+  lamp = 0xffdfac,
+  red = 0xff4433
 const v = (p: Point) => new Vector3(...p)
 const place = (p: Point, q: Quaternion) => new Matrix4().makeRotationFromQuaternion(q).setPosition(...p)
 const eye = new Vector3(0, 1, 0)
-const tmp = new Vector3(), normal = new Vector3(), delta = new Vector3(), pigment = new Color()
+const tmp = new Vector3(),
+  normal = new Vector3(),
+  delta = new Vector3(),
+  pigment = new Color()
 type Section = [height: number, width: number, depth: number, offset?: number]
 
 // All the plates, upholstery, electronics and mouldings of one moving part are
@@ -26,10 +48,15 @@ export class Shell {
   at(p: Point, r: Point, build: () => void) {
     this.withMatrix(place(p, new Quaternion().setFromEuler(new Euler(...r, 'YXZ'))), build)
   }
-  get frame() { return this.transform.clone() }
+  get frame() {
+    return this.transform.clone()
+  }
   private face(pts: Vector3[], paint: number, flux: number) {
     const start = this.position.length / 3
-    normal.subVectors(pts[1], pts[0]).cross(delta.subVectors(pts[2], pts[0])).transformDirection(this.transform)
+    normal
+      .subVectors(pts[1], pts[0])
+      .cross(delta.subVectors(pts[2], pts[0]))
+      .transformDirection(this.transform)
     pigment.setHex(paint)
     for (const p of pts) {
       tmp.copy(p).applyMatrix4(this.transform)
@@ -46,18 +73,39 @@ export class Shell {
   }
   // Clipped corners and a bevel at each end produce separate catches of light.
   plate(x: number, y: number, z: number, w: number, h: number, d: number, paint: number, cut = 0, flux = 0) {
-    const corner = Math.min(cut, w * .45, h * .45)
-    const bevel = Math.min(d * .27, corner * .32, .012)
+    const corner = Math.min(cut, w * 0.45, h * 0.45)
+    const bevel = Math.min(d * 0.27, corner * 0.32, 0.012)
     const ring = (dz: number, shrink: number) => {
-      const l = x - w / 2 + shrink, r = x + w / 2 - shrink, b = y - h / 2 + shrink, t = y + h / 2 - shrink
-      const c = corner - shrink * .6
-      const outline = c <= 0 ? [[l,b],[r,b],[r,t],[l,t]] :
-        [[l+c,b],[r-c,b],[r,b+c],[r,t-c],[r-c,t],[l+c,t],[l,t-c],[l,b+c]]
+      const l = x - w / 2 + shrink,
+        r = x + w / 2 - shrink,
+        b = y - h / 2 + shrink,
+        t = y + h / 2 - shrink
+      const c = corner - shrink * 0.6
+      const outline =
+        c <= 0
+          ? [
+              [l, b],
+              [r, b],
+              [r, t],
+              [l, t],
+            ]
+          : [
+              [l + c, b],
+              [r - c, b],
+              [r, b + c],
+              [r, t - c],
+              [r - c, t],
+              [l + c, t],
+              [l, t - c],
+              [l, b + c],
+            ]
       return outline.map(([a, b]) => new Vector3(a, b, z + dz))
     }
-    const front = ring(d/2, bevel), back = ring(-d/2, bevel)
+    const front = ring(d / 2, bevel),
+      back = ring(-d / 2, bevel)
     if (bevel > 0) {
-      const ridge = ring(d/2-bevel, 0), rim = ring(-d/2+bevel, 0)
+      const ridge = ring(d / 2 - bevel, 0),
+        rim = ring(-d / 2 + bevel, 0)
       this.join(ridge, front, paint, flux)
       this.join(rim, ridge, paint, flux)
       this.join(back, rim, paint, flux)
@@ -65,12 +113,12 @@ export class Shell {
     this.face(front, paint, flux)
     this.face(back.reverse(), paint, flux)
   }
-  profile([x,y,z]: Point, sections: Section[], paint: number, sides = 16, flux = 0) {
+  profile([x, y, z]: Point, sections: Section[], paint: number, sides = 16, flux = 0) {
     let prev: Vector3[] | null = null
-    for (const [dy, rx, rz, shift=0] of sections) {
-      const next = Array.from({length:sides}, (_, i) => {
-        const a = 2*Math.PI*i/sides
-        return new Vector3(x+Math.sin(a)*rx, y+dy, z+Math.cos(a)*rz+shift)
+    for (const [dy, rx, rz, shift = 0] of sections) {
+      const next = Array.from({ length: sides }, (_, i) => {
+        const a = (2 * Math.PI * i) / sides
+        return new Vector3(x + Math.sin(a) * rx, y + dy, z + Math.cos(a) * rz + shift)
       })
       if (prev) this.join(prev, next, paint, flux)
       else this.face(next.slice().reverse(), paint, flux)
@@ -82,7 +130,16 @@ export class Shell {
     const diff = v(b).sub(v(a))
     const len = diff.length()
     this.withMatrix(place(a, new Quaternion().setFromUnitVectors(eye, diff.normalize())), () => {
-      this.profile([0,0,0], [[0,radius,radius],[len,endRadius,endRadius]],paint,sides,flux)
+      this.profile(
+        [0, 0, 0],
+        [
+          [0, radius, radius],
+          [len, endRadius, endRadius],
+        ],
+        paint,
+        sides,
+        flux,
+      )
     })
   }
   mesh(material: ShaderMaterial) {
@@ -153,31 +210,40 @@ export function cabinMaterial() {
 
 /** Local scatter around light strips, batched independently of the opaque shell. */
 export class Haze {
-  private positions: number[]=[]
-  private ink: number[]=[]
-  private uv: number[]=[]
-  private indices: number[]=[]
-  add(b: Shell, [x,y,z]:Point, w:number, h:number, color:number, alpha:number) {
-    const matrix=b.frame
-    const start=this.positions.length/3
+  private positions: number[] = []
+  private ink: number[] = []
+  private uv: number[] = []
+  private indices: number[] = []
+  add(b: Shell, [x, y, z]: Point, w: number, h: number, color: number, alpha: number) {
+    const matrix = b.frame
+    const start = this.positions.length / 3
     pigment.setHex(color)
-    for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-      tmp.set(x+i*w/2,y+j*h/2,z).applyMatrix4(matrix)
-      this.positions.push(tmp.x,tmp.y,tmp.z)
-      this.uv.push(i,j)
-      this.ink.push(pigment.r,pigment.g,pigment.b,alpha)
+    for (const [i, j] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      tmp.set(x + (i * w) / 2, y + (j * h) / 2, z).applyMatrix4(matrix)
+      this.positions.push(tmp.x, tmp.y, tmp.z)
+      this.uv.push(i, j)
+      this.ink.push(pigment.r, pigment.g, pigment.b, alpha)
     }
-    this.indices.push(start,start+1,start+2,start,start+2,start+3)
+    this.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
   }
   mesh() {
-    const g=new BufferGeometry()
-    g.setAttribute('position',new Float32BufferAttribute(this.positions,3))
-    g.setAttribute('uv',new Float32BufferAttribute(this.uv,2))
-    g.setAttribute('ink',new Float32BufferAttribute(this.ink,4))
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
+    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
+    g.setAttribute('ink', new Float32BufferAttribute(this.ink, 4))
     g.setIndex(this.indices)
-    return new Mesh(g,new ShaderMaterial({
-      transparent:true, depthWrite:false, blending:AdditiveBlending,
-      vertexShader:`
+    return new Mesh(
+      g,
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        vertexShader: `
         attribute vec4 ink;
         varying vec4 tint;
         varying vec2 coord;
@@ -187,7 +253,7 @@ export class Haze {
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }
       `,
-      fragmentShader:`
+        fragmentShader: `
         varying vec4 tint;
         varying vec2 coord;
         void main(){
@@ -197,6 +263,7 @@ export class Haze {
           #include <colorspace_fragment>
         }
       `,
-    }))
+      }),
+    )
   }
 }

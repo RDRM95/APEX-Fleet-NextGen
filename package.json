@@ -13,22 +13,24 @@
     "package": "npm run build && node scripts/package.mjs",
     "verify:4k": "node scripts/ultra.mjs",
     "verify:audio": "node scripts/audio-check.mjs",
-    "bench:frames": "node scripts/frames.mjs"
+    "bench:frames": "node scripts/frames.mjs",
+    "format": "prettier --write src tests scripts index.html tsconfig.json"
   },
   "dependencies": {
-    "three": "0.180.0",
+    "@fontsource/barlow": "5.2.6",
     "@fontsource/barlow-condensed": "5.2.6",
     "@fontsource/ibm-plex-mono": "5.2.6",
-    "@fontsource/barlow": "5.2.6"
+    "three": "0.180.0"
   },
   "devDependencies": {
-    "@types/three": "0.180.0",
-    "typescript": "~5.9.3",
-    "tsx": "^4.20.6",
-    "esbuild": "^0.25.11",
-    "vite": "^7.1.10",
-    "playwright": "1.56.1",
     "@types/node": "^24.9.1",
-    "fflate": "0.8.4"
+    "@types/three": "0.180.0",
+    "esbuild": "^0.25.11",
+    "fflate": "0.8.4",
+    "playwright": "1.56.1",
+    "prettier": "3.6.2",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.10"
   }
 }

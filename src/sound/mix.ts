@@ -2,7 +2,7 @@ import { air, instrument, reflection, type Cue } from './synth'
 import { Score } from './score'
 
 /** Avoid scheduling thousands of redundant automation points on a fast display. */
-const target = (param: AudioParam, value: number, t: number, tau = .09) =>
+const target = (param: AudioParam, value: number, t: number, tau = 0.09) =>
   param.setTargetAtTime(value, t, tau)
 
 export class Mix {
@@ -36,8 +36,8 @@ export class Mix {
     this.output = ctx.createDynamicsCompressor()
     this.output.threshold.value = -15
     this.output.knee.value = 12
-    this.output.attack.value = .002
-    this.output.release.value = .24
+    this.output.attack.value = 0.002
+    this.output.release.value = 0.24
     this.output.ratio.value = 8
     this.output.connect(this.master)
     this.reverb = ctx.createConvolver()
@@ -46,19 +46,19 @@ export class Mix {
     this.reverb.connect(this.output)
     this.scene = ctx.createBiquadFilter()
     this.scene.frequency.value = 15400
-    this.scene.Q.value = -.5
+    this.scene.Q.value = -0.5
     this.scene.connect(this.output)
-    this.scene.connect(bus(this.reverb, .29))
+    this.scene.connect(bus(this.reverb, 0.29))
     this.field = bus(this.scene)
     this.music = bus(this.output)
-    this.music.connect(bus(this.reverb, .48))
+    this.music.connect(bus(this.reverb, 0.48))
     this.score = new Score(ctx, this.music)
     this.interior = bus(this.output)
-    this.interior.connect(bus(this.reverb, .14))
+    this.interior.connect(bus(this.reverb, 0.14))
 
     // Two contra-rotating turbine tones and a slowly filtered air circuit.
     this.drive = bus(this.interior, 0)
-    this.turbine = [1, .53, .22].map((amount, i) => {
+    this.turbine = [1, 0.53, 0.22].map((amount, i) => {
       const osc = ctx.createOscillator()
       osc.frequency.value = [47, 94.36, 187.5][i]
       osc.connect(bus(this.drive, amount))
@@ -77,42 +77,56 @@ export class Mix {
   }
 
   volume(value: number) {
-    target(this.master.gain, value, this.ctx.currentTime, .018)
+    target(this.master.gain, value, this.ctx.currentTime, 0.018)
   }
 
   setMusic(on: boolean) {
     this.musicOn = on
-    target(this.music.gain, on ? (this.oldPause ? .36 : .8 - .25 * this.lastTension) : 0, this.ctx.currentTime, .13)
+    target(
+      this.music.gain,
+      on ? (this.oldPause ? 0.36 : 0.8 - 0.25 * this.lastTension) : 0,
+      this.ctx.currentTime,
+      0.13,
+    )
   }
 
   update(thrust: number, proximity: number, bridge: boolean, paused: boolean, tension: number) {
     const t = this.ctx.currentTime
     if (this.oldPause !== paused) {
       this.oldPause = paused
-      target(this.field.gain, paused ? 0 : 1, t, .048)
-      target(this.interior.gain, paused ? 0 : 1, t, .1)
+      target(this.field.gain, paused ? 0 : 1, t, 0.048)
+      target(this.interior.gain, paused ? 0 : 1, t, 0.1)
       this.setMusic(this.musicOn)
-    } else if (Math.abs(tension - this.lastTension) > .045) {
+    } else if (Math.abs(tension - this.lastTension) > 0.045) {
       this.lastTension = tension
-      if (this.musicOn && !paused) target(this.music.gain, .8 - .25 * tension, t, .25)
+      if (this.musicOn && !paused) target(this.music.gain, 0.8 - 0.25 * tension, t, 0.25)
     }
     if (this.oldBridge !== bridge) {
       this.oldBridge = bridge
-      target(this.scene.frequency, bridge ? 1350 : 15400, t, .14)
+      target(this.scene.frequency, bridge ? 1350 : 15400, t, 0.14)
     }
     if (this.bedUpdate > t) return
-    this.bedUpdate = t + .05
+    this.bedUpdate = t + 0.05
     if (this.musicOn) this.score.update(paused ? 0 : tension)
     const power = bridge ? 1 : proximity
-    target(this.drive.gain, power * (.008 + .012 * thrust), t, .29)
-    target(this.airFlow.gain, (bridge ? .037 : .007 * power) + power * thrust * .022, t, .23)
-    target(this.airFilter.frequency, (bridge ? 760 : 250) + thrust * 380, t, .23)
-    this.turbine.forEach((osc, i) => target(osc.frequency, [47, 94.36, 187.5][i] * (1 + .47 * thrust), t, .34))
+    target(this.drive.gain, power * (0.008 + 0.012 * thrust), t, 0.29)
+    target(this.airFlow.gain, (bridge ? 0.037 : 0.007 * power) + power * thrust * 0.022, t, 0.23)
+    target(this.airFilter.frequency, (bridge ? 760 : 250) + thrust * 380, t, 0.23)
+    this.turbine.forEach((osc, i) =>
+      target(osc.frequency, [47, 94.36, 187.5][i] * (1 + 0.47 * thrust), t, 0.34),
+    )
   }
 
   /** A stereo image for each selected source, filtered according to depth. */
-  play(cue: Cue, level: number, pan: number, pitch: number, depth: number,
-       route: 'ui'|'interior'|'field', delay = 0) {
+  play(
+    cue: Cue,
+    level: number,
+    pan: number,
+    pitch: number,
+    depth: number,
+    route: 'ui' | 'interior' | 'field',
+    delay = 0,
+  ) {
     const ctx = this.ctx
     let sample = this.sounds.get(cue)
     if (!sample) {
@@ -135,10 +149,10 @@ export class Mix {
         panner.pan.setValueAtTime(pan, at)
         panner.pan.linearRampToValueAtTime(-pan, at + sample.duration / pitch)
       }
-      if (depth > .025) {
+      if (depth > 0.025) {
         const filter = ctx.createBiquadFilter()
         filter.frequency.value = 1200 + 10500 * (1 - depth) ** 2
-        filter.Q.value = -.6
+        filter.Q.value = -0.6
         gain.connect(filter).connect(panner)
       } else {
         gain.connect(panner)

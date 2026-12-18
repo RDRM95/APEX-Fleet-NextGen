@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import {test} from 'node:test'
-import {buildAlien} from '../src/alien'
-import {sideOf, specs} from '../src/catalog'
-import {buildHull} from '../src/shipyard'
-import {kinds} from '../src/types'
+import { test } from 'node:test'
+import { buildAlien } from '../src/alien'
+import { sideOf, specs } from '../src/catalog'
+import { buildHull } from '../src/shipyard'
+import { kinds } from '../src/types'
 
 // Fleet.draw multiplies a unit-length model by its catalogue length. These
 // ceilings apply per instance, before screen-space LOD and frustum culling.
@@ -28,15 +28,21 @@ for (const kind of kinds) {
         assert.ok(attr.array.every(Number.isFinite), `${label} contains non-finite ${key}`)
       }
       const normals = g.getAttribute('normal')
-      for (let i=0; i<normals.count; i++) {
-        const n2 = normals.getX(i)**2 + normals.getY(i)**2 + normals.getZ(i)**2
-        assert.ok(Math.abs(n2-1) < .001, label)
+      for (let i = 0; i < normals.count; i++) {
+        const n2 = normals.getX(i) ** 2 + normals.getY(i) ** 2 + normals.getZ(i) ** 2
+        assert.ok(Math.abs(n2 - 1) < 0.001, label)
       }
-      assert.ok(g.getAttribute('emissive').array.some(c => c > 0), `${label} has no lights`)
+      assert.ok(
+        g.getAttribute('emissive').array.some((c) => c > 0),
+        `${label} has no lights`,
+      )
       const indices = g.getIndex()
       assert.ok(indices && indices.count > 0, label)
       assert.equal(indices.count % 3, 0, label)
-      assert.ok(indices.array.every(i => i >= 0 && i < position.count), `${label} invalid vertex reference`)
+      assert.ok(
+        indices.array.every((i) => i >= 0 && i < position.count),
+        `${label} invalid vertex reference`,
+      )
       const triangles = indices.count / 3
       assert.ok(triangles < previousCount, `${label} does not simplify the mesh`)
       assert.ok(triangles <= triangleBudget[lod], `${label} exceeds budget with ${triangles} triangles`)
@@ -44,13 +50,15 @@ for (const kind of kinds) {
 
       const bounds = g.boundingBox
       assert.ok(bounds && !bounds.isEmpty(), label)
-      assert.ok(Math.abs(bounds.min.z + .5) < 1e-5 && Math.abs(bounds.max.z - .5) < 1e-5,
-        `${label} must face -Z and retain unit length when scaled to ${specs[kind].length} km`)
+      assert.ok(
+        Math.abs(bounds.min.z + 0.5) < 1e-5 && Math.abs(bounds.max.z - 0.5) < 1e-5,
+        `${label} must face -Z and retain unit length when scaled to ${specs[kind].length} km`,
+      )
       assert.ok(bounds.max.x > bounds.min.x && bounds.max.y > bounds.min.y, `${label} is flat`)
       // The renderer uses a fixed sphere of this radius, centred on the ship.
-      for (let i=0; i<position.count; i++) {
-        const r2 = position.getX(i)**2 + position.getY(i)**2 + position.getZ(i)**2
-        assert.ok(r2 <= .86**2, `${label} exceeds the culling sphere`)
+      for (let i = 0; i < position.count; i++) {
+        const r2 = position.getX(i) ** 2 + position.getY(i) ** 2 + position.getZ(i) ** 2
+        assert.ok(r2 <= 0.86 ** 2, `${label} exceeds the culling sphere`)
       }
       if (coalition) {
         const engines: number[][] = g.userData.engines

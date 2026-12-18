@@ -3,13 +3,14 @@ import { sequence } from './field'
 
 /** A torus of slowly tumbling fragments well outside the engagement volume.
  * Two instanced LODs, a shared field for mineral streaks, and no CPU per-rock work. */
-export function debrisBelt(noiseMap:T.IUniform,sun:T.IUniform) {
+export function debrisBelt(noiseMap: T.IUniform, sun: T.IUniform) {
   const random = sequence(486021)
-  const clock = {value:0}
+  const clock = { value: 0 }
   const material = new T.ShaderMaterial({
-    uniforms:{noiseMap,sun,clock},
+    uniforms: { noiseMap, sun, clock },
     // Draw after the optical star pass, before the main scene clears depth.
-    transparent:true, blending:T.NoBlending,
+    transparent: true,
+    blending: T.NoBlending,
     vertexShader: /* glsl */ `
       varying vec3 worldPos, local;
       uniform float clock;
@@ -46,25 +47,26 @@ export function debrisBelt(noiseMap:T.IUniform,sun:T.IUniform) {
   })
   const group = new T.Group()
   const o = new T.Object3D()
-  for(const large of [false,true]) {
-    const count = large?140:1350
-    const geo = new T.IcosahedronGeometry(1, large?2:0)
-    const belt = new T.InstancedMesh(geo,material,count)
-    for(let i=0;i<count;++i) {
-      const theta = random()*Math.PI*2
-      const radius = 530 + random()*240
-      const x = radius*Math.sin(theta), z = radius*Math.cos(theta)
-      const scatter = (random()+random()+random()-1.5)*(large?88:57)
-      const y = -.18*x + .136*z + scatter
-      o.position.set(x,y,z)
-      o.rotation.set(random()*Math.PI,random()*Math.PI,random()*Math.PI)
-      const size = large?2.1+random()**4*6.5:.3+random()**2*1.7
-      o.scale.set(size,size*(.5+random()*.5),size*(.72+random()*.74))
+  for (const large of [false, true]) {
+    const count = large ? 140 : 1350
+    const geo = new T.IcosahedronGeometry(1, large ? 2 : 0)
+    const belt = new T.InstancedMesh(geo, material, count)
+    for (let i = 0; i < count; ++i) {
+      const theta = random() * Math.PI * 2
+      const radius = 530 + random() * 240
+      const x = radius * Math.sin(theta),
+        z = radius * Math.cos(theta)
+      const scatter = (random() + random() + random() - 1.5) * (large ? 88 : 57)
+      const y = -0.18 * x + 0.136 * z + scatter
+      o.position.set(x, y, z)
+      o.rotation.set(random() * Math.PI, random() * Math.PI, random() * Math.PI)
+      const size = large ? 2.1 + random() ** 4 * 6.5 : 0.3 + random() ** 2 * 1.7
+      o.scale.set(size, size * (0.5 + random() * 0.5), size * (0.72 + random() * 0.74))
       o.updateMatrix()
-      belt.setMatrixAt(i,o.matrix)
+      belt.setMatrixAt(i, o.matrix)
     }
     belt.renderOrder = 1
     group.add(belt)
   }
-  return {group, clock}
+  return { group, clock }
 }
