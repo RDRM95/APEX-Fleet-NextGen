@@ -10,10 +10,11 @@ const bundle = await build({
   stdin: {
     contents: `
       import { Sound } from './src/sound'
+      import { Battle, DT } from './src/sim'
       import { Mix } from './src/sound/mix'
       import { instrument } from './src/sound/synth'
       import { PerspectiveCamera } from 'three'
-      Object.assign(window, { Sound, Mix, PerspectiveCamera, instrument })
+      Object.assign(window, { Sound, Mix, PerspectiveCamera, instrument, Battle, DT })
     `,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
@@ -67,6 +68,9 @@ try {
         if (cue === 'thruster') passes++
         play.call(this, cue, ...args)
       }
+      const battle = mode === 'battle'
+        ? new Battle({ count: 192, seed: 47, timeline: 'apex', scenario: 'sol' })
+        : undefined
       const sound = new Sound()
       const camera = new PerspectiveCamera()
       sound.setVolume(mode === 'mute' ? 0 : 1)
@@ -74,6 +78,16 @@ try {
       sound.unlock()
       function frame(i) {
         const events = []
+        if (battle) {
+          while (battle.time + DT / 2 < (i + 1) / 10 && battle.winner === null) {
+            battle.step()
+            events.push(...battle.events)
+          }
+          const flagship = battle.ships[0]
+          camera.position.set(flagship.x, flagship.y + .3, flagship.z + 1)
+          sound.update(camera, flagship, events, i >= 50, false, .1)
+          return
+        }
         if (mode === 'right' || mode === 'rotate') {
           if (mode === 'rotate') camera.rotation.y = Math.PI
           if (i === 0) events.push({ ...event('bolt', 3), end: { x: 8, y: 0, z: -2 } })
@@ -106,8 +120,8 @@ try {
         rmsLeft: left.rms, rmsRight: right.rms }
     }
     const scenes = {}
-    for (const mode of ['right', 'rotate', 'pass', 'ui', 'bridge', 'score', 'mute', 'stress', 'toggle']) {
-      const seconds = ({ stress: 10, score: 13, toggle: 5 })[mode] ?? 2
+    for (const mode of ['right', 'rotate', 'pass', 'ui', 'bridge', 'score', 'mute', 'stress', 'battle', 'toggle']) {
+      const seconds = ({ stress: 10, battle: 10, score: 13, toggle: 5 })[mode] ?? 2
       scenes[mode] = await render(mode, seconds, mode === 'stress' ? 44100 : 48000)
     }
     window.AudioContext = realContext
@@ -125,6 +139,7 @@ try {
     assert.ok(mode === 'mute' ? peak === 0 : rmsLeft > 0 && rmsRight > 0, mode)
   }
   assert.equal(scenes.pass.passes, 1)
+  assert.ok(scenes.battle.starts > 10)
   assert.ok(scenes.right.rmsRight > 1.65 * scenes.right.rmsLeft)
   assert.ok(scenes.rotate.rmsLeft > 1.65 * scenes.rotate.rmsRight)
 

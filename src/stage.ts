@@ -114,7 +114,7 @@ export class Stage {
     const c=this.camera
     c.updateProjectionMatrix();c.updateMatrixWorld()
     this.floor.visible=!!sim&&this.mode==='Tactical'&&this.showGrid
-    this.sky.update(c,time,scenario)
+    this.sky.update(c,time,scenario,!sim)
     this.fx.begin(sim,time)
     this.fleet.begin(c,time,this.quality==='eco'?.55:this.quality==='ultra'?1.5:1,scenario)
   }
@@ -134,16 +134,16 @@ export class Stage {
     const c=this.camera
     c.clearViewOffset()
     c.near=.002;c.fov=40;c.up.copy(up)
-    c.position.set(-.62,.38,1.05)
+    c.position.set(-.74,.45,1.27)
     c.lookAt(0,0,0)
     const wide=c.aspect>1.1
     // Maintain the sunrise's bearing. Offset the ship in the image plane.
     const base=local.set(0,0,0)
     right.set(1,0,0).applyQuaternion(c.quaternion)
     dir.set(0,1,0).applyQuaternion(c.quaternion)
-    base.addScaledVector(right,wide?.164*c.aspect:.035)
+    base.addScaledVector(right,wide?.158*c.aspect:.035)
     base.addScaledVector(dir,wide?.028+.007*Math.sin(time*.32):.155)
-    const size=(wide?Math.min(1.25,c.aspect/1.56):.75*c.aspect)
+    const size=(wide?Math.min(1.18,c.aspect/1.78):.75*c.aspect)
     this.begin(time,scenario,null)
     if(yard){
       q.setFromEuler(new T.Euler(this.yardTilt,this.yardAngle+(sideOf(yard)?2.2:.42)+.065*time,0,'YXZ'))

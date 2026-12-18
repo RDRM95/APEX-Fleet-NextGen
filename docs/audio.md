@@ -15,7 +15,9 @@ The bridge muffles the external feed. Impacts on the ship you occupy use the int
 
 From the repository root, after installing the development dependencies, run `node scripts/audio-check.mjs`. The script uses `CHROMIUM_PATH` if set, the system Chromium at `/usr/bin/chromium` when available, or Playwright's Chromium. Run `npx playwright install chromium` if needed.
 
-Headless Chromium 156.0.8078.79 passed the checks for 14 instruments, nine stereo scenes, and two gesture activations separated by disposal. The script meters the actual rendered channels. It checks stereo direction after camera rotation, a near pass, mute, and finite levels within full scale.
+Headless Chromium 156.0.8078.79 passed the checks for 14 instruments, ten stereo scenes, and two gesture activations separated by disposal. The script meters the actual rendered channels. It checks stereo direction after camera rotation, a near pass, mute, and finite levels within full scale.
+
+One scene feeds ten seconds of events from the live simulation to the audio engine, first following a flagship and then switching to bridge sound. It uses 192 ships in Sol with the APEX timeline and seed 47.
 
 In the ten-second stress scene, 4,096 synthetic event candidates arrived every 100 ms, or 409,600 in total. The mixer started 144 short sounds including console cues. At 44.1 kHz stereo and full volume, the maximum absolute sample was 0.669 on a scale of 0 to 1, with channel RMS levels of 0.182 and 0.171. The muted scene returned all zeroes.
 
