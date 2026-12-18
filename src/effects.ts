@@ -89,6 +89,7 @@ export class Effects {
       transparent:true,depthWrite:false,blending:T.AdditiveBlending
     }),96)
     this.shell.frustumCulled=false
+    this.shell.setColorAt(0,new T.Color())
     this.debris=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshBasicMaterial(),1024)
     this.debris.frustumCulled=false
     scene.add(sprites,this.shell,this.debris)

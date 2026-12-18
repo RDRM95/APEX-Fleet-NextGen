@@ -19,7 +19,7 @@ function oculus(s:Shell,lod:Detail){
     return
   }
   s.body(globe,lod?12:24,0x22202f)
-  iris(s,0,0,lod?430:482,250,lod)
+  iris(s,0,0,lod?430:440.25,250,lod)
   for(let i=0;i<3;i++) {
     const t=i*TAU/3+Math.PI/2
     s.lens(320*Math.cos(t),320*Math.sin(t),289,63,
@@ -33,7 +33,7 @@ function oculus(s:Shell,lod:Detail){
       const k=.8+v*(last-.8)
       const d=(u===0||u===1||v===1)?8:34
       return around(station(globe,k),t+.478*u+.44*(1-v),d)
-    })
+    },false,(u,v)=>.35+.8*Math.sin(u*Math.PI)*Math.sin(v*Math.PI))
     s.patch(2,10,j%3?0x13131d:0xff1728,j%3?0:2.6,(u,v)=>{
       const f=.3+.54*v
       return around(station(globe,.8+f*(last-.8)),t+.15+u*.058+.44*(1-f),41)
@@ -66,7 +66,7 @@ function collector(s:Shell,lod:Detail) {
   }
   const head=lod===1
   s.body(trunk,head?9:24,umber)
-  s.lens(0,0,455,70,[[-1,1.15,0],[-.1,1.14,brown],[.39,.99,umber],[.18,.71,amber,2],[.53,.52,wax,3],[.64,.001,0xffedba,6]],head?8:24)
+  s.lens(0,0,455,70,[[-1,1.15,0],[-.1,1.14,brown],[.39,.99,umber],[.18,.71,amber,2],[.53,.52,wax,3],[45/70,.001,0xffedba,6]],head?8:24)
   // Spokes about the exposed stern, gradually opening into swept spines.
   const count=head?8:16
   for(let j=0;j<count;j++) {
@@ -85,7 +85,7 @@ function collector(s:Shell,lod:Detail) {
     }
     return
   }
-  const tones=[0x654539,0x725448,0x99745a,0x946145,0x5b413b,0x745443,0x976c4b]
+  const tones=[0x493126,0x693e2b,0x84624d,0x7c4b35,0x422e2c,0x644132,0x795134]
   // Deterministic irregular cells give the plated skin its grain. Metallic
   // strips in the channels between leaves stay visible from the stern.
   for(let j=0;j<18;j++){
@@ -99,14 +99,20 @@ function collector(s:Shell,lod:Detail) {
         const rings=station(trunk,t0+v*.985-.227*Math.abs(u-.5))
         return around(rings,a+.334*u+.066*Math.sin(2*j+v+k),depth+(bevel?2:16+h*.104))
       }
-      s.patch(4,4,fill,0,(u,v)=>tile(u,v,1))
+      s.patch(5,5,fill,0,(u,v)=>tile(u,v,1),false,(u,v)=>
+        .12+1.13*Math.pow(Math.sin(Math.PI*u)*Math.sin(Math.PI*v),.34))
       if (h%7>2) s.patch(1,2,umber,0,(u,v)=>tile(.54+u*.093,.254+v*.469,4))
       if (h%3!==0) s.patch(1,2,amber,2.4,(u,v)=>tile(.86+u*.044,.104+v*.64,4))
     }
     s.patch(2,7,wax,1.8,(u,v)=>around(station(trunk,3+v*7.7),a+.02*u,10))
     const c=Math.cos(a),n=Math.sin(a)
     s.body([[145*c,110*n,348,28,26],[132*c,101*n,417,26,25],
-      [120*c,93*n,459+(j%3)*17,17,18],[100*c,81*n,500,1,1]],6,tones[j%tones.length])
+      [120*c,93*n,444+(j%3)*17,17,18],[100*c,81*n,482+(j%3)*9,1,1]],6,tones[j%tones.length])
+    s.patch(2,4,j%2?umber:brown,0,(u,v)=>{
+      const r=85-55*v
+      const t=a+u*.267+.48*v
+      return [Math.cos(t)*r,Math.sin(t)*r,476+v*22]
+    })
   }
   for(const side of [-1,1]) for(const row of [5.34,8.49]){
     const [,,z,r]=station(trunk,row)
@@ -119,7 +125,8 @@ function collector(s:Shell,lod:Detail) {
         return pod(Math.cos(a)*k*96,Math.sin(a)*k*62,3+v*54+Math.sin(u*Math.PI)*13)
       })
     }
-    s.patch(18,4,0xb4fb66,2.7,(u,v)=>pod(Math.cos(u*TAU)*48*(1-v*.999),Math.sin(u*TAU)*24*(1-v*.999),34+v*23),true)
+    s.patch(18,4,0x65fd70,1.7,(u,v)=>pod(Math.cos(u*TAU)*48*(1-v*.999),Math.sin(u*TAU)*24*(1-v*.999),34+v*23),true,
+      (u,v)=>.12+v*.9)
   }
 }
 
