@@ -58,7 +58,23 @@ jobs:
               throw 'Archive does not match the published checksum.'
             }
             Write-Host "Verified SHA-256 $expected"
-            $report = & $scanner -Scan -ScanType 3 -File $file
+            # Include the exact members in the same scan. Never execute a member.
+            $expectedMembers = @{
+              'APEX Fleet.html' = '3f659d92fb176503b2a52a9319ae3fe2c94b319097028e9b323e6e460fb9c544'
+              'Read me.txt' = '81554f8d4789bddab25bbc7efbd4f29512105e6b64e53d4e3f76162f1d259bc3'
+              'Play.cmd' = '811c1c79f5a9b2ae2d04bba6db274d9f76a1074100c6e57d69a5ace5eaaa8887'
+            }
+            $members = Join-Path $folder.FullName 'members'
+            Expand-Archive -LiteralPath $file -DestinationPath $members
+            function Confirm-Members {
+              if (@(Get-ChildItem -LiteralPath $members -Force).Count -ne 3) { throw 'Unexpected member count.' }
+              foreach ($name in $expectedMembers.Keys) {
+                $hash = (Get-FileHash -LiteralPath (Join-Path $members $name) -Algorithm SHA256).Hash
+                if ($hash -ne $expectedMembers[$name]) { throw 'Missing or changed member.' }
+              }
+            }
+            Confirm-Members
+            $report = & $scanner -Scan -ScanType 3 -File $folder.FullName
             $result = $LASTEXITCODE
             $report | Write-Output
             # A zero exit code can also mean the scanner skipped this location.
@@ -69,6 +85,7 @@ jobs:
             if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
               throw 'Archive changed during scan.'
             }
+            Confirm-Members
           } finally {
             # A scanner can return success after remediation. Check the detection log as well.
             Start-Sleep -Seconds 5
