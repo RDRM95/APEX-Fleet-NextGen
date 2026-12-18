@@ -8,6 +8,7 @@ const width = Number(process.argv[2] || 3840);
 const { outputFiles } = await build({
   entryPoints: ['scripts/stage-operation.ts'],
   bundle: true,
+  loader: { '.jpg': 'dataurl' },
   write: false,
   platform: 'browser',
   target: 'es2022',

@@ -4,6 +4,7 @@ import { createRefit } from '@/rendering/refit';
 import { finishHull } from '@/rendering/finish';
 import { buildPlume, plumeMaterial } from '@/rendering/plumes';
 import { instantiateShip } from '@/rendering/ships';
+import { globeMapsReady } from '@/rendering/orbit/globe';
 import { buildHeroEnvironment, disposeEnvironment } from '@/rendering/environment';
 
 const renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
@@ -34,7 +35,7 @@ ctx.fillStyle = g;
 ctx.fillRect(0, 0, 128, 128);
 const tex = new T.CanvasTexture(sprite);
 type Region = 'earth' | 'palaven' | 'thessia';
-const draw = (region: Region) => {
+const draw = async (region: Region) => {
   const scene = new T.Scene();
   scene.environment = lightmap;
   scene.environmentIntensity = 0.41;
@@ -121,6 +122,7 @@ const draw = (region: Region) => {
   ship(team + '_frigate', 0.174, -0.334, 2.77, 0.36, -2.42, -0.17, -0.25);
   ship(team + '_fighter', 0.097, -0.106, 1.21, 0.067, -2.44, -0.195, -0.25);
   ship(team + '_fighter', 0.201, -0.138, 1.36, 0.068, -2.35, -0.16, -0.27);
+  await globeMapsReady();
   renderer.render(scene, camera);
   const img = renderer.domElement.toDataURL('image/webp', 0.94);
   disposeEnvironment(sky);
