@@ -2,13 +2,13 @@
 
 Take the bridge of the SSV Kilimanjaro, order a carrier group into position over Palaven, or let the director follow both sides of an 8,192-vessel engagement. This is an independent, single-player fleet battle simulator set in the **Successful Refuse** continuity.
 
-[**Download the Windows build**](https://github.com/RDRM95/APEX-Fleet-NextGen/releases/latest/download/APEX-Fleet-NextGen-Windows.zip) · [Controls](#controls) · [Simulation and matchups](docs/simulation.md) · [Benchmarks](#measurements)
+[**Download the Windows build**](https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/refs/heads/main/windows/APEX-Fleet-NextGen-Windows.zip) · [Controls](#controls) · [Simulation and matchups](docs/simulation.md) · [Benchmarks](#measurements)
 
 ![Sol Defence in the real-time operations menu](docs/images/operations.png)
 
 ## Play on Windows
 
-1. Download the Windows ZIP above and choose **Extract All**.
+1. Download the Windows ZIP above and choose **Extract All**. The same ZIP and its [SHA-256 checksum](windows/SHA256SUMS.txt) are in the [windows folder](windows/).
 2. Open **APEX Fleet.html** with a current Microsoft Edge or Google Chrome. The optional **Play.cmd** opens the same file with your default browser.
 3. Start with **Sol Defence**, **128 vessels**, **Prime / APEX**. Choose **Deploy fleet**. Press **Space** to pause, **1** to view both lines, then pick **Capitals** and right-click a hostile ship. Resume to see the formation concentrate fire.
 
