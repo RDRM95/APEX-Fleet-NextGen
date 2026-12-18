@@ -68,6 +68,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
         }},'Export JSON')
       );
       estimatedOutput.style.display='block';
+      estimatedOutput.scrollIntoView({block:'nearest'});
     }catch(err){app.toast('INSTANT CALCULATOR: '+String(err));}
   };
   const instantButton = el('button',{class:'btn','data-action':'instant-resolve',onclick:calculate},
@@ -84,8 +85,14 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
     app.selectTimeline(timelineId);
     app.startBattle(config);
   } }, 'Launch battle →');
+  let query = '';
   const render = () => {
+    const scroll = body.querySelector('.scenario-list')?.scrollTop ?? 0;
+    const previous = body.querySelector('.scenario-details');
+    const controlsTop = previous?.scrollTop ?? 0;
     body.replaceChildren();
+    estimatedOutput.style.display = 'none';
+    lastEstimate = null;
     const rules = app.getTimeline(timelineId);
     launchButton.disabled = !!rules.strictLore && !!scenario.auOnly;
     const config = scenario.build(rules, seed, { ...worldState, ...campaignWorldState() });
@@ -99,7 +106,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
           ]),
         );
 
-    const scenarioList = el('div', { class: 'col' }, SCENARIOS.filter((s) => s.id !== 'custom').map((s) =>
+    const scenarioList = el('div', { class: 'col scenario-list' }, SCENARIOS.filter((s) => s.id !== 'custom').map((s) =>
       el('button', { class: `btn ${s.id === scenario.id ? 'active' : ''}`, disabled: !!rules.strictLore && !!s.auOnly, title: rules.strictLore && s.auOnly ? 'Alternate-history scenario: choose an AU timeline to play.' : s.subtitle, onclick: () => {
         app.playUi('ui_click');
         scenario = s;
@@ -109,6 +116,22 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
       } }, [s.name, s.auOnly ? el('span', { class: 'tag' }, 'AU') : null]),
     ));
 
+    const noMatch = el('p', { class:'dim' }, 'No matching scenarios.');
+    const filter = () => {
+      const q = query.trim().toLocaleLowerCase();
+      let count = 0;
+      for (const button of scenarioList.querySelectorAll('button')) {
+        const match = (button.textContent ?? '').toLocaleLowerCase().includes(q);
+        button.hidden = !match;
+        if (match) count++;
+      }
+      noMatch.hidden = count !== 0;
+    };
+    const find = el('input', { type:'search', value:query, 'aria-label':'Filter scenarios',
+      placeholder:'Find a scenario', oninput:() => {query = find.value; filter();} });
+    filter();
+    const count = (side:'A'|'B') => config.fleets.filter(f => f.side === side)
+      .reduce((n,f) => n + f.ships.reduce((k,c) => k + c.count, 0), 0).toLocaleString('en-GB');
     const timelineSelect = el('select', { 'data-action': 'briefing-timeline', onchange: (e: Event) => {
       timelineId = (e.target as HTMLSelectElement).value;
       render();
@@ -130,11 +153,17 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
 
     body.append(
       el('div', { class: 'grid3' }, [
-        el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, 'SCENARIO'), scenarioList]),
-        el('div', { class: 'panel' }, [
-          el('div', { class: 'panel-title' }, 'BRIEFING'),
-          el('h2', {}, scenario.name),
-          el('div', { class: 'dim mono', style: { fontSize: '11px', marginBottom: '10px' } }, scenario.subtitle),
+        el('div', { class: 'panel scenario-browser' }, [el('div', { class: 'panel-title' }, 'SCENARIO'), find, scenarioList, noMatch]),
+        el('div', { class: 'panel mission-copy' }, [
+          el('div', { class:'brief-image', 'data-orbit':scenario.environment }, [
+            el('div', { class: 'panel-title' }, 'BRIEFING'),
+            el('h2', {}, scenario.name),
+            el('div', { class:'mono' }, scenario.subtitle),
+          ]),
+          el('div', { class:'force-count' }, [
+            el('span',{},['Allied hulls ',el('b',{},count('A'))]),
+            el('span',{},['Hostile hulls ',el('b',{},count('B'))]),
+          ]),
           el('p', {}, scenario.description),
           ...scenario.briefing.map((b) => el('p', { style: { borderLeft: '2px solid var(--line)', paddingLeft: '10px' } }, b)),
           el('p', { class: 'mono dim', style: { fontSize: '11px' } }, `OBJECTIVE: ${scenario.objective}`),
@@ -143,7 +172,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
           rules.strictLore ? el('p', { class: 'dim', 'data-action': 'strict-lore-note' }, 'Strict Lore excludes AU-only hulls and refits. The Alliance main gun uses the sourced two-second base cycle; heat, damage and firing solutions can delay shots. Other rates and compressed-space physics remain simulation estimates.') : null,
           rules.strictLore && scenario.auOnly ? el('p', { style: { color: 'var(--orange)' } }, 'Choose a canon scenario or an AU timeline to launch this alternate-history battle.') : null,
         ]),
-        el('div', { class: 'col' }, [
+        el('div', { class: 'col scenario-details' }, [
           el('div', { class: 'panel orange' }, [
             el('div', { class: 'panel-title' }, 'TIMELINE & WORLD STATE'),
             el('label', { class: 'field' }, ['Timeline', timelineSelect]),
@@ -166,6 +195,20 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
       ]),
     );
     body.append(estimatedOutput);
+    requestAnimationFrame(() => {
+      if (!scenarioList.isConnected) return;
+      scenarioList.scrollTop = scroll;
+      const active = scenarioList.querySelector<HTMLElement>('.active');
+      if (active && !active.hidden) {
+        const bounds = scenarioList.getBoundingClientRect();
+        const rect = active.getBoundingClientRect();
+        if (rect.top < bounds.top || rect.bottom > bounds.bottom) scenarioList.scrollTop +=
+          (rect.top - bounds.top) * scenarioList.offsetHeight / Math.max(1,bounds.height);
+      }
+      const controls = body.querySelector('.scenario-details');
+      if (controls && previous?.getAttribute('data-id') === scenario.id) controls.scrollTop = controlsTop;
+      controls?.setAttribute('data-id', scenario.id);
+    });
   };
   render();
 

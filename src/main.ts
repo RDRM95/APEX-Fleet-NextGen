@@ -1,4 +1,5 @@
 import './style.css';
+import './remaster.css';
 import { App } from './ui/app';
 import { installUiScaleHotkeys } from './ui/tvDisplay';
 

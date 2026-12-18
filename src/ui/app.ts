@@ -1402,6 +1402,7 @@ export class App {
         node = el('div');
         break;
     }
+    node.dataset.screen = screen;
     this.ui.appendChild(node);
   }
 

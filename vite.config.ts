@@ -1,14 +1,15 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
 
-// GitHub Pages serves project sites from /<repo>/. The workflow sets VITE_BASE
-// to "/reaperwar/"; local dev and tests use "/".
+// Optional subdirectory prefix for a static web host. Local development uses "/".
+import { readFileSync } from 'node:fs';
+const version = JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;
 const base = process.env.VITE_BASE ?? '/';
 
 export default defineConfig({
   base,
   define: {
-    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0'),
+    __APP_VERSION__: JSON.stringify(version),
   },
   resolve: {
     alias: {

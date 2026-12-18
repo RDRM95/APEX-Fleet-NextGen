@@ -198,6 +198,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
   };
 
   const render = () => {
+    const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
     const rf = input.reinforcementFaction ?? input.sideB.faction;
     body.replaceChildren(
@@ -312,6 +313,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
         ]),
       ]),
     );
+    body.querySelectorAll('.grid3 > *').forEach((node, i) => { node.scrollTop = positions[i] ?? 0; });
   };
   render();
 

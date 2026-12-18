@@ -1,6 +1,6 @@
 {
-  "name": "mass-effect-reaper-war-simulator",
-  "version": "0.14.0",
+  "name": "apex-fleet-remaster",
+  "version": "0.14.0-remaster.1",
   "private": true,
   "description": "Unofficial, non-commercial Mass Effect 3 fan project: a browser-based Reaper War naval warfare simulator with canon and alternate-timeline rule sets.",
   "type": "module",
@@ -13,9 +13,15 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "sim": "node --import tsx/esm scripts/headless-battle.ts",
-    "perf": "node scripts/perf.mjs"
+    "perf": "node scripts/perf.mjs",
+    "check:parity": "node scripts/parity.mjs",
+    "check:remaster": "node scripts/remaster-check.mjs",
+    "art:operations": "node scripts/operations-art.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow": "5.2.6",
+    "@fontsource/barlow-condensed": "5.2.6",
+    "@fontsource/ibm-plex-mono": "5.2.6",
     "three": "^0.186.1"
   },
   "devDependencies": {
