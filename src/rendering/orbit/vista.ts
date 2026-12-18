@@ -2,6 +2,7 @@ import * as T from 'three'
 import { SCENE_COLOUR_GLSL, sceneDefines } from '../sceneColour'
 import type { EnvironmentBuild, PlanetStyle } from '../environment'
 import { makeField, sequence } from './field'
+import { chartUniforms, earthFrame, lunarFrame, moonPosition, moonRadius, secondaryMoonPosition, secondaryRadius } from './globe'
 import { globeVertex, skyVertex, skyFragment } from './sky'
 
 export type OrbitQuality = 'low' | 'medium' | 'high' | 'ultra'
@@ -10,13 +11,15 @@ const rgb = (v: [number, number, number]) => new T.Vector3(...v).multiplyScalar(
 
 function starfield(uniforms: Record<string, T.IUniform>, count: number, hdr: boolean) {
   const random = sequence(404)
+  const outside = uniforms.region.value === 8
+  if (outside) count = Math.round(.075 * count)
   const pos = new Float32Array(count * 3)
   const info = new Float32Array(count * 2)
   const tilt = new T.Quaternion().setFromUnitVectors(unit(0, 1, 0), unit(0.17, 0.976, -0.125))
   const tmp = new T.Vector3()
   for (let k = 0; k < count; ++k) {
     const theta = random() * 2 * Math.PI,
-      diffuse = k < count * .648
+      diffuse = outside || k < count * .648
     const y = diffuse ? random() * 2 - 1 : (random() + random() + random() - 1.5) * 0.194
     const r = Math.sqrt(1 - y * y)
     tmp
@@ -37,14 +40,14 @@ function starfield(uniforms: Record<string, T.IUniform>, count: number, hdr: boo
       uniform vec3 planet, moon, sun, companion;
       uniform int region;
       uniform mat3 toSky;
-      uniform float radius, moonRadius, screen;
+      uniform float radius, moonRadius, companionRadius, screen;
       varying vec3 tint;
       varying float light;
       void main() {
         vec3 v = mat3(viewMatrix)*transpose(toSky)*position;
-        if(v.z>=0. || dot(position,planet)>sqrt(1.-radius*radius)
-          || (region==1 && dot(position,companion)>sqrt(1.-.033*.033))
-          || dot(position,moon)>sqrt(1.-moonRadius*moonRadius)) {
+        if(v.z>=0. || dot(position,planet)>sqrt(max(0.,1.-radius*radius))
+          || (region==1 && dot(position,companion)>sqrt(max(0.,1.-companionRadius*companionRadius)))
+          || dot(position,moon)>sqrt(max(0.,1.-moonRadius*moonRadius))) {
           gl_Position = vec4(2.,2.,2.,1.);
           gl_PointSize = 1.;
           return;
@@ -55,7 +58,7 @@ function starfield(uniforms: Record<string, T.IUniform>, count: number, hdr: boo
         float m = luminosity.y;
         tint = mix(vec3(.455,.661,1.),vec3(.89,.97,1.),m);
         tint = mix(tint,vec3(1.,.713,.41),smoothstep(.807,1.,m));
-        tint *= (.212+light*.875)*smoothstep(.03,.21,distance(position,sun));
+        tint *= (.212+light*.875)*(region==8 || region==9 ? 1. : smoothstep(.03,.21,distance(position,sun)));
         gl_PointSize = (2.6+light*3.6+pow(max(0.,light),12.)*7.)*screen;
       }`,
     fragmentShader: /* glsl */ `
@@ -110,7 +113,9 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
   const toWorld = new T.Quaternion()
   const centre = profile.position.clone()
   const sun = unit(.55, .35, -.75)
-  const moon = unit(.884, -.108, .64)
+  const moonCentre = moonPosition(region)
+  const moon = moonCentre.clone().normalize()
+  const companionCentre = secondaryMoonPosition()
   let globeRadius = profile.radius
   if (portrait) {
     // Frame the right-hand limb relative to the supplied portrait lens.
@@ -132,7 +137,6 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
   const sunDirection = sun.clone().applyQuaternion(toWorld)
   const planetDirection = new T.Vector3()
   const moonDirection = moon.clone()
-  const moonCentre = moon.clone().multiplyScalar(108000)
   const drawMoon = !!profile.moon
   const air = new T.Color(style.atmosphere).convertLinearToSRGB()
   const tint = region === 0 ? new T.Vector3(.055,.346,.835)
@@ -140,9 +144,12 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
     : region === 2 ? new T.Vector3(.102,.557,.713)
     : new T.Vector3(air.r, air.g, air.b).multiplyScalar(.72)
   const uniforms = {
+    ...chartUniforms(region === 0),
+    terrestrial: { value: earthFrame(!!portrait) },
+    lunar: { value: lunarFrame(centre,moonCentre) },
     noiseMap: { value: makeField() }, screen: { value: 1 }, spin: { value: 0 },
     sun: { value: sun }, planet: { value: planetDirection }, radius: { value: 0 },
-    moon: { value: moonDirection }, companion: { value: unit(.213,.15,-1) },
+    moon: { value: moonDirection }, companion: { value: companionCentre.clone().normalize() }, companionRadius: { value: .033 },
     moonRadius: { value: drawMoon ? .062 : 0 }, region: { value: region }, toSky: { value: toSky },
     axisOfGlobe: { value: new T.Vector3() }, air: { value: tint },
     shore: { value: rgb(style.land) }, terrain: { value: rgb(style.landHigh) },
@@ -162,8 +169,13 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
     }
     if (drawMoon && !portrait) {
       moonDirection.copy(moonCentre).sub(eye)
-      uniforms.moonRadius.value = Math.min(.99, 5670 / Math.max(1, moonDirection.length()))
+      uniforms.moonRadius.value = Math.min(.99, moonRadius / Math.max(1, moonDirection.length()))
       moonDirection.normalize()
+      if (region === 1) {
+        const other = uniforms.companion.value.copy(companionCentre).sub(eye)
+        uniforms.companionRadius.value = Math.min(.99, secondaryRadius / Math.max(1, other.length()))
+        other.normalize()
+      }
     }
   }
   if (portrait) portrait.getWorldPosition(eye)
