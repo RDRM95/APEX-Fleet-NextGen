@@ -7,20 +7,24 @@ import type { Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
  */
 type Shader = { vertexShader: string; fragmentShader: string };
 
-// A smooth casting has no rectangular armour tiles. The minute machining grain
-// reflects the sky differently along the hull's long axis. A footprint larger
-// than the grain suppresses it, including on distant instanced meshes.
-const CASTING = /* glsl */`
+// Fine, longitudinal brush marks follow the metal under both paint and bare
+// castings. Use the face's actual transverse axis so a deck viewed edge-on
+// does not alias. The second cut only resolves at inspection distances.
+const GRAIN = /* glsl */ `
 {
-  vec3 machining = vFinishPos * vec3(80.0, 80.0, 17.0);
-  vec3 span = fwidth(machining);
-  float resolution = 1.0 - smoothstep(0.23, 0.88, max(max(span.x, span.y), span.z));
+  vec3 along = vFinishPos * vec3(34.0, 34.0, 5.0);
+  vec3 span = fwidth(along);
+  float footprint = max(max(span.x, span.y), span.z);
+  float resolution = 1.0 - smoothstep(0.26, 0.84, footprint);
   if (resolution > 0.0) {
-    vec3 seed = fract(floor(machining) * vec3(0.1031, 0.1030, 0.0973));
+    vec3 seed = fract(floor(along) * vec3(0.1031, 0.1030, 0.0973));
     seed += dot(seed, seed.yzx + 33.33);
     float brush = resolution * (fract((seed.x + seed.y) * seed.z) - 0.5);
-    roughnessFactor = clamp(roughnessFactor + brush * 0.115, 0.045, 1.0);
-    diffuseColor.rgb *= 1.0 + brush * 0.105;
+    float hairline = fract(along.x * 3.37 + along.y * 4.19 + along.z * 0.164);
+    float scratch = (1.0 - smoothstep(0.025, 0.115, footprint)) *
+                    (1.0 - smoothstep(0.03, 0.19, abs(hairline - 0.5)));
+    roughnessFactor = clamp(roughnessFactor + brush * 0.108 - scratch * 0.078, 0.045, 1.0);
+    diffuseColor.rgb *= 1.0 + brush * 0.098 + scratch * 0.047;
   }
 }
 `;
@@ -28,7 +32,7 @@ const CASTING = /* glsl */`
 // Derive a physical slope from the drafted plate profile. Screen derivatives
 // supply the basis on bevels and irregular lofts without UVs or tangent data.
 // Clamp both the determinant and the slope at edge-on / sub-pixel triangles.
-const RELIEF = /* glsl */`
+const RELIEF = /* glsl */ `
 {
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec2 slope = vec2(dFdx(plRelief), dFdy(plRelief));
@@ -45,7 +49,7 @@ const RELIEF = /* glsl */`
 
 // A narrow reflected horizon models the blue light spilling over a planet's
 // limb. Only outside faces catch it. Drive and wound emission stay untouched.
-const HORIZON = /* glsl */`
+const HORIZON = /* glsl */ `
 if (gl_FrontFacing) {
   vec3 eyeDir = vViewPosition / max(length(vViewPosition), 0.0001);
   float grazing = 1.0 - clamp(dot(normal, eyeDir), 0.0, 1.0);
@@ -54,6 +58,10 @@ if (gl_FrontFacing) {
   float edge = grazing * grazing * (0.52 + 0.48 * grazing);
   float sheen = (0.28 + metalnessFactor) * (1.0 - roughnessFactor * 0.6);
   vec3 horizon = mix(vec3(0.035, 0.050, 0.088), vec3(0.22, 0.36, 0.54), sky);
+  // A brighter line at the limb picks out chamfers where direct illumination
+  // cannot reach. The reflection is broad on painted and rough surfaces.
+  float band = 1.0 - smoothstep(0.01, 0.09 + 0.44 * roughnessFactor, abs(reflected.y - 0.18));
+  horizon += vec3(0.20, 0.28, 0.32) * band;
   outgoingLight += horizon * edge * sheen;
 }
 `;
@@ -61,33 +69,45 @@ if (gl_FrontFacing) {
 export function applyFinish(shader: Shader, plated = false): void {
   if (!shader.fragmentShader.includes('#include <roughnessmap_fragment>')) return;
   if (plated) {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
-      `#include <normal_fragment_maps>\n${RELIEF}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>\n${GRAIN.replace('vFinishPos', 'vPlatePos')}`,
+      )
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
   } else {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFinishPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinishPos = transformed;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFinishPos;')
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CASTING}`);
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GRAIN}`);
   }
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${HORIZON}\n#include <opaque_fragment>`);
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `${HORIZON}\n#include <opaque_fragment>`,
+  );
 }
 
 const finished = new WeakSet<Material>();
 
 function coat(material: Material): void {
-  if (material.userData.plating || finished.has(material) || material.transparent ||
-      !(material as MeshStandardMaterial).isMeshStandardMaterial) return;
+  if (
+    material.userData.plating ||
+    finished.has(material) ||
+    material.transparent ||
+    !(material as MeshStandardMaterial).isMeshStandardMaterial
+  )
+    return;
   finished.add(material);
-  material.onBeforeCompile = shader => applyFinish(shader);
-  material.customProgramCacheKey = () => 'casting-1';
+  material.onBeforeCompile = (shader) => applyFinish(shader);
+  material.customProgramCacheKey = () => 'casting-2';
   material.needsUpdate = true;
 }
 
 /** Applied at model creation, never per frame. Repeated hulls share materials. */
 export function finishHull(group: Object3D): void {
-  group.traverse(object => {
+  group.traverse((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
     if (Array.isArray(mesh.material)) mesh.material.forEach(coat);

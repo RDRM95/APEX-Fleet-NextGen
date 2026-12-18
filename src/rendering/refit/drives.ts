@@ -125,7 +125,19 @@ function slots(ship: BuiltShip, k: RefitKit): void {
     if (!Number.isFinite(z) || !(w > h && h > 0)) continue;
     for (const sign of [-1, 1]) {
       k.box(steel, n.x, n.y + sign * h * 1.18, z + h * 0.3, w * 2 + h * 0.7, h * 0.36, h * 0.55);
-      k.box(ship.glowColor, n.x, n.y + sign * h * 1.066, z + h * 0.08, w * 2, h * 0.083, h * 0.14, 0, 0, 0, true);
+      k.box(
+        ship.glowColor,
+        n.x,
+        n.y + sign * h * 1.066,
+        z + h * 0.08,
+        w * 2,
+        h * 0.083,
+        h * 0.14,
+        0,
+        0,
+        0,
+        true,
+      );
       k.box(graphite, n.x + sign * (w + h * 0.19), n.y, z + h * 0.31, h * 0.38, h * 2.24, h * 0.6);
       for (let i = -2; i <= 2; i++) {
         k.box(brushed, n.x + i * w * 0.42, n.y + sign * h * 1.24, z + h * 0.07, h * 0.18, h * 0.24, h * 0.134);
@@ -164,7 +176,10 @@ export function driveRefit(id: string, ship: BuiltShip, k: RefitKit): void {
     const bell = rim(ship.group, n, ship.lengthUnits, disc) ?? rim(ship.group, n, ship.lengthUnits, disc, true);
     if (!bell) return [];
     const limit = Math.min(bounds.max.x - n.x, n.x - bounds.min.x, bounds.max.y - n.y, n.y - bounds.min.y);
-    const R = Math.min(bell.radius, limit / 1.072);
+    // The open collars on small craft reach 1.2 times the nacelle radius.
+    // Seat the turned shoulder inside the solid octagonal end cap.
+    const fit = compact ? Math.cos(Math.PI / 8) / (1.072 * 1.2) : id.startsWith('turian_') ? 0.92 : 1;
+    const R = Math.min(Math.max(disc.radius * 1.05, bell.radius * fit), bell.radius, limit / 1.072);
     return R > 1.04 * disc.radius ? [{ n, disc, bell, R }] : [];
   });
   for (const { n, disc, bell, R } of drives) {
@@ -234,7 +249,26 @@ export function driveRefit(id: string, ship: BuiltShip, k: RefitKit): void {
             ny = radial * sa,
             mx = radial * cb,
             my = radial * sb;
-          normals.push(nx, ny, axial, mx, my, axial, nx, ny, axial, nx, ny, axial, mx, my, axial, mx, my, axial);
+          normals.push(
+            nx,
+            ny,
+            axial,
+            mx,
+            my,
+            axial,
+            nx,
+            ny,
+            axial,
+            nx,
+            ny,
+            axial,
+            mx,
+            my,
+            axial,
+            mx,
+            my,
+            axial,
+          );
         }
       }
     }

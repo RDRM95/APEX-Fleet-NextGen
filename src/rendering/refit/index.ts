@@ -22,7 +22,7 @@ export function createRefit(id: string): Group {
       cls = SHIP_CLASSES[id];
     const k = new RefitKit();
     const tailored = allianceRefit(id, ship, k) || alienRefit(id, ship, k) || reaperRefit(id, ship, k);
-    if (!tailored && cls.faction !== 'reaper') serviceRuns(ship, k, cls.role === 'fighter');
+    if (!tailored && cls.faction !== 'reaper') serviceRuns(id, ship, k, cls.role === 'fighter');
     driveRefit(id, ship, k);
     entry = k.build();
     // Keep even the bevels along the outer edge of swept wings inside the

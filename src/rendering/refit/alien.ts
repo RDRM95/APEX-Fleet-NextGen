@@ -217,7 +217,7 @@ function turian(d: Trim, heavy: boolean) {
       const wing: Skin = (u, v, h) =>
         new Vector3(
           side * (root + 0.2 * u),
-          -0.008 - 0.075 * u + face * (0.007 * (1 - 0.55 * u) + h),
+          -0.008 - 0.075 * u + face * (0.007 * (1 - 0.55 * u) + h * 0.36),
           -0.3 * u - v,
         );
       d.strip(
@@ -284,7 +284,7 @@ function turian(d: Trim, heavy: boolean) {
       const shoulder: Skin = (u, v, h) =>
         new Vector3(
           side * (root - 0.002 + 0.05 * u),
-          -0.008 - 0.019 * u + face * (0.009 * (1 - 0.55 * u) + h),
+          -0.008 - 0.019 * u + face * (0.009 * (1 - 0.55 * u) + h * 0.36),
           0.012 - 0.075 * u - v,
         );
       d.strip(
@@ -326,7 +326,7 @@ function turian(d: Trim, heavy: boolean) {
       const flash: Skin = (u, v, h) =>
         new Vector3(
           side * (root + 0.072 + 0.12 * u),
-          -0.035 - 0.045 * u + face * (0.00875 * (1 - 0.55 * u) + h),
+          -0.035 - 0.045 * u + face * (0.00875 * (1 - 0.55 * u) + h * 0.36),
           -0.148 - 0.18 * u - v,
         );
       d.strip(flash, 0x742a28, 0.00042, [
@@ -351,7 +351,7 @@ function turian(d: Trim, heavy: boolean) {
       const lesser: Skin = (u, v, h) =>
         new Vector3(
           side * (root - 0.002 + 0.13 * u),
-          0.022 * k + 0.04 * u + face * (0.005 * (1 - 0.55 * u) + h),
+          0.022 * k + 0.04 * u + face * (0.005 * (1 - 0.55 * u) + h * 0.36),
           -0.12 - 0.2 * u - v,
         );
       d.strip(
@@ -383,7 +383,7 @@ function turian(d: Trim, heavy: boolean) {
       const sin = Math.sin(0.55),
         cos = Math.cos(0.55);
       const fin: Skin = (u, v, h) => {
-        const t = face * (0.004 * (1 - 0.55 * u) + h);
+        const t = face * (0.004 * (1 - 0.55 * u) + h * 0.36);
         return new Vector3(
           side * (0.018 * k + 0.085 * u * sin - t * cos),
           0.03 * k + 0.085 * u * cos + t * sin,
