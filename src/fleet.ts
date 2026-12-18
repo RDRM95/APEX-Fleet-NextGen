@@ -138,12 +138,16 @@ export class Fleet {
     const n=mesh.count++
     matrix.compose(position,orientation,scale.setScalar(size))
     mesh.setMatrixAt(n,matrix)
-    mesh.setColorAt(n,info.setRGB(integrity,id%113,kind==='reaper'||kind==='harbinger'?1:0))
+    mesh.setColorAt(n,info.setRGB(integrity,id%113,kind==='reaper'||kind==='harbinger'||kind==='destroyer'?1:0))
     this.visible++
     if(sideOf(kind)){
       if(px>10){
-        tip.set(0,0,-.26).applyMatrix4(matrix)
-        this.fx.light(tip,size*.33,kind==='collector'?0xffbb37:0xff392a,.42)
+        if(kind==='collector')tip.set(0,0,-.499)
+        else if(kind==='oculus')tip.set(0,0,-.46)
+        else if(kind==='destroyer')tip.set(0,-.034,-.051)
+        else tip.set(0,-.017,-.156)
+        tip.applyMatrix4(matrix)
+        this.fx.light(tip,size*.33,kind==='collector'||kind==='harbinger'?0xffbb37:0xff392a,.42)
       }
     }else if(px>8 && engines.length){
       for(const [x,y,z,r] of engines){

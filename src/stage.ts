@@ -1,0 +1,237 @@
+import * as T from 'three'
+import { Cosmos } from './cosmos'
+import { Fleet,rotation } from './fleet'
+import { Bridge } from './bridge'
+import { Effects } from './effects'
+import { sideOf } from './catalog'
+import type {Ship,Simulation,Config,Kind,Vec} from './types'
+
+export const views=['Tactical','Follow','Bridge','Director','Free'] as const
+export type View=typeof views[number]
+export type Scale='native'|'ultra'|'balanced'|'eco'
+const orbit=new T.Vector3(), right=new T.Vector3(),dir=new T.Vector3()
+const local=new T.Vector3(), q=new T.Quaternion(),pos=new T.Vector3()
+const clamp=T.MathUtils.clamp
+const up=new T.Vector3(0,1,0)
+const pi=Math.PI
+
+function arm(turn:number,elevation:number,distance:number){
+  return orbit.setFromSphericalCoords(distance,pi/2-elevation,turn)
+}
+function predict(s:Ship,f:number,out:T.Vector3){
+  return out.set(s.x+s.vx*f,s.y+s.vy*f,s.z+s.vz*f)
+}
+export class Stage {
+  readonly camera=new T.PerspectiveCamera(40,1,.001,5000)
+  readonly scene=new T.Scene()
+  readonly sky=new Cosmos()
+  readonly fx=new Effects(this.scene)
+  readonly fleet=new Fleet(this.scene,this.fx)
+  readonly renderer:T.WebGLRenderer
+  private bridge?:Bridge
+  private shot=-1
+  private subject=0
+  mode:View='Follow'
+  center=new T.Vector3()
+  distance=1.55
+  turn=-.45
+  elevation=.26
+  yaw=0
+  pitch=0
+  zoom=1
+  yardAngle=0
+  yardTilt=0
+  yardScale=1
+  quality:Scale='native'
+  showGrid=true
+  private floor:T.GridHelper
+  private rays=new T.Raycaster()
+  private plane=new T.Plane(up)
+  constructor(canvas:HTMLCanvasElement){
+    this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
+    this.renderer.autoClear=false
+    this.renderer.info.autoReset=false
+    this.floor=new T.GridHelper(120,60,0x6dbfff,0x437bad)
+    const m=this.floor.material as T.Material
+    m.transparent=true;m.opacity=.19;m.depthWrite=false
+    this.scene.add(this.floor)
+  }
+  resize(quality:Scale){
+    this.quality=quality
+    const ratio=quality==='ultra'?2160/innerHeight:quality==='eco'?.62:quality==='balanced'?.85:devicePixelRatio
+    const k=Math.min(2**24/(innerWidth*innerHeight*ratio*ratio),1)
+    this.renderer.setSize(Math.round(innerWidth*ratio*Math.sqrt(k)),Math.round(innerHeight*ratio*Math.sqrt(k)),false)
+    this.camera.aspect=innerWidth/innerHeight
+  }
+  setView(view:View,count:number){
+    const c=this.camera
+    this.mode=view
+    this.zoom=1;this.pitch=0;this.yaw=0
+    if(view==='Follow'){this.turn=-.48;this.elevation=.26;this.distance=1.6}
+    if(view==='Director')this.shot=-1
+    if(view==='Tactical'){
+      this.center.set(0,0,0);this.turn=-.62;this.elevation=.67
+      this.distance=26+Math.cbrt(count)*1.5
+    }
+    if(view==='Free'){
+      const e=new T.Euler().setFromQuaternion(c.quaternion,'YXZ')
+      this.yaw=e.y;this.pitch=e.x
+    }
+  }
+  rotate(dx:number,dy:number){
+    if(this.mode==='Bridge'||this.mode==='Free'){
+      this.yaw-=dx*.004*this.zoom
+      if(this.mode==='Bridge')this.yaw=clamp(this.yaw,-1.32,1.32)
+      this.pitch=clamp(this.pitch-dy*.004*this.zoom,-1.22,1.22)
+    } else {
+      this.turn-=dx*.005
+      this.elevation=clamp(this.elevation+dy*.005,-1.52,1.52)
+    }
+  }
+  wheel(delta:number){
+    const k=Math.exp(clamp(delta,-250,250)*.0015)
+    if(this.mode==='Follow')this.distance=clamp(this.distance*k,.72,38)
+    else if(this.mode==='Tactical')this.distance=clamp(this.distance*k,.12,160)
+    else this.zoom=clamp(this.zoom*k,.22,1.3)
+  }
+  pan(x:number,y:number,z:number,dt:number){
+    const c=this.camera
+    if(this.mode==='Free'){
+      c.translateX(x*dt*7);c.translateZ(z*dt*7);c.position.y+=y*dt*7
+    }else if(this.mode==='Tactical'){
+      dir.set(x,y,z).applyAxisAngle(up,this.turn)
+      this.center.addScaledVector(dir,dt*this.distance*.55)
+    }
+  }
+  destination(x:number,y:number,height:number){
+    this.plane.constant=-height
+    this.rays.setFromCamera(new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight),this.camera)
+    const hit=this.rays.ray.intersectPlane(this.plane,new T.Vector3())
+    if(!hit || hit.length()>110)return null
+    return hit
+  }
+  private begin(time:number,scenario:Config['scenario'],sim:Simulation|null){
+    const c=this.camera
+    c.updateProjectionMatrix();c.updateMatrixWorld()
+    this.floor.visible=!!sim&&this.mode==='Tactical'&&this.showGrid
+    this.sky.update(c,time,scenario)
+    this.fx.begin(sim,time)
+    this.fleet.begin(c,time,this.quality==='eco'?.55:this.quality==='ultra'?1.5:1,scenario)
+  }
+  private draw(bridge=false){
+    this.fleet.end();this.fx.end()
+    const r=this.renderer
+    r.info.reset();r.clear()
+    r.render(this.sky.scene,this.camera)
+    r.clearDepth()
+    r.render(this.scene,this.camera)
+    if(bridge&&this.bridge){
+      r.clearDepth()
+      r.render(this.bridge.scene,this.bridge.camera)
+    }
+  }
+  showcase(time:number,scenario:Config['scenario'],yard:Kind|null){
+    const c=this.camera
+    c.clearViewOffset()
+    c.near=.002;c.fov=40;c.up.copy(up)
+    c.position.set(-.62,.38,1.05)
+    c.lookAt(0,0,0)
+    const wide=c.aspect>1.1
+    // Maintain the sunrise's bearing. Offset the ship in the image plane.
+    const base=local.set(0,0,0)
+    right.set(1,0,0).applyQuaternion(c.quaternion)
+    dir.set(0,1,0).applyQuaternion(c.quaternion)
+    base.addScaledVector(right,wide?.164*c.aspect:.035)
+    base.addScaledVector(dir,wide?.028+.007*Math.sin(time*.32):.155)
+    const size=(wide?Math.min(1.25,c.aspect/1.56):.75*c.aspect)
+    this.begin(time,scenario,null)
+    if(yard){
+      q.setFromEuler(new T.Euler(this.yardTilt,this.yardAngle+(sideOf(yard)?2.2:.42)+.065*time,0,'YXZ'))
+      this.fleet.draw(yard,base,q,.79*size*this.yardScale,0,1,.32,true)
+    }else{
+      // Escort flypast. Positions are staged in camera basis at different depths.
+      const hero=scenario==='veil'?'phantom':scenario==='palaven'?'turian':'dreadnought'
+      q.setFromEuler(new T.Euler(.065,.22+.046*Math.sin(time*.12),-.095+.034*Math.sin(time*.21),'YXZ'))
+      this.fleet.draw(hero,base,q,size,0,1,.66,true)
+      const flank=(kind:Kind,x:number,y:number,z:number,s:number,id:number)=>{
+        pos.set(x+.019*Math.sin(.17*time+id),y+.006*Math.sin(.24*time+id),-z)
+          .applyQuaternion(c.quaternion)
+        this.fleet.draw(kind,pos,q,s,id,1,.84)
+      }
+      flank('cruiser',.08,.288,.32,.265,1)
+      flank('frigate',-.19,.21,.18,.13,2)
+      flank(hero,.88,-.29,.41,.34,3)
+      flank('fighter',.42,-.235,.09,.091,4)
+      flank('fighter',.29,-.269,.12,.072,5)
+      flank('fighter',.18,-.254,.18,.056,6)
+    }
+    this.draw()
+  }
+  private direct(sim:Simulation,time:number){
+    const cut=Math.floor(time/9)
+    if(cut!==this.shot||!sim.ships[this.subject]?.alive){
+      this.shot=cut
+      let score=-Infinity
+      for(const s of sim.ships){
+        if(!s.alive)continue
+        const weight=(s.side===cut%2?8:0)+Math.min(s.spec.length,1.2)*3+Math.sin(s.id*2.38+cut)+(s.target>=0?2:0)
+        if(weight>score){this.subject=s.id;score=weight}
+      }
+    }
+    const s=sim.ships[this.subject]
+    const t=sim.ships[s.target]
+    const c=this.camera
+    const u=time/9-cut
+    const r=s.spec.length
+    pos.copy(s)
+    c.fov=(38+4*Math.sin(u*pi))*this.zoom
+    if(t?.alive && cut%3===1) {
+      local.copy(t).sub(pos)
+      const gap=local.length()
+      right.crossVectors(local,up).normalize()
+      c.position.copy(pos).addScaledVector(local,.26+u*.48).addScaledVector(right,Math.max(r*1.55,gap*.86)).addScaledVector(up,.14*gap)
+      c.lookAt(pos.addScaledVector(local,.5))
+    }else{
+      const a=cut%3===2?1.86:-.78
+      c.position.copy(pos).add(arm(a+u*.66,.26-.18*u,r*(1.95-.5*u)).applyQuaternion(rotation(s,q)))
+      c.lookAt(pos.addScaledVector(dir.set(0,0,-1).applyQuaternion(q),r*.19))
+    }
+    return s
+  }
+  battle(sim:Simulation,focus:Ship,extra:number,helm:boolean){
+    const c=this.camera
+    const time=sim.time+extra
+    let s=focus
+    predict(s,extra,pos)
+    c.up.copy(up);c.near=.001;c.fov=48
+    switch(this.mode){
+      case 'Tactical':
+        c.position.copy(this.center).add(arm(this.turn,this.elevation,this.distance));c.lookAt(this.center)
+        c.near=Math.max(.001,this.distance*.001)
+        break
+      case 'Follow':
+        c.position.copy(pos).add(arm(helm?0:this.turn,helm?.19:this.elevation,this.distance*s.spec.length).applyQuaternion(rotation(s,q)))
+        c.up.applyQuaternion(q)
+        c.lookAt(helm?pos.addScaledVector(dir.set(0,0,-1).applyQuaternion(q),s.spec.length*1.85):pos)
+        c.near=Math.max(.0001,s.spec.length*.003)
+        break
+      case 'Bridge':
+        this.bridge??=new Bridge()
+        this.bridge.update(s,sim,time,this.yaw,this.pitch,c.aspect)
+        c.fov=60*this.zoom
+        c.position.copy(pos)
+        c.quaternion.copy(rotation(s,q)).multiply(new T.Quaternion().setFromEuler(new T.Euler(this.pitch,this.yaw,0,'YXZ')))
+        c.near=.0006
+        break
+      case 'Free': c.rotation.set(this.pitch,this.yaw,0,'YXZ');c.fov=55*this.zoom;break
+      case 'Director':s=this.direct(sim,time);break
+    }
+    this.begin(time,sim.config.scenario,sim)
+    for(const unit of sim.ships){
+      if(!unit.alive||unit===s&&this.mode==='Bridge')continue
+      this.fleet.ship(unit,predict(unit,extra,pos),s===unit&&this.mode!=='Tactical')
+    }
+    this.draw(this.mode==='Bridge')
+    return s
+  }
+}
