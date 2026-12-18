@@ -16,6 +16,7 @@ import { icon, tool } from './icons'
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
 const ui = el('ui'),
   dialogs = el('dialogs'),
+  orbit = el('orbit'),
   canvas = el<HTMLCanvasElement>('space')
 function read<T>(key: string, initial: T): T {
   try {
@@ -95,6 +96,8 @@ function menu(p: Page) {
   if (game) record()
   game = null
   page = p
+  orbit.dataset.scene = config.scenario
+  orbit.hidden = page === 'shipyard' || (!stage.software && graphicsReady)
   hidden = false
   cancelMove()
   overlay.clear()
@@ -126,6 +129,7 @@ function totals() {
   ui.querySelector<HTMLButtonElement>('[data-action=deploy]')!.disabled = !valid
 }
 function launch(c: Config, rec?: Recording) {
+  orbit.hidden = true
   game = new Session(c, rec)
   close()
   cancelMove()
@@ -823,7 +827,40 @@ function keyboard() {
   window.addEventListener('pagehide', record)
 }
 const events: SimEvent[] = []
+let graphicsReady = false
+let stoppedByError = false
+function reportProblem(title: string, detail: string) {
+  stoppedByError = true
+  const screen = el('loading') ?? document.createElement('div')
+  screen.id = 'loading'
+  if (!screen.isConnected) {
+    screen.style.cssText =
+      'position:fixed;inset:0;display:grid;place-items:center;color:#ffc16a;background:#050c15;text-align:center'
+    document.body.append(screen)
+  }
+  screen.setAttribute('role', 'alert')
+  const box = document.createElement('section')
+  const head = document.createElement('h2'),
+    body = document.createElement('p')
+  head.textContent = title
+  body.textContent = detail
+  box.append(head, body)
+  screen.replaceChildren(box)
+}
 function frame(now: number) {
+  if (stoppedByError) return
+  try {
+    paintFrame(now)
+    requestAnimationFrame(frame)
+  } catch (error) {
+    console.error(error)
+    reportProblem(
+      'Fleet display interrupted',
+      'The game could not draw a frame. Check the WebGL2 status in edge://gpu or chrome://gpu.',
+    )
+  }
+}
+function paintFrame(now: number) {
   const dt = lastTime ? Math.max(0, Math.min(0.25, (now - lastTime) / 1000)) : 0
   if (dt) fps = 0.925 * fps + (0.075 * 1000) / Math.max(1, now - lastTime)
   lastTime = now
@@ -835,7 +872,13 @@ function frame(now: number) {
   }
   if (photo) stage.resize('ultra')
   if (!s) {
-    stage.showcase(elapsed, config.scenario, page === 'shipyard' ? model : null)
+    if (photo || page === 'shipyard' || !stage.software) {
+      stage.showcase(elapsed, config.scenario, page === 'shipyard' ? model : null)
+      if (!stage.software) {
+        graphicsReady = true
+        orbit.hidden = true
+      }
+    }
     sound.update(stage.camera, undefined, [], false, !!modal, dt)
   } else {
     const sim = s.sim,
@@ -898,9 +941,13 @@ function frame(now: number) {
       notify('Capture  /  ' + dimensions)
     })
   }
-  if (el('loading')) requestAnimationFrame(() => el('loading')?.remove())
-  requestAnimationFrame(frame)
 }
+canvas.addEventListener('webglcontextlost', () => {
+  reportProblem(
+    'Graphics connection lost',
+    'The browser lost access to WebGL 2. Check your GPU status in edge://gpu or chrome://gpu. Reload after graphics access is restored.',
+  )
+})
 try {
   stage = new Stage(canvas)
   overlay = new Overlay(el('overlay'), stage.software)
@@ -910,9 +957,19 @@ try {
   keyboard()
   pointerEvents()
   window.addEventListener('resize', resize)
-  requestAnimationFrame(frame)
+  el('loading').remove()
+  // Let the browser paint the operational menu before compiling the 3D scene.
+  requestAnimationFrame(() => requestAnimationFrame(frame))
 } catch (error) {
-  el('loading').textContent =
-    'APEX needs WebGL 2. Enable graphics acceleration in Edge or Chrome and reopen this file.'
+  if (!stage!)
+    reportProblem(
+      'WebGL 2 unavailable',
+      'APEX requires WebGL 2. In Edge or Chrome, check Settings → System → Graphics acceleration. Restart the browser and look for WebGL2 on edge://gpu or chrome://gpu.',
+    )
+  else
+    reportProblem(
+      'Menu could not start',
+      'The interface failed to initialise. Check the developer console for the first error.',
+    )
   console.error(error)
 }

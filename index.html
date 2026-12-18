@@ -13,6 +13,7 @@
   <body>
     <canvas id="space" aria-label="3D fleet theatre"></canvas>
     <canvas id="overlay" aria-hidden="true"></canvas>
+    <div id="orbit" aria-hidden="true" hidden></div>
     <main id="ui"></main>
     <div id="dialogs"></div>
     <div id="toast" role="status"></div>
@@ -32,6 +33,6 @@
     >
       APEX &nbsp; / &nbsp; INITIALISING FLEET
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.ts" onerror="document.getElementById('loading').textContent = 'Source files require the development server. The standalone edition is named APEX Fleet.html.'"></script>
   </body>
 </html>

@@ -9,7 +9,7 @@ const result = await build({
   write: false,
   outdir: 'dist',
   legalComments: 'inline',
-  loader: { '.woff2': 'dataurl', '.woff': 'dataurl' },
+  loader: { '.woff2': 'dataurl', '.woff': 'dataurl', '.webp': 'dataurl' },
   define: { 'process.env.NODE_ENV': '"production"' },
 })
 const [js, css] = ['js', 'css'].map((ext) => result.outputFiles.find((f) => f.path.endsWith('.' + ext)).text)

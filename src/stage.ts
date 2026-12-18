@@ -60,7 +60,10 @@ export class Stage {
   }
   readonly camera = new T.PerspectiveCamera(40, 1, 0.001, 5000)
   readonly scene = new T.Scene()
-  readonly sky = new Cosmos()
+  private background?: Cosmos
+  private get sky() {
+    return (this.background ??= new Cosmos())
+  }
   readonly fx = new Effects(this.scene)
   readonly fleet = new Fleet(this.scene, this.fx)
   readonly renderer: T.WebGLRenderer

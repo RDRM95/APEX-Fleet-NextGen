@@ -729,3 +729,30 @@ aside {
 [hidden] {
   display: none !important;
 }
+
+/* In-engine opening frames keep the controls live during shader setup.
+   On software graphics these replace only the decorative menu flypast. */
+#orbit {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #050b13 url('./orbits/sol.webp') center center / cover no-repeat;
+}
+#orbit[data-scene='palaven'] {
+  background-image: url('./orbits/palaven.webp');
+}
+#orbit[data-scene='veil'] {
+  background-image: url('./orbits/veil.webp');
+}
+#loading[role='alert'] {
+  z-index: 40;
+  padding: 8vw;
+  line-height: 1.8 !important;
+}
+#loading[role='alert'] section {
+  max-width: 40rem;
+  letter-spacing: 0.02em;
+}
+#loading[role='alert'] p {
+  color: #d8eafe;
+}

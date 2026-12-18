@@ -13,6 +13,8 @@
     "package": "npm run build && node scripts/package.mjs",
     "verify:4k": "node scripts/ultra.mjs",
     "verify:audio": "node scripts/audio-check.mjs",
+    "verify:graphics-error": "node scripts/graphics-error.mjs",
+    "bench:startup": "node scripts/startup.mjs",
     "bench:frames": "node scripts/frames.mjs",
     "format": "prettier --write src tests scripts index.html tsconfig.json"
   },
