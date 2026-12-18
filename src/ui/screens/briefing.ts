@@ -1,3 +1,4 @@
+import { missionLocation } from '@/rendering/locations';
 import type { App } from '../app';
 import { el } from '../dom';
 import { SCENARIOS, defaultWorldState, getScenario } from '@/scenarios';
@@ -155,7 +156,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
       el('div', { class: 'grid3' }, [
         el('div', { class: 'panel scenario-browser' }, [el('div', { class: 'panel-title' }, 'SCENARIO'), find, scenarioList, noMatch]),
         el('div', { class: 'panel mission-copy' }, [
-          el('div', { class:'brief-image', 'data-orbit':scenario.environment }, [
+          el('div', { class:'brief-image', 'data-orbit':missionLocation(scenario) }, [
             el('div', { class: 'panel-title' }, 'BRIEFING'),
             el('h2', {}, scenario.name),
             el('div', { class:'mono' }, scenario.subtitle),

@@ -5,7 +5,7 @@ import { finishHull } from '@/rendering/finish';
 import { buildPlume, plumeMaterial } from '@/rendering/plumes';
 import { instantiateShip } from '@/rendering/ships';
 import { globeMapsReady } from '@/rendering/orbit/globe';
-import { buildHeroEnvironment, disposeEnvironment } from '@/rendering/environment';
+import { buildEnvironment, buildHeroEnvironment, disposeEnvironment, makeCitadel } from '@/rendering/environment';
 
 const renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setSize(innerWidth, innerHeight);
@@ -34,7 +34,7 @@ for (const [stop, col] of [
 ctx.fillStyle = g;
 ctx.fillRect(0, 0, 128, 128);
 const tex = new T.CanvasTexture(sprite);
-type Region = 'earth' | 'palaven' | 'thessia';
+type Region = NonNullable<Parameters<typeof buildHeroEnvironment>[2]>;
 const draw = async (region: Region) => {
   const scene = new T.Scene();
   scene.environment = lightmap;
@@ -57,7 +57,10 @@ const draw = async (region: Region) => {
   const fill = new T.DirectionalLight(0xb4ccff, 0.84);
   fill.position.set(-0.95, 0.82, 0.45);
   group.add(key, key.target, fill, fill.target, new T.HemisphereLight(0x99c2ff, 0x2a2235, 0.7));
-  const team = region === 'earth' ? 'alliance' : region === 'palaven' ? 'turian' : 'asari';
+  const team = ({
+    earth: 'alliance', palaven: 'turian', thessia: 'asari', horizon: 'alliance',
+    surkesh: 'salarian', rannoch: 'quarian', deep_space: 'alliance', citadel: 'asari',
+  } as const)[region];
   function ship(
     kind: string,
     x: number,
@@ -113,9 +116,20 @@ const draw = async (region: Region) => {
       }
     }
   }
-  const hero =
-    region === 'earth' ? 'alliance_dreadnought' : region === 'palaven' ? 'turian_cruiser' : 'asari_cruiser';
-  ship(hero, 0.338, 0.058, 1.51, region === 'earth' ? 0.935 : 0.88, -2.27, -0.305, -0.4);
+  const hero = ({
+    earth: 'alliance_dreadnought', palaven: 'turian_cruiser', thessia: 'asari_cruiser',
+    rannoch: 'quarian_liveship', surkesh: 'salarian_cruiser', horizon: 'alliance_aegis_command',
+    deep_space: 'alliance_frigate_thanix', citadel: 'destiny_ascension',
+  } as const)[region];
+  if (region === 'citadel') {
+    const city = makeCitadel();
+    city.position.set(2.43, .87, -5.4);
+    city.rotation.set(.61, -1.14, -.28);
+    city.scale.setScalar(.006);
+    group.add(city);
+  }
+  ship(hero, 0.338, region === 'citadel' ? -.092 : 0.058, 1.51,
+    region === 'earth' ? .935 : region === 'citadel' ? .5 : .88, -2.27, -0.305, -0.4);
   ship(team + '_frigate', 0.675, 0.403, 2.52, 0.36, -2.31, -0.22, -0.25);
   ship(team + '_cruiser', 0.21, 0.684, 3.19, 0.58, -2.36, -0.235, -0.25);
   ship(team + '_frigate', -0.205, 0.52, 3.34, 0.29, -2.32, -0.19, -0.34);
@@ -128,4 +142,21 @@ const draw = async (region: Region) => {
   disposeEnvironment(sky);
   return img;
 };
-Object.assign(window, { renderShot: draw });
+async function planetBadge(id: 'earth_orbit' | 'palaven_orbit' | 'thessia_orbit') {
+  const env = buildEnvironment(id, false, 'ultra');
+  const planet = env.planet!;
+  const radius = (planet.geometry as T.SphereGeometry).parameters.radius;
+  const normal = planet.position.clone().normalize().negate().lerp(env.sunDirection,.31).normalize();
+  const view = new T.PerspectiveCamera(38.7,1,.1,400000);
+  view.position.copy(normal).multiplyScalar(radius*3.02).add(planet.position);
+  view.lookAt(planet.position);
+  const scene = new T.Scene();
+  scene.add(env.group);
+  renderer.setSize(256,256);
+  await globeMapsReady();
+  renderer.render(scene,view);
+  const data = renderer.domElement.toDataURL('image/webp',.97);
+  disposeEnvironment(env);
+  return data;
+}
+Object.assign(window, { renderShot: draw, planetBadge });

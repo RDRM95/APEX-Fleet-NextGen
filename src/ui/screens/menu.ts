@@ -1,5 +1,6 @@
 import type { App } from '../app';
 import { el } from '../dom';
+import { missionLocation, LOCATIONS } from '@/rendering/locations';
 import { openAtlas } from '../orbitalAtlas';
 import { SCENARIOS, type ScenarioDef } from '@/scenarios';
 
@@ -70,7 +71,7 @@ export function renderMenu(app: App): HTMLElement {
       menuButton('Operations', () => choose(features[0]), 'current'),
       menuButton('Custom Battle', () => app.show('custom'), '', 'browse', 'Fleet builder'),
       menuButton('Fleet Database', () => app.show('database'), '', 'compass', 'Shipyard'),
-      menuButton('Orbital Atlas', () => openAtlas(app, chosen.environment,
+      menuButton('Orbital Atlas', () => openAtlas(app, missionLocation(chosen),
         location => app.show('custom', { location })), '', 'globe', 'Atlas'),
       menuButton('Codex', () => app.show('codex'), ''),
     ]),
@@ -151,13 +152,13 @@ export function renderMenu(app: App): HTMLElement {
   function choose(s: ScenarioDef) {
     chosen = s;
     const idx = features.indexOf(chosen);
-    const art = idx >= 0 ? idx : s.environment === 'palaven_orbit' ? 1 : s.environment === 'thessia_orbit' ? 2 : 0;
-    shell.dataset.art = String(art);
+    const site = missionLocation(s);
+    shell.dataset.orbit = site;
     title.textContent = s.name;
     title.classList.toggle('wide', s.name.length > 20);
     title.classList.toggle('long', s.name.length > 36);
     intro.textContent = dispatch[idx] ?? s.subtitle;
-    location.textContent = s.environment.replaceAll('_', ' ');
+    location.textContent = LOCATIONS[site].name + (site.endsWith('_orbit') ? ' orbit' : '');
     mission.textContent = 'Operation ' + String(playable.indexOf(s) + 1).padStart(2, '0');
     tiles.forEach((tile, i) => tile.setAttribute('aria-pressed', String(i === idx)));
   }
@@ -174,7 +175,8 @@ export function renderMenu(app: App): HTMLElement {
       list.replaceChildren();
       const text = search.value.trim().toLowerCase();
       playable.forEach((s, i) => {
-        if (![s.name, s.subtitle, s.environment.replaceAll('_', ' ')].join(' ').toLowerCase().includes(text))
+        const site = LOCATIONS[missionLocation(s)];
+        if (![s.name, s.subtitle, site.system, site.cluster, site.name, s.environment.replaceAll('_', ' ')].join(' ').toLowerCase().includes(text))
           return;
         const disabled = !!(rules.strictLore && s.auOnly);
         list.append(

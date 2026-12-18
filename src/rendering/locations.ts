@@ -49,3 +49,7 @@ export function battleLocation(config: Pick<BattleConfig, 'scenarioId' | 'enviro
     return place;
   return config.environment;
 }
+
+export function missionLocation(scenario: { id: string; environment: Environment }): LocationId {
+  return battleLocation({scenarioId: scenario.id, environment: scenario.environment});
+}

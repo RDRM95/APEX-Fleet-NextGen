@@ -125,7 +125,7 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
     )
     portrait.getWorldQuaternion(toWorld).multiply(reference.invert())
     const distance = portrait.far * .44
-    globeRadius = distance * (region === 0 ? .634 : region === 1 ? .228 : .177)
+    globeRadius = profile.radius === 0 ? 0 : distance * (region === 0 ? .634 : region === 1 ? .228 : .177)
     const direction = region === 0 ? unit(.764,-.613,-.201)
       : region === 1 ? unit(.79,-.096,-.59) : unit(.77,-.112,-.65)
     centre.copy(direction).applyQuaternion(toWorld).multiplyScalar(distance)

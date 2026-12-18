@@ -1,5 +1,5 @@
-// Reproduce the three opening shots from the same models used on the field.
-// node scripts/operations-art.mjs [width] [earth|palaven|thessia]
+// Reproduce the mission stills from the same models used on the field.
+// node scripts/operations-art.mjs [width] [scene names or badges]
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
@@ -28,12 +28,19 @@ try {
   });
   await page.route('**/*', (r) => r.abort());
   await page.addScriptTag({ content: outputFiles[0].text });
-  for (const scene of ['earth', 'palaven', 'thessia']) {
-    if (process.argv[3] && scene !== process.argv[3]) continue;
+  for (const scene of ['earth', 'palaven', 'thessia', 'deep_space', 'surkesh', 'rannoch', 'horizon', 'citadel']) {
+    if (process.argv.length > 3 && !process.argv.slice(3).includes(scene)) continue;
     const data = await page.evaluate((scene) => window.renderShot(scene), scene);
     if (!data.startsWith('data:image/webp;')) throw new Error('No WebP image');
     await writeFile('src/art/' + scene + '.webp', Buffer.from(data.split(',')[1], 'base64'));
     console.log(scene, width);
+  }
+  if (process.argv.length === 3 || process.argv.length === 2 || process.argv.includes('badges')) {
+    for (const id of ['earth', 'palaven', 'thessia']) {
+      const data = await page.evaluate(id => window.planetBadge(id + '_orbit'), id);
+      if (!data.startsWith('data:image/webp;')) throw Error('No planet badge for ' + id);
+      await writeFile('src/art/' + id + '-globe.webp', Buffer.from(data.split(',')[1], 'base64'));
+    }
   }
 } finally {
   await browser.close();

@@ -48,7 +48,6 @@
 }
 .screen.ops-shell {
   --inset: 5cqw;
-  --view: url('./art/earth.webp');
   --fz: clamp(14px, 1.14cqw, 32px);
   display: flex;
   flex-direction: column;
@@ -57,16 +56,17 @@
   background:
     linear-gradient(90deg, rgba(2, 8, 17, 0.94) 0%, rgba(3, 11, 22, 0.74) 28%, transparent 63%),
     linear-gradient(0deg, #020912 0%, #020812c9 16%, transparent 41%, transparent 77%, #020810a6 100%),
-    var(--view) center center/cover no-repeat,
+    var(--view, url('./art/earth.webp')) center center/cover no-repeat,
     #050c15;
   font: 500 var(--fz) var(--sans);
 }
-.ops-shell[data-art='1'] {
-  --view: url('./art/palaven.webp');
-}
-.ops-shell[data-art='2'] {
-  --view: url('./art/thessia.webp');
-}
+:is(.ops-shell,.brief-image)[data-orbit="palaven_orbit"] { --view: url('./art/palaven.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="thessia_orbit"] { --view: url('./art/thessia.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="rannoch_orbit"] { --view: url('./art/rannoch.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="surkesh_orbit"] { --view: url('./art/surkesh.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="horizon"] { --view: url('./art/horizon.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="citadel"] { --view: url('./art/citadel.webp'); }
+:is(.ops-shell,.brief-image)[data-orbit="deep_space"] { --view: url('./art/deep_space.webp'); }
 .ops-shell button {
   display: inline-flex;
   justify-content: center;
@@ -339,18 +339,16 @@
   width: 4.95em;
   aspect-ratio: 1;
   border-radius: 50%;
-  background:
-    radial-gradient(ellipse at 14% 60%, #050b14 20%, #112447ab 60%, #7fcaff80),
-    url('./art/earth.webp') 88% 70%/900% auto;
-  box-shadow:
-    inset -0.1em 0.14em 0.24em #b6e8ff,
-    0.08em -0.2em 0.9em #569eff68;
+  background: linear-gradient(110deg, #06101d30, #03102819), url('./art/earth-globe.webp') center/cover;
+  box-shadow: 0 0 1em #75bcfd59;
 }
 .ops-tile[data-world='1'] i {
-  filter: hue-rotate(178deg) saturate(0.8);
+  background-image: url('./art/palaven-globe.webp');
+  box-shadow: 0 0 1em #eb93475c;
 }
 .ops-tile[data-world='2'] i {
-  filter: hue-rotate(52deg);
+  background-image: url('./art/thessia-globe.webp');
+  box-shadow: 0 0 1em #4acaf369;
 }
 .ops-tiles .ops-more {
   padding: 0 1.14em;
@@ -760,7 +758,6 @@
   padding: var(--p);
 }
 .brief-image {
-  --scene: url('./art/earth.webp');
   margin: calc(-1 * var(--p));
   margin-bottom: 0;
   min-height: clamp(156px, 15cqw, 330px);
@@ -771,17 +768,7 @@
   background:
     linear-gradient(0deg, #061222f5, transparent 82%),
     linear-gradient(90deg, #07111e88, transparent),
-    var(--scene) center 45% / cover;
-}
-.brief-image[data-orbit='palaven_orbit'] {
-  --scene: url('./art/palaven.webp');
-}
-.brief-image[data-orbit='thessia_orbit'] {
-  --scene: url('./art/thessia.webp');
-}
-.brief-image:not([data-orbit='earth_orbit'], [data-orbit='palaven_orbit'], [data-orbit='thessia_orbit']) {
-  background-size: cover, cover, 230%;
-  background-position: left center;
+    var(--view, url('./art/earth.webp')) center 45% / cover;
 }
 .brief-image .panel-title {
   margin-bottom: auto;

@@ -367,8 +367,12 @@ export function buildEnvironment(env: LocationId, hdr = false, quality: OrbitQua
 
 /** For a separately composed still. Aim the camera before constructing the vista. */
 export function buildHeroEnvironment(camera: THREE.PerspectiveCamera, hdr = false,
-  region: 'earth' | 'palaven' | 'thessia' = 'earth'): EnvironmentBuild {
-  const env = region === 'palaven' ? 'palaven_orbit' : region === 'thessia' ? 'thessia_orbit' : 'earth_orbit';
+  region: 'earth' | 'palaven' | 'thessia' | 'surkesh' | 'rannoch' | 'citadel' | 'deep_space' | 'horizon' = 'earth'): EnvironmentBuild {
+  const env = ({
+    earth: 'earth_orbit', palaven: 'palaven_orbit', thessia: 'thessia_orbit',
+    surkesh: 'surkesh_orbit', rannoch: 'rannoch_orbit', horizon: 'horizon',
+    citadel: 'citadel', deep_space: 'deep_space',
+  } as const)[region];
   return orbitalVista(theatres[env], hdr, 'ultra', camera);
 }
 
