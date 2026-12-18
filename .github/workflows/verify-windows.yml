@@ -45,7 +45,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $folder = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP 'apex-verify')
+          $folder = New-Item -Type Directory -Path (Join-Path $env:USERPROFILE 'Downloads\apex-verify') -Force
           $file = Join-Path $folder.FullName 'APEX-Fleet-NextGen-Windows.zip'
           $expected = '081efedadd9647e8928fd52e30c62a7df26f7e41f7a71eadbc0340aa85fd02dc'
           $url = 'https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/refs/tags/v1.0.0/windows/APEX-Fleet-NextGen-Windows.zip'
@@ -58,8 +58,14 @@ jobs:
               throw 'Archive does not match the published checksum.'
             }
             Write-Host "Verified SHA-256 $expected"
-            & $scanner -Scan -ScanType 3 -File $file
-            if ($LASTEXITCODE -ne 0) { throw 'Defender reported a threat or scan failure.' }
+            $report = & $scanner -Scan -ScanType 3 -File $file
+            $result = $LASTEXITCODE
+            $report | Write-Output
+            # A zero exit code can also mean the scanner skipped this location.
+            if ($report -match 'skipped' -or !($report -match 'found no threats|no threats found')) {
+              throw 'No explicit completed scan result. No verdict.'
+            }
+            if ($result -ne 0) { throw 'Defender reported a threat or scan failure.' }
             if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
               throw 'Archive changed during scan.'
             }
