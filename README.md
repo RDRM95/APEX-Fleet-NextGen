@@ -6,7 +6,7 @@ Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the
 
 ## Updates and saves
 
-Each launch checks this repository's [tested build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) and downloads changed game files. The window prints the build number and source revision. A failed check or download leaves the local game playable. The ZIP includes a complete offline copy. The launcher uses Node's built-in libraries, keeps the update cache in `.apex-updates` and never rewrites itself. Keep Windows security protections enabled.
+Each launch checks this repository's [tested build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) and downloads changed game files. Look for **Reaper War Remastered** under the APEX logo and the build number in the browser tab. The launcher window also prints the source revision. A failed check or download leaves the local game playable. The ZIP includes a complete offline copy. The launcher uses Node's built-in libraries, keeps the update cache in `.apex-updates` and never rewrites itself. Keep Windows security protections enabled.
 
 Use the same browser profile and the same local address to keep your saves and settings. Use **Settings → Export save data** for a backup, especially before opening an older build.
 

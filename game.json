@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "source": "e844a4b54e83de8a2886bc60325bf68c0e2596e2",
-  "sequence": 2,
+  "source": "a839ffcaaa34f18cb37e5b141a19f3a73f853c72",
+  "sequence": 3,
   "files": [
     {
       "path": "assets/barlow-condensed-latin-500-normal-BZhxI-S8.woff2",
@@ -74,14 +74,14 @@
       "sha256": "58dbd3853a49adb7dcb441c4b8f5550deea3db10da11f6be92808f84a196c4b4"
     },
     {
-      "path": "assets/index-DIVSAsen.css",
-      "bytes": 66870,
-      "sha256": "cb30aa9925e33590907c4668e83d4c888ba7df2a11b8a3a4568be298863c4e75"
+      "path": "assets/index-Br5UGdiX.css",
+      "bytes": 67036,
+      "sha256": "9369234323b4ff07b2cf940be73278457c803dee7d578238614cc9cf40dc2252"
     },
     {
-      "path": "assets/index-kIYGbids.js",
-      "bytes": 1179117,
-      "sha256": "9b1f6b3deb22e09b0ace1d62449902aed2a4ce8f507a42cb8255139cedaee8bc"
+      "path": "assets/index-C9gQIwdN.js",
+      "bytes": 1179274,
+      "sha256": "f14162507e7d3cdbaff2a4b5429171de4c94ea7a859f0763abd5dfb7d73dcf84"
     },
     {
       "path": "assets/palaven-B3RwzHHA.webp",
@@ -105,8 +105,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 1427,
-      "sha256": "62d0537affb1e828a29f5c5906d905d2f63c41ca2605cec956de3e3da0b5da53"
+      "bytes": 1479,
+      "sha256": "3de69231fcffb0c8244232893007af002b2cae1844c4375f6fed21e6bd74cfb8"
     }
   ]
 }
