@@ -253,7 +253,38 @@ export class BattleController {
     return this.sim.ships.filter((s) => s.alive && !s.escaped && s.role === 'fighter' && s.side === this.config.perspectiveSide && !s.rearming);
   }
 
+  private mapBeforeFlagship?: { yaw: number; pitch: number; distance: number; x: number; y: number; z: number };
+
+  /** Inspect either side's lead ship without spending the player's current order selection. */
+  watchFlagship(fleetId: string): void {
+    const rig = this.view.rig;
+    let lead: ShipState | undefined;
+    for (const s of this.sim.ships) {
+      if (s.fleetId !== fleetId || !s.alive || s.escaped) continue;
+      if (!lead || s.pointValue > lead.pointValue) lead = s;
+    }
+    if (!lead) return;
+    if (rig.mode === 'follow' && this.view.followId === lead.id) return this.setCamera('tactical');
+    if (rig.mode === 'tactical' || rig.mode === 'command') {
+      const { yaw, pitch, distance, focus: { x, y, z } } = rig;
+      this.mapBeforeFlagship = { yaw, pitch, distance, x, y, z };
+    }
+    this.view.followId = lead.id;
+    this.setCamera('follow');
+    // Over the quarter, looking along the formation towards its line of advance.
+    rig.yaw = -.9;
+    rig.pitch = -.045;
+    rig.distance = 405;
+  }
+
   setCamera(mode: CameraMode): void {
+    if (mode === 'tactical' && this.mapBeforeFlagship) {
+      const { yaw, pitch, distance, x, y, z } = this.mapBeforeFlagship;
+      const rig = this.view.rig;
+      rig.yaw = yaw; rig.pitch = pitch; rig.distance = distance;
+      rig.focus.set(x, y, z);
+      this.mapBeforeFlagship = undefined;
+    }
     if (mode === 'cockpit') {
       // The seat is the followed ship's. With no ship followed it is a fighter's, if one is flying; asking for the
       // cockpit again while in it moves to the next fighter.

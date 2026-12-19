@@ -21,7 +21,9 @@ test('command 2,048 ships against 2,048 in a live worker battle', async ({ page 
     prefs.showOverlay = true;
   });
   await builder.click();
+  await expect(page.locator('[data-action=fleet-preset-rules]')).toHaveValue('strict_lore');
   await page.locator('[data-action=fleet-size-2048]').click();
+  await expect(page.locator('[data-action=custom-timeline]')).toHaveValue('strict_lore');
   await expect(page.locator('[data-action=deployment-count]')).toContainText('4,096 vessels · 5 ship classes');
   await page.screenshot({ path: 'e2e-screenshots/armada/builder.jpg', quality: 93 });
   await page.locator('[data-action=launch-custom]').click();
@@ -34,12 +36,12 @@ test('command 2,048 ships against 2,048 in a live worker battle', async ({ page 
     // frames during UI assertions, then explicitly render the selection.
     cancelAnimationFrame((b as unknown as { raf: number }).raf);
     return {
-      counts: ['A', 'B'].map(side => b.sim.ships.filter(x => x.side === side).length),
+      rules: b.sim.config.rules.id, counts: ['A', 'B'].map(side => b.sim.ships.filter(x => x.side === side).length),
       unique: new Set(b.sim.ships.map(x => x.id)).size,
       worker: (b as unknown as {worker: Worker}).worker instanceof Worker,
     };
   });
-  expect(start).toEqual({ counts: [2048, 2048], unique: 4096, worker: true });
+  expect(start).toEqual({ rules: 'strict_lore', counts: [2048, 2048], unique: 4096, worker: true });
   const left = page.locator('.hud-left');
   await expect(left.locator('[data-fleet-select]')).toHaveCount(2);
   await left.locator('[data-action=expand-fleet]').first().click();
@@ -59,7 +61,7 @@ test('command 2,048 ships against 2,048 in a live worker battle', async ({ page 
   const rendered = await page.evaluate(() => {
     const b = window.reaperwar.battle!, view = b.view;
     b.hud.refresh();
-    view.update(1 / 60, 1);
+    view.update(0.5, 1);
     view.render();
     b.overlay.draw(view, innerWidth, innerHeight, view.rig.mode);
     return { selected: view.selectedIds.size, lod: { ...view.lodCounts }, compact: view.fleetRangeCount,
@@ -73,5 +75,26 @@ test('command 2,048 ships against 2,048 in a live worker battle', async ({ page 
   expect(rendered.overlays).toBe('fleets');
   expect(rendered.error).toBe(0);
   await page.screenshot({ path: 'e2e-screenshots/armada/command.jpg', quality: 93 });
+  const flagship = left.locator('[data-action=watch-flagship]').last();
+  const camera = () => page.evaluate(() => {
+    const rig = window.reaperwar.battle!.view.rig;
+    return [rig.mode, rig.yaw, rig.pitch, rig.distance, ...rig.focus.toArray()];
+  });
+  const map = await camera();
+  await flagship.click();
+  const inspection = await page.evaluate(() => {
+    const b = window.reaperwar.battle!, view = b.view;
+    view.update(1, 1);
+    view.update(.6, 1);
+    view.render();
+    b.overlay.draw(view, innerWidth, innerHeight, view.rig.mode);
+    const leader = b.sim.getShip(view.followId!)!;
+    return { class: leader.classId, mode: view.rig.mode, selected: view.selectedIds.size,
+      detailed: view.visuals.get(leader.id)?.refit?.visible, error: view.renderer.getContext().getError() };
+  });
+  expect(inspection).toEqual({ class: 'reaper_capital', mode: 'follow', selected: 2048, detailed: true, error: 0 });
+  await page.screenshot({ path: 'e2e-screenshots/armada/flagship.jpg', quality: 93 });
+  await flagship.click();
+  expect(await camera()).toEqual(map);
   expect(errors).toEqual([]);
 });

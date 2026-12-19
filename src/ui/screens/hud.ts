@@ -373,7 +373,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     };
     return { node, windowRows };
   };
-  interface FleetRowRefs { pager: ReturnType<typeof fleetPager>; container: HTMLElement; row: HTMLElement; name: HTMLElement; count: HTMLElement; barrier: HTMLElement; hull: HTMLElement; expand: HTMLButtonElement }
+  interface FleetRowRefs { watch: HTMLButtonElement; pager: ReturnType<typeof fleetPager>; container: HTMLElement; row: HTMLElement; name: HTMLElement; count: HTMLElement; barrier: HTMLElement; hull: HTMLElement; expand: HTMLButtonElement }
   const fleetRowCache = new Map<string, FleetRowRefs>();
   const expandedFleets = new Set<string>();
   let listDetail: ResolvedOverlayDetail = 'ships';
@@ -401,14 +401,21 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         if (expandedFleets.has(fleetId)) expandedFleets.delete(fleetId); else expandedFleets.add(fleetId);
         ctrl.hud.refresh();
       } }, 'Show ships');
-      const container = el('div', { class: 'fleet-summary', 'data-fleet-summary': fleetId }, [row, expand]);
-      refs = { container, row, name, count, barrier, hull, expand, pager: fleetPager(fleetId) }; fleetRowCache.set(fleetId, refs);
+      const watch = el('button', { class: 'btn small', 'data-action': 'watch-flagship', 'data-fleet': fleetId,
+        title: 'Follow the lead ship without changing your selection. Press 1 to return to the map.',
+        onclick: () => ctrl.watchFlagship(fleetId) }, 'Flagship');
+      const container = el('div', { class: 'fleet-summary', 'data-fleet-summary': fleetId }, [row, expand, watch]);
+      refs = { watch, container, row, name, count, barrier, hull, expand, pager: fleetPager(fleetId) }; fleetRowCache.set(fleetId, refs);
     }
     const capitalMembers = members.filter(s => s.role !== 'fighter');
     const selected = capitalMembers.length > 0 && capitalMembers.every(s => ctrl.view.selectedIds.has(s.id));
     refs.row.classList.toggle('selected', selected); refs.row.setAttribute('aria-pressed', String(selected));
     refs.name.textContent = fleet.spec.name || FACTIONS[fleet.spec.faction].shortName;
     refs.name.title = refs.name.textContent;
+    const viewing = ctrl.view.rig.mode === 'follow' && ctrl.view.followId &&
+      ctrl.view.followId === members.reduce((best, ship) => ship.pointValue > best.pointValue ? ship : best).id;
+    refs.watch.textContent = viewing ? 'Back to map' : 'Flagship';
+    refs.watch.classList.toggle('active', !!viewing);
     refs.count.textContent = `${members.length} ships`;
     refs.row.title = fleet.spec.side === ctrl.config.perspectiveSide ? 'Select this deployed fleet. Shift adds or removes the group.' : 'Select this fleet. Right-click to attack its lead ship.';
     let barriers = 0, maxBarriers = 0, hull = 0, maxHull = 0;

@@ -317,6 +317,22 @@ export class BattleView {
   }
 
   /** Grow far-ship GPU buffers geometrically; never drop ships beyond 2048. */
+  private appendBeacon(i: number, ship: ShipState, x: number, y: number, z: number, strength: number): void {
+    this.farPositions[i * 3] = x;
+    this.farPositions[i * 3 + 1] = y;
+    this.farPositions[i * 3 + 2] = z;
+    let colour = this.farColourCache.get(ship.faction);
+    if (!colour) {
+      this.tmpColour.setHex(getFaction(ship.faction).engineColourHex);
+      colour = [this.tmpColour.r, this.tmpColour.g, this.tmpColour.b];
+      this.farColourCache.set(ship.faction, colour);
+    }
+    const light = farPointBrightness(ship.role) * strength;
+    this.farColours[i * 3] = colour[0] * light;
+    this.farColours[i * 3 + 1] = colour[1] * light;
+    this.farColours[i * 3 + 2] = colour[2] * light;
+  }
+
   private ensureFarCapacity(required: number): void {
     if (required * 3 <= this.farPositions.length) return;
     let next = Math.max(INITIAL_FAR_POINTS, this.farPositions.length / 3);
@@ -448,6 +464,15 @@ export class BattleView {
     const cutoff = fleetThreshold(sim.ships.length, this.settings.quality, lodOn);
     const focal = this.renderer.domElement.height * .5 * this.rig.camera.projectionMatrix.elements[5];
     const rangeSquared = cutoff > 0 && focal > 0 ? (focal / cutoff) ** 2 : Infinity;
+    // Keep subpixel contacts readable on the tactical display at both HD and 4K.
+    // The same point buffer fades their drive lights into view under small meshes.
+    const mapLights = cutoff > 0 && (this.rig.mode === 'tactical' || this.rig.mode === 'command');
+    const dots = this.farPoints.material as THREE.PointsMaterial;
+    if (dots.sizeAttenuation === mapLights) {
+      dots.sizeAttenuation = !mapLights;
+      dots.needsUpdate = true;
+    }
+    dots.size = mapLights ? Math.max(2.7, this.renderer.domElement.height / 335) / this.renderer.getPixelRatio() : 2.2;
     this.instances.begin(sim.ships, sim.time);
     this.emitterLights.begin();
     this.ensureFarCapacity(sim.ships.length);
@@ -482,23 +507,7 @@ export class BattleView {
       if (level === 'point') {
         this.lodCounts.point++;
         if (previous) previous.built.group.visible = false;
-        if (onScreen) {
-          this.farPositions[far * 3] = px;
-          this.farPositions[far * 3 + 1] = py;
-          this.farPositions[far * 3 + 2] = pz;
-          let colour = this.farColourCache.get(ship.faction);
-          if (!colour) {
-            this.tmpColour.setHex(getFaction(ship.faction).engineColourHex);
-            colour = [this.tmpColour.r, this.tmpColour.g, this.tmpColour.b];
-            this.farColourCache.set(ship.faction, colour);
-          }
-          // A distant fighter is a faint mote, not a glow as bright as a frigate's.
-          const glow = farPointBrightness(ship.role);
-          this.farColours[far * 3] = colour[0] * glow;
-          this.farColours[far * 3 + 1] = colour[1] * glow;
-          this.farColours[far * 3 + 2] = colour[2] * glow;
-          far++;
-        }
+        if (onScreen) this.appendBeacon(far++, ship, px, py, pz, 1);
         continue;
       }
       if (!onScreen && !priority) {
@@ -514,7 +523,13 @@ export class BattleView {
         // The compact mesh is reserved for small, non-inspected hulls.
         // No simulation object is removed, and picks still use the actual hull dimensions.
         const distant = distanceSquared > lengthUnits * lengthUnits * rangeSquared;
-        if (distant) this.fleetRangeCount++;
+        if (distant) {
+          this.fleetRangeCount++;
+          if (mapLights) {
+            const pixels = focal * lengthUnits / Math.sqrt(distanceSquared);
+            if (pixels < 5) this.appendBeacon(far++, ship, px, py, pz, Math.min(1, (5 - pixels) / 4));
+          }
+        }
         this.lodCounts[distant ? 'reduced' : level]++;
         this.instances.add(ship, alpha, level, distant);
         continue;
