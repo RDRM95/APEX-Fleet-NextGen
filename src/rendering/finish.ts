@@ -92,9 +92,8 @@ export function applyFinish(shader: Shader, plated = false): void {
 // Negative U marks a swept shield. Coordinates travel with each rigid
 // segment so the filaments follow the curvature all the way to a claw.
 // Instanced battlegroups skip the relief and its additional varying.
-const SCUTE_UV = '#ifndef USE_INSTANCING\nvarying vec2 vScute;\n#endif';
+const SCUTE_UV = 'varying vec2 vScute;';
 const CARAPACE = /* glsl */ `
-#ifndef USE_INSTANCING
 float plRelief, plFade;
 {
   float shield = step(0.95, -vScute.x);
@@ -120,10 +119,8 @@ float plRelief, plFade;
   plRelief = (wear * 0.26 - trough) * min(0.018, pitch / max(0.09, footprint) * 0.018);
   plFade = max(plFade, band);
 }
-#endif
 `;
 const SEAM = /* glsl */ `
-#ifndef USE_INSTANCING
 {
   float station = vFinishPos.z * 4.4;
   float fade = 1.0 - smoothstep(0.12, 0.44, fwidth(station));
@@ -133,9 +130,29 @@ const SEAM = /* glsl */ `
   totalEmissiveRadiance *= strip;
   diffuseColor.rgb *= strip;
 }
-#endif
 `;
 type Surface = 'casting' | 'carapace' | 'lightpipe';
+export function applySurface(shader: Shader & { instancing?: boolean }, surface: Surface = 'casting'): void {
+  applyFinish(shader);
+  // Three defines USE_INSTANCING only in the vertex stage. Select the
+  // close variant here so both stages agree on their varying declarations.
+  if (shader.instancing) return;
+  if (surface === 'carapace') {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScute = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${CARAPACE}`);
+  }
+  if (surface === 'lightpipe')
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>\n${SEAM}`,
+    );
+}
+
 const finished = new WeakSet<Material>();
 
 function coat(material: Material, surface: Surface = 'casting'): void {
@@ -147,27 +164,11 @@ function coat(material: Material, surface: Surface = 'casting'): void {
   )
     return;
   finished.add(material);
-  material.onBeforeCompile = (shader) => {
-    applyFinish(shader);
-    if (surface === 'carapace') {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef USE_INSTANCING\nvScute = uv;\n#endif');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n#ifndef USE_INSTANCING\n${RELIEF}\n#endif`)
-        .replace(
-          '#include <metalnessmap_fragment>',
-          `#include <metalnessmap_fragment>\n${CARAPACE}`,
-        );
-    }
-    if (surface === 'lightpipe')
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>\n${SEAM}`,
-      );
-  };
-  material.customProgramCacheKey = () => surface + (surface === 'carapace' ? '-3' : '-2');
+  // A damage material is cloned. Three carries userData across the clone
+  // but drops its shader callbacks, so keep the surface identity with it.
+  if (surface !== 'casting') material.userData.atlasSurface = surface;
+  material.onBeforeCompile = shader => applySurface(shader, surface);
+  material.customProgramCacheKey = () => surface + '-4';
   material.needsUpdate = true;
 }
 

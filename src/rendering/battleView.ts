@@ -809,6 +809,7 @@ export class BattleView {
         if (classes.has(classId)) continue;
         classes.add(classId);
         const built = instantiateShip(classId), own = createHullDamage(built.lengthUnits);
+        finishHull(built.group);
         damageHull(built.group, own);
         built.group.scale.setScalar(1e-5);
         this.scene.add(built.group);

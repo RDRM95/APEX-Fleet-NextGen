@@ -589,9 +589,22 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
 
   // --- Ventral cavity furniture: ring ribs, longitudinal rails and round mechanical ports.
   const cavity = (extra: number) => (z: number, th: number) => recess(z, th) + extra;
-  for (let i = 0; i < 4; i++) {
-    const z = L * (0.005 + i * 0.045);
-    detail.push(tinted(shell(S, z - L * 0.008, z + L * 0.008, Math.PI - 0.44, Math.PI + 0.44, 1, 6, cavity(0.055), R * 0.03), 0.95));
+  // Harbinger has a series of interlocking sternum guards. The destroyer
+  // carries short paired rib ends, leaving a deep central channel.
+  const ribs = harbinger ? 7 : destroyer ? 5 : 4;
+  for (let i = 0; i < ribs; i++) {
+    const z = L * (0.005 + 0.135 * i / (ribs - 1));
+    const half = L * (harbinger ? 0.009 : 0.008);
+    if (destroyer) {
+      for (const side of [-1, 1]) {
+        const mid = Math.PI + side * (0.24 + i * 0.018);
+        detail.push(tinted(shell(S, z - half, z + half, mid - 0.19, mid + 0.19, 1, 3, cavity(0.086), R * 0.045), 1.08));
+      }
+    } else {
+      const arc = harbinger ? 0.61 - 0.035 * i : 0.44;
+      const reach = harbinger ? (i % 2 ? 0.067 : 0.1) : 0.055;
+      detail.push(tinted(shell(S, z - half, z + half, Math.PI - arc, Math.PI + arc, 1, 6, cavity(reach), R * 0.03), 0.95));
+    }
   }
   for (const side of [-1, 1]) {
     const th = Math.PI + side * 0.21;

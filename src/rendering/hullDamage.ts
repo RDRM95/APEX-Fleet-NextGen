@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PLATING_KEY, applyPlating, platingOf } from './plating';
-import { applyFinish } from './finish';
+import { applySurface } from './finish';
 
 /**
  * Damage drawn on a hull, by the hull's own shader.
@@ -221,10 +221,11 @@ export function patchHullMaterial<T extends THREE.Material>(material: T, damage:
   material.side = THREE.DoubleSide;
   // A hull's plating (plating.ts) is part of its material's shader, which a copy of the material does not carry: it is put back here.
   const plating = platingOf(material);
-  material.customProgramCacheKey = () => plating ? `${PROGRAM_KEY}|${PLATING_KEY}` : PROGRAM_KEY;
+  const surface = material.userData.atlasSurface;
+  material.customProgramCacheKey = () => plating ? `${PROGRAM_KEY}|${PLATING_KEY}` : surface ? `${PROGRAM_KEY}|${surface}` : PROGRAM_KEY;
   material.onBeforeCompile = (shader) => {
     if (plating) applyPlating(shader, plating);
-    else applyFinish(shader);
+    else applySurface(shader, surface);
     Object.assign(shader.uniforms, damage.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 uHullInverse;\nvarying vec3 vHullPos;')
