@@ -6,6 +6,7 @@ import { KM } from './geometry';
 import { DETAIL_MESH_NAMES, type LodLevel } from './lod';
 import { getShipTemplate } from './ships';
 import { finishHull } from './finish';
+import { indexBatch } from './batchIndex';
 import { fleetSurface } from './fleetScale';
 
 interface Part { mesh: THREE.InstancedMesh; detail: boolean; }
@@ -84,6 +85,8 @@ export class InstancedFleet {
     });
 
     const addPart = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], detail: boolean, name: string): void => {
+      // Custom vertex shaders may address the original vertices by gl_VertexID.
+      if (!Array.isArray(material) && !(material instanceof THREE.ShaderMaterial)) indexBatch(geometry);
       const mesh = new THREE.InstancedMesh(geometry, material, capacity);
       mesh.name = 'instanced-' + classId + '-' + name;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -120,6 +123,30 @@ export class InstancedFleet {
     return { capacity, parts, streams };
   }
 
+  /** A fighter launch can exceed the initial capacity mid-battle. Retain
+   * the static GPU geometry and any distant surface, growing only matrices.
+   * begin() repopulates every active transform before the next draw. */
+  private grow(batch: Batch, capacity: number): void {
+    const replacements = new Map<THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute>();
+    const resize = (mesh: THREE.InstancedMesh) => {
+      const old = mesh.instanceMatrix;
+      let replacement = replacements.get(old);
+      if (!replacement) {
+        replacement = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
+        replacement.setUsage(old.usage);
+        replacements.set(old, replacement);
+      }
+      // Release the old attribute and VAO while they are still registered.
+      // InstancedMesh.dispose() does not dispose the geometry or material.
+      mesh.dispose();
+      mesh.instanceMatrix = replacement;
+    };
+    for (const part of batch.parts) resize(part.mesh);
+    if (batch.distant) resize(batch.distant);
+    if (batch.trail) resize(batch.trail);
+    batch.capacity = capacity;
+  }
+
   /** Battle time of the frame being filled, for hull rolls (see attitude.ts). */
   private seconds = 0;
 
@@ -135,17 +162,11 @@ export class InstancedFleet {
         needed.set(ship.classId, (needed.get(ship.classId) ?? 0) + 1);
       }
       for (const [classId, count] of needed) {
-        let batch = this.batches.get(classId);
+        const batch = this.batches.get(classId);
         if (!batch || batch.capacity < count) {
-          if (batch) for (const part of batch.parts) {
-            this.group.remove(part.mesh);
-            part.mesh.geometry.dispose();
-            part.mesh.dispose();
-          }
-          if (batch?.distant) this.disposeSurface(batch.distant);
-          if(batch?.trail){this.group.remove(batch.trail);batch.trail.geometry.dispose();(batch.trail.material as THREE.Material).dispose();batch.trail.dispose();}
-          batch = this.createBatch(classId, Math.max(64, 2 ** Math.ceil(Math.log2(count))));
-          this.batches.set(classId, batch);
+          const capacity = Math.max(64, 2 ** Math.ceil(Math.log2(count)));
+          if (batch) this.grow(batch, capacity);
+          else this.batches.set(classId, this.createBatch(classId, capacity));
         }
       }
       this.measuredShips = ships;

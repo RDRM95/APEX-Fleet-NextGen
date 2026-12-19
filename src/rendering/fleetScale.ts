@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { compactedCorners } from './batchIndex';
 import type { GraphicsQuality } from '@/core/hardwareProfile';
 
 /** Selection is an order state. Promoting 3,000 selected ships to individual
@@ -43,7 +44,11 @@ export function fleetSurface(
     const pigment = material.color;
     if (!p || !pigment) continue;
     const ids = new Uint32Array(p.count);
-    for (let i = 0; i < p.count; i++) {
+    // Preserve the exact original summation order and weight of repeated
+    // corners after storage compaction. Authored index buffers stay untouched.
+    const corners = compactedCorners(g);
+    for (let j = 0; j < (corners?.length ?? p.count); j++) {
+      const i = corners?.[j] ?? j;
       const x = p.getX(i),
         y = p.getY(i),
         z = p.getZ(i);
