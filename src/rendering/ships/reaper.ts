@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { taperedBox, taperedTube, zCylinder } from '../geometry';
+import { taperedTube, zCylinder } from '../geometry';
 import { paletteFor } from '../materials';
 import type { BuiltShip } from './types';
 
@@ -35,7 +35,7 @@ interface ReaperOpts {
   anchorRadiusFactor?: number;
   tint?: number;
   spines?: boolean;
-  variant?: 'harbinger' | 'destroyer';
+  variant?: 'harbinger' | 'destroyer' | 'ascendant';
 }
 
 // ---------------------------------------------------------------------------
@@ -64,8 +64,8 @@ function reaperMaterials(): ReaperMaterials {
     hullDark: vertexTinted(p.hullDark),
     shell: vertexTinted(p.accent),
     // Thin pale-blue seams and the warm iris are the two Reaper-only slots.
-    seam: new THREE.MeshStandardMaterial({ color: 0x7fb4ff, emissive: 0x7fb4ff, emissiveIntensity: 0.9, roughness: 0.45, metalness: 0.1 }),
-    iris: new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xffb060, emissiveIntensity: 4.5, roughness: 0.3, metalness: 0 }),
+    seam: new THREE.MeshStandardMaterial({ color: 0x6287aa, emissive: 0x81aed1, emissiveIntensity: 0.48, roughness: 0.55, metalness: 0.1 }),
+    iris: new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xffb060, emissiveIntensity: 3.1, roughness: 0.36, metalness: 0 }),
   };
   return sharedMaterials;
 }
@@ -134,8 +134,8 @@ interface Section { z: number; w: number; hTop: number; hBot: number; cy: number
  * was made on 15 Nov, but a little under half as tall above the centre line, with a peaked back.
  */
 export const MANTLE = {
-  girth: 1.4,
-  crown: 0.68,
+  girth: 1.46,
+  crown: 0.75,
   /** Limb spread is cut by this, so the knees stay about where they were. */
   spread: 0.64,
   /** Limb reach is cut by this: the limbs were longer than the body they hang from. */
@@ -291,6 +291,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   const n = opts.arms;
   const destroyer = n === 4;
   const harbinger = opts.variant === 'harbinger';
+  const ascendant = opts.variant === 'ascendant';
   const seed = Math.round(L * 1000) ^ (n * 7919) ^ (harbinger ? 0x5a5a : 0);
   const rnd = (i: number, j = 0) => hash(seed, i, j);
   const group = new THREE.Group();
@@ -299,7 +300,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   // and glow code rely on) reproduce the previous build: tail tip at the old
   // tail emitter, forward claw tips at the old claw reach.
   const aftZ = -0.44 * L - 0.25 * A;
-  const armFactor = opts.armLengthFactor * (opts.arms === 4 ? 1 : MANTLE.reach);
+  const armFactor = opts.armLengthFactor * (opts.arms === 4 ? 1 : MANTLE.reach * (ascendant ? .88 : 1));
   const fwdZ = 0.1 * L + L * armFactor + 0.255 * A;
   /** Longitudinal station from a body-length fraction; the aft half is remapped onto the tail extent. */
   const zf = (frac: number): number => (frac >= 0 ? frac * L : aftZ * (-frac / 0.5));
@@ -308,8 +309,8 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   // How much broader and taller than the section table a capital's mantle is built. The table alone gave a body
   // 278 m wide under limbs spread over 725 m (38 %): a dart carrying a claw. The underside is left where it was,
   // so the emitter, which hangs below it, and everything laid out from it stay put.
-  const GIRTH = destroyer ? 1 : MANTLE.girth;
-  const CROWN = destroyer ? 1 : MANTLE.crown;
+  const GIRTH = destroyer ? 1 : MANTLE.girth * (ascendant ? 1.32 : harbinger ? 1.025 : 1);
+  const CROWN = destroyer ? 1 : MANTLE.crown * (ascendant ? 1.36 : harbinger ? 1.06 : 1);
   // The hull the limbs were laid out on. The limb roots are still taken from it, so every limb, bearing and rig
   // pivot is where it was; where the new abdomen is narrower than this, the shoulder bearings stand proud of it.
   const S0: Section[] = [
@@ -349,7 +350,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     [0.110, 0.76, 0.95, 0.95, 2.3, 2.7], [0.160, 0.70, 0.90, 0.93, 2.5, 2.7], [0.215, 0.62, 0.76, 0.84, 2.6, 2.6],
     [0.252, 0.46, 0.52, 0.66, 2.8, 2.8], [0.268, 0.22, 0.24, 0.34, 3.0, 3.0], [0.272, 0.04, 0.05, 0.06, 3.0, 3.0],
   ];
-  const S: Section[] = TABLE.map(([z, w, hTop, hBot, nTop, nBot]) => sec(zf(z), w * R * GIRTH, hTop * R * CROWN, hBot * R, { nTop, nBot }));
+  const S: Section[] = TABLE.map(([z, w, hTop, hBot, nTop, nBot]) => sec(zf(z), w * R * GIRTH * (harbinger && z > 0.025 ? 1 + 0.13 * Math.sin(Math.min(1, (z - .025) / .245) * Math.PI) : 1), hTop * R * CROWN, hBot * R, { nTop: Math.max(1.5, nTop - (destroyer ? 0 : .12)), nBot }));
   /** Where the mantle is widest: the shoulders. */
   const shoulderZ = zf(destroyer ? 0.010 : 0.015);
   // Ventral cavity: the hood underside between the limb roots is recessed.
@@ -374,7 +375,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   // of it a dark panel crossed by ribs; outside that the pale rim plates, which wrap the mantle's edge and end at
   // the shoulders in a hard step that overhangs the abdomen; and plain bands under the edge. All are segmented at a
   // pitch of tens of metres, so the 2 km hull reads as plated.
-  const bandPitch = L * (destroyer ? 0.075 : 0.04);
+  const bandPitch = L * (destroyer ? 0.075 : ascendant ? 0.055 : 0.045);
   // The tail aft of this is the twin blades' (below); the back's plates start where the blades end.
   const tineZ = zf(destroyer ? -0.36 : -0.3);
   const bandZ0 = tineZ - L * 0.01, panelZ0 = Math.max(zf(-0.33), bandZ0 + L * 0.01), panelZ1 = shoulderZ - L * 0.012;
@@ -412,13 +413,43 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   }
   carapace.push(tinted(keel(ridgePts, t => R * (0.035 + 0.085 * Math.min(1, t * 1.4)), t => R * (0.07 + 0.2 * Math.min(1, t * 1.4)) * (1 - 0.55 * smooth(0.75, 1, t))), 1.05));
   if (opts.spines) {
-    // Harbinger / Ascendant: more pronounced ridges — five angular dorsal fins.
-    for (let i = 0; i < 5; i++) {
-      const z = zf(-0.36) + i * 0.085 * L;
+    // Advanced mantles carry integrated curved fins rather than scaled
+    // miniature copies of the capital's dorsal ridge. They remain in the
+    // structural batch at low LOD.
+    const count = ascendant ? 7 : 4;
+    for (let i = 0; i < count; i++) {
+      const z = zf(-0.36) + i * (ascendant ? .062 : .10) * L;
       const s = sectionAt(S, z);
-      const fin = taperedBox(R * 0.05, R * 0.34, R * 0.62, 0.9, 0.5, { frontHeight: 0.18, backHeight: 1 });
-      fin.translate(0, s.cy + s.hTop + R * 0.14, z);
-      carapace.push(tinted(fin, 1.02 - 0.04 * (i % 2)));
+      const rise = R * (ascendant ? .34 : .20) * (0.65 + .35 * Math.sin((i + .5) / count * Math.PI));
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0,s.cy+s.hTop*.95,z-R*.35),
+        new THREE.Vector3(0,s.cy+s.hTop+rise,z-R*.10),
+        new THREE.Vector3(0,s.cy+s.hTop+rise*.45,z+R*.38),
+      ]);
+      carapace.push(tinted(taperedTube(curve,t=>R*.09*(1-.82*t),5,5,.45),1.02-.04*(i%2)));
+      if (ascendant) for (const side of [-1,1]) {
+        const start=sectionPoint(s,side*.92,1.02,new THREE.Vector3());
+        const blade=new THREE.CatmullRomCurve3([start,start.clone().add(new THREE.Vector3(side*R*.28,R*.16,-R*.20)),start.clone().add(new THREE.Vector3(side*R*.62,R*.05,-R*.53))]);
+        carapace.push(tinted(taperedTube(blade,t=>R*.10*(1-.92*t),5,5,.38),1.03));
+      }
+    }
+  }
+  if (ascendant) {
+    // Original AU extension: broad separated side mantle plates on the
+    // extrapolated ancient hull, with rounded tapered surfaces and gaps.
+    // These are structural, not extra unbatched child meshes.
+    for (const side of [-1,1]) {
+      for (let i=0;i<3;i++) {
+        const f=-.25+i*.105, z=zf(f), ss=sectionAt(S,z);
+        const start=sectionPoint(ss,side*1.04,1.0,new THREE.Vector3());
+        const curve=new THREE.CatmullRomCurve3([
+          start,
+          start.clone().add(new THREE.Vector3(side*R*.4,R*.14,L*.02)),
+          start.clone().add(new THREE.Vector3(side*R*.70,R*.08,L*.09)),
+          start.clone().add(new THREE.Vector3(side*R*.64,-R*.08,L*.145)),
+        ]);
+        carapace.push(tinted(new Sweep(curve,.38).sleeve(0,1,8,8,t=>R*.26*(1-.95*t)),1.03-.035*i,'curved'));
+      }
     }
   }
   // Split tail: two tall thin blades with a dark slit between them, over the spinal housing.
@@ -556,7 +587,8 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   const radial = 8;
   for (let i = 0; i < n; i++) {
     const side = i % 2 === 0 ? 1 : -1;
-    const st = stations[Math.floor(i / 2)];
+    const baseStation = stations[Math.floor(i / 2)];
+    const st = ascendant ? { ...baseStation, spread: baseStation.spread * 1.36, drop: baseStation.drop * .72 } : baseStation;
     const th = side * st.th;
     const z = st.z * L;
     const s = sectionAt(S0, z);
@@ -570,8 +602,8 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     const upperEnd = outward.clone().multiplyScalar(R * st.spread).add(new THREE.Vector3(0, -R * 0.1, reach * 0.42));
     // The lower limb angles back inboard so each knee reads as a mechanical bend.
     const lowerEnd = outward.clone().multiplyScalar(-R * st.spread * 0.38).add(new THREE.Vector3(0, -R * st.drop, reach * 0.46));
-    const rootR = R * st.root;
-    const upperR = (t: number) => rootR * (1 - 0.46 * t);
+    const rootR = R * st.root * (destroyer ? 1.03 : ascendant ? 1.09 : 1.02);
+    const upperR = (t: number) => rootR * (1 - 0.46 * t) * (1 + 0.08 * Math.sin(t * Math.PI));
     const lowerR = (t: number) => rootR * 0.52 * (1 - 0.56 * t);
 
     const pivot = new THREE.Group();
@@ -586,11 +618,11 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
       outward.clone().multiplyScalar(R * st.spread * 0.62).add(new THREE.Vector3(0, R * 0.02, reach * 0.15)),
       upperEnd,
     ]);
-    const upper = new Sweep(upperCurve, 0.85);
+    const upper = new Sweep(upperCurve, destroyer ? .95 : .70);
     const upperParts: THREE.BufferGeometry[] = [tinted(upper.sleeve(0, 1, 7, radial, upperR), 0.95, 'round')];
     for (let k = 0; k < 4; k++) {
       const tc = 0.13 + k * 0.215 + (rnd(50 + i, k) - 0.5) * 0.03;
-      upperParts.push(tinted(upper.ring(tc - 0.08, tc + 0.08, radial, upperR, t => 1.22 - 0.1 * (t - tc + 0.08) / 0.16), 1.03 + 0.03 * (k % 2), 'round'));
+      upperParts.push(tinted(upper.ring(tc - 0.08, tc + 0.08, radial, upperR, t => 1.15 - 0.09 * (t - tc + 0.08) / 0.16), 1.03 + 0.03 * (k % 2), 'round'));
     }
     const upperGeom = mergeTinted(upperParts);
     const upperMesh = new THREE.Mesh(upperGeom, m.shell);
@@ -598,7 +630,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     pivot.add(upperMesh);
     staticArms.push(bake(upperGeom, root));
     // Shoulder bearing: a heavy cylindrical hip block half-buried in the hood.
-    const bearing = tinted(cylinderAlong(outward.clone().multiplyScalar(rootR * 0.3), joint, rootR * 0.82, rootR * 1.7, radial), 0.94);
+    const bearing = tinted(cylinderAlong(outward.clone().multiplyScalar(rootR * 0.24), joint, rootR * 0.69, rootR * 1.22, radial), 0.91);
     const bearingMesh = new THREE.Mesh(bearing, m.shell);
     bearingMesh.name = 'reaper-joint';
     pivot.add(bearingMesh);
@@ -627,11 +659,11 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
       lowerEnd.clone().multiplyScalar(0.5).addScaledVector(outward, R * 0.1),
       lowerEnd,
     ]);
-    const lower = new Sweep(lowerCurve, 0.85);
+    const lower = new Sweep(lowerCurve, destroyer ? .95 : .67);
     const lowerParts: THREE.BufferGeometry[] = [tinted(lower.sleeve(0, 1, 6, radial, lowerR), 0.95, 'round')];
     for (let k = 0; k < 3; k++) {
       const tc = 0.18 + k * 0.26 + (rnd(60 + i, k) - 0.5) * 0.03;
-      lowerParts.push(tinted(lower.ring(tc - 0.075, tc + 0.075, radial, lowerR, t => 1.24 - 0.1 * (t - tc + 0.075) / 0.15), 1.04 + 0.02 * (k % 2), 'round'));
+      lowerParts.push(tinted(lower.ring(tc - 0.075, tc + 0.075, radial, lowerR, t => 1.16 - 0.09 * (t - tc + 0.075) / 0.15), 1.04 + 0.02 * (k % 2), 'round'));
     }
     const lowerGeom = mergeTinted(lowerParts);
     const lowerMesh = new THREE.Mesh(lowerGeom, m.shell);
@@ -640,7 +672,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     staticArms.push(bake(lowerGeom, elbowWorld));
     // Mechanical knuckle: a cylinder across the joint axis with two piston rods bridging the bend.
     const knuckleR = upperR(1) * 1.12;
-    const knuckleParts = [tinted(cylinderAlong(new THREE.Vector3(), joint, knuckleR, knuckleR * 2.6, radial), 0.94)];
+    const knuckleParts = [tinted(cylinderAlong(new THREE.Vector3(), joint, knuckleR * .9, knuckleR * 1.72, radial), 0.91)];
     const lowerDir = lowerEnd.clone().normalize();
     const upperDir = upperEnd.clone().normalize();
     for (const sgn of [-1, 1]) {
@@ -832,19 +864,7 @@ export const buildReaperDestroyer = (): BuiltShip => buildReaper({ length: 0.95,
  * The scale is an AU render datum, not an attempt to match a canon mesh.
  */
 export const buildReaperAscendant = (): BuiltShip => {
-  const built = buildReaper({ length: 11, arms: 6, armLengthFactor: .87, bodyRadiusFactor: .105, anchorRadiusFactor: .12, spines: true, tint: 0x692d30 });
-  // Structural ridges communicate a higher engineering generation without
-  // turning the cephalopod Reaper into a conventional starship.
-  const plate = new THREE.MeshStandardMaterial({
-    color: 0x34404c, metalness: .84, roughness: .43, emissive: 0x130405, emissiveIntensity: .08
-  });
-  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(.12, .1, 1.4), plate);
-    strut.position.set(side * (.45 + i * .025), .12, -3.4 + i * 2.1);
-    strut.rotation.y = side * .18;
-    strut.name = 'ascendant-carapace-ridge';
-    built.group.add(strut);
-  }
+  const built = buildReaper({ length: 11, arms: 6, armLengthFactor: .87, bodyRadiusFactor: .105, anchorRadiusFactor: .12, spines: true, tint: 0x692d30, variant: 'ascendant' });
   // The catalogue says 30 km. The base rig normalises a spined Reaper to 24 units (2.4 km), so scale from that,
   // not from the Sovereign's 20: the old 30000/2000 left the Ascendant at 360 units (36 km).
   const scale = 300 / built.lengthUnits;
@@ -859,3 +879,4 @@ export const buildReaperAscendant = (): BuiltShip => {
 
 /** Harbinger: broader hood, longer and more splayed limbs, lateral scythes, dorsal fins, amber illumination. */
 export const buildHarbinger = (): BuiltShip => buildReaper({ length: 13.2, arms: 6, armLengthFactor: 0.8, bodyRadiusFactor: 0.10, anchorRadiusFactor: 0.115, spines: true, tint: 0xffa040, variant: 'harbinger' });
+

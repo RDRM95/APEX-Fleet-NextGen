@@ -12,10 +12,8 @@ describe('surface-fitted refits', () => {
     const bespoke = [
       'alliance_cruiser',
       'alliance_dreadnought',
-      'alliance_omaha',
       'cerberus_cruiser',
       'cerberus_dreadnought',
-      'cerberus_omaha',
       'asari_frigate',
       'asari_cruiser',
       'asari_dreadnought',
@@ -67,3 +65,4 @@ describe('surface-fitted refits', () => {
     }
   });
 });
+

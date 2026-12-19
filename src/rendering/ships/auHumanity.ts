@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at, hexPrism, merge, rot, taperedBox, zCylinder } from '../geometry';
+import { at, hexPrism, merge, rot, taperedBox, taperedTube, zCylinder } from '../geometry';
 import type { BuiltShip } from './types';
 
 /** Original AU stand-ins: these blueprints are inventions, including Skynet's
@@ -63,6 +63,16 @@ function prothean(length: number, capital: boolean): BuiltShip {
       p.windows.push(at(new THREE.BoxGeometry(0.023, 0.011, 0.015), side * 0.09, 0.065, -0.255 + i * 0.085));
     }
   }
+  if (capital) for (const side of [-1,1]) {
+    // Broad, swept mantle plates surround the central monolith.
+    const path=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side*.087,0,-.36),new THREE.Vector3(side*.23,.015,-.21),
+      new THREE.Vector3(side*.24,.026,.02),new THREE.Vector3(side*.15,.012,.35),
+    ]);
+    p.hull.push(taperedTube(path,t=>.062*(1-.82*t),12,8,.48));
+    p.accent.push(taperedTube(path,t=>.018*(1-.75*t),12,6,.32).translate(0,.029,0));
+    for(const z of [-.21,-.06,.09]) p.hullDark.push(at(taperedBox(.19,.023,.04,.78,1),side*.132,.005,z));
+  }
   p.hull.push(at(taperedBox(0.075, capital ? 0.16 : 0.11, 0.15, 0.7, 1), 0, 0.080, -0.22));
   p.accent.push(at(new THREE.BoxGeometry(0.081, 0.012, 0.16), 0, capital ? 0.166 : 0.141, -0.22));
   p.hullDark.push(at(zCylinder(0.025, 0.035, 0.30, 8), 0, -0.009, 0.33));
@@ -84,6 +94,19 @@ function past(length: number, capital: boolean): BuiltShip {
     }
     p.windows.push(at(new THREE.BoxGeometry(0.009, 0.026, 0.35), side * 0.083, 0.025, -0.09));
   }
+  if(capital) {
+    // Separated field vanes: an invented open-frame capital rather than a
+    // cruiser with extra rows of little wings.
+    for(const side of [-1,1]){
+      const curve=new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side*.07,.01,-.38),new THREE.Vector3(side*.32,.015,-.23),
+        new THREE.Vector3(side*.34,0,.12),new THREE.Vector3(side*.12,.01,.35),
+      ]);
+      p.hull.push(taperedTube(curve,t=>.055*(.9-.6*t),14,8,.5));
+      p.accent.push(taperedTube(curve,t=>.011*(1-.6*t),14,6,.5).translate(0,.028,0));
+    }
+    p.hullDark.push(at(hexPrism(.14,.30,.58),0,-.017,0));
+  }
   p.hull.push(at(hexPrism(0.07, 0.18, 0.6), 0, capital ? 0.078 : 0.057, -0.21));
   p.accent.push(at(taperedBox(0.036, 0.033, 0.38, 0.16, 1), 0, 0.012, 0.29));
   p.engine.push(at(zCylinder(0.021, 0.021, 0.008, 10), 0, 0.007, 0.48));
@@ -101,6 +124,14 @@ function player(length: number, capital: boolean): BuiltShip {
       p.hullDark.push(at(new THREE.BoxGeometry(0.022, 0.018, 0.035), side * 0.10, 0.032, -0.23 + i * 0.10));
       p.windows.push(at(new THREE.BoxGeometry(0.018, 0.009, 0.016), side * 0.056, 0.049, -0.20 + i * 0.075));
     }
+  }
+  if(capital) for(const side of [-1,1]){
+    // Modular command dreadnought with broad rear armour and a detached
+    // drive-support nacelle joined by short structural crosspieces.
+    p.hull.push(at(rot(taperedBox(.13,.09,.67,.30,1),0,side*-.12,0),side*.20,-.018,-.035));
+    p.hullDark.push(at(rot(taperedBox(.048,.07,.50,.3,.94),0,side*-.12,0),side*.22,.015,-.08));
+    p.accent.push(at(new THREE.BoxGeometry(.016,.007,.31),side*.237,.053,-.12));
+    for(const z of [-.22,.015]) p.hullDark.push(at(new THREE.BoxGeometry(.17,.023,.04),side*.13,-.014,z));
   }
   p.hull.push(at(taperedBox(0.10, 0.045, 0.22, 0.75, 1), 0, 0.064, -0.22));
   p.accent.push(at(new THREE.BoxGeometry(0.074, 0.008, 0.13), 0, 0.090, -0.22));
@@ -123,6 +154,16 @@ function skynet(length: number, capital: boolean): BuiltShip {
     }
     p.hull.push(at(rot(taperedBox(0.036, 0.025, 0.25, 0.1, 1), 0, side * 0.5, 0), side * 0.18, 0.009, 0.20));
   }
+  if(capital) for(const side of [-1,1]){
+    // A skeletal machine carrier: large exterior frames and voids around
+    // the segmented central structure, rather than an enlarged hunter.
+    p.hullDark.push(at(rot(taperedBox(.055,.067,.74,.55,1),0,side*.10,0),side*.238,-.01,-.02));
+    for(const z of [-.32,-.16,.0,.16,.30]){
+      p.hull.push(at(new THREE.BoxGeometry(.205,.026,.032),side*.145,.016,z));
+      p.accent.push(at(new THREE.BoxGeometry(.032,.014,.034),side*.251,.029,z));
+    }
+    p.hull.push(at(rot(taperedBox(.07,.038,.24,.38,1),0,side*.4,0),side*.205,-.033,.35));
+  }
   p.hull.push(at(taperedBox(0.19, 0.11, 0.13, 0.75, 1), 0, 0, 0.32));
   for (const x of [-0.052, 0, 0.052]) p.windows.push(at(new THREE.SphereGeometry(0.018, 8, 6), x, 0.025, 0.39));
   p.engine.push(at(zCylinder(0.022, 0.022, 0.012, 10), 0, -0.037, 0.48));
@@ -137,3 +178,4 @@ export const buildPlayerCivCruiser = (): BuiltShip => player(7, false);
 export const buildPlayerCivDreadnought = (): BuiltShip => player(12, true);
 export const buildSkynetHunter = (): BuiltShip => skynet(3.2, false);
 export const buildSkynetHarvester = (): BuiltShip => skynet(12, true);
+

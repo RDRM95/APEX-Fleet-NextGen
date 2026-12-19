@@ -557,14 +557,7 @@ const cerberus = new Map([
   [white, 0xffe0bb],
   [water, 0x482e1f],
 ]);
-const blackFleet = new Map([
-  [blue, 0xc28a42],
-  [navy, 0x654723],
-  [frost, 0x686e79],
-  [snow, 0xbbb7b0],
-  [water, 0x233041],
-  [ice, 0x9ed5fb],
-]);
+
 
 export function allianceRefit(id: string, ship: BuiltShip, k: RefitKit): boolean {
   const relief = new Relief();
@@ -577,17 +570,14 @@ export function allianceRefit(id: string, ship: BuiltShip, k: RefitKit): boolean
     case 'cerberus_dreadnought':
       capital(relief, false);
       break;
-    case 'alliance_omaha':
-    case 'cerberus_omaha':
-      capital(relief, true);
-      break;
     default:
       return false;
   }
   relief.emit(
     k,
     ship.lengthUnits / 1000,
-    id === 'cerberus_omaha' ? blackFleet : id.startsWith('cerberus_') ? cerberus : undefined,
+    id.startsWith('cerberus_') ? cerberus : undefined,
   );
   return true;
 }
+

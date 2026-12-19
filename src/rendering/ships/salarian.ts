@@ -123,6 +123,15 @@ export function buildSalarianCruiser(): BuiltShip {
   slenderBody(parts, L, R, 0.7);
   const pods = outriggers(parts, L, R, 1.8, 1.0, 0.15);
   sensorBlisters(parts, L, R, 5);
+  for (const side of [-1,1]) {
+    const sail=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side*R*.71,R*.08,L*.24),
+      new THREE.Vector3(side*L*.14,R*.16,L*.07),
+      new THREE.Vector3(side*L*.21,-R*.03,-L*.24),
+    ]);
+    parts.hull.push(taperedTube(sail,t=>R*.36*(1-.75*t),9,7,.35));
+    parts.accent.push(taperedTube(sail,t=>R*.06*(1-.75*t),9,5,.55).translate(0,R*.14,0));
+  }
   parts.hullDark.push(at(zCylinder(0.06, 0.09, 0.9, 12), 0, -0.05, L * 0.5 - 0.35));
   parts.accent.push(at(zCylinder(0.11, 0.11, 0.12, 12), 0, -0.05, L * 0.5 - 0.8));
   return assemble(parts, 'salarian', [new THREE.Vector3(0, 0, -L * 0.5), ...pods], L, new THREE.Vector3(0, -0.05, L * 0.5 + 0.2), GLOW);
@@ -137,8 +146,21 @@ export function buildSalarianDreadnought(): BuiltShip {
   const pods = outriggers(parts, L, R, 3.0, 1.7, 0.25);
   const pods2 = outriggers(parts, L * 0.8, R * 0.75, 2.0, 1.15, -0.5);
   sensorBlisters(parts, L, R, 8);
+  for (const side of [-1,1]) {
+    const arc=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side*R*.75,-R*.04,-L*.36),
+      new THREE.Vector3(side*L*.25,R*.15,-L*.20),
+      new THREE.Vector3(side*L*.28,R*.24,L*.02),
+      new THREE.Vector3(side*L*.17,R*.2,L*.31),
+      new THREE.Vector3(side*R*.45,R*.08,L*.43),
+    ]);
+    parts.hull.push(taperedTube(arc,t=>R*.50*(.72+.28*Math.sin(t*Math.PI))*(1-.82*t),14,9,.40));
+    parts.hullDark.push(taperedTube(arc,t=>R*.10*(1-.80*t),12,6,.65).translate(0,-R*.12,0));
+    parts.accent.push(taperedTube(arc,t=>R*.047*(1-.7*t),12,5,.55).translate(0,R*.16,0));
+  }
   parts.hullDark.push(at(zCylinder(0.12, 0.17, 1.6, 14), 0, -0.08, L * 0.5 - 0.6));
   parts.accent.push(at(zCylinder(0.2, 0.2, 0.18, 14), 0, -0.08, L * 0.5 - 1.4));
   for (let i = 0; i < 6; i++) parts.windows.push(at(new THREE.BoxGeometry(0.4, 0.03, 0.08), 0, 0.5 - i * 0.03, -2.2 + i * 0.5));
   return assemble(parts, 'salarian', [new THREE.Vector3(0, 0, -L * 0.5), ...pods, ...pods2], L, new THREE.Vector3(0, -0.08, L * 0.5 + 0.3), GLOW);
 }
+

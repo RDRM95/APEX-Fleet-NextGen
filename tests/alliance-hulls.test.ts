@@ -261,10 +261,8 @@ describe('Alliance line hulls', () => {
     expect(pale).toBeGreaterThan(3 * dark);
   });
 
-  /**
-   * The AU capital ships. The owner asked that they be "like the template one but scaled up": each is the line
-   * dreadnought's hull at its own length, drawn in a finer grain, and told apart by its fittings.
-   */
+  /** The AU classes keep the same catalogue identities, lengths and drive counts,
+   * but must no longer be scaled versions of the line dreadnought. */
   const AU = [
     { name: 'Omaha', build: buildAllianceOmaha, length: 18, drives: 6 },
     { name: 'Aegis', build: buildAllianceAegis, length: 16.5, drives: 6 },
@@ -273,61 +271,69 @@ describe('Alliance line hulls', () => {
     { name: 'Cerberus Omaha', build: buildCerberusOmaha, length: 18, drives: 6 },
   ] as const;
 
-  it.each(AU)('the $name is the line dreadnought scaled up: the same three bodies, finer detail, more drives', ({ build, length, drives }) => {
-    const ship = build(), line = buildAllianceDreadnought();
+  it.each(AU)('$name retains catalogue scale and five merged materials with valid attachment points', ({ build, length, drives }) => {
+    const ship = build();
     expect(ship.lengthUnits).toBe(length);
     expect(size(ship).z).toBeGreaterThan(length * 0.985);
     expect(size(ship).z).toBeLessThanOrEqual(length * 1.005);
     expect(meshes(ship).map(m => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
-    for (const mesh of meshes(ship)) expect(mesh.geometry.getAttribute('position').count).toBeLessThan(10000);
+    expect(triangles(ship)).toBeLessThan(length === 52 ? 6100 : 5000);
+    const box = new THREE.Box3().setFromObject(ship.group).expandByScalar(length*.005);
     expect(ship.engineNodes).toHaveLength(drives);
-    for (const node of ship.engineNodes) expect(node.z / length).toBeLessThan(-0.44);
+    for (const node of ship.engineNodes) {
+      expect(node.z / length).toBeLessThan(-0.44);
+      expect(box.containsPoint(node)).toBe(true);
+      expect(ship.engineNodes.some(other => Math.abs(other.x + node.x) < 1e-6 && Math.abs(other.y - node.y) < 1e-6 && Math.abs(other.z - node.z) < 1e-6)).toBe(true);
+    }
     expect(ship.muzzle!.z / length).toBeGreaterThan(0.45);
-    // The template's three bodies: pale armour on the centre line above, keel hulls outboard and below it.
-    const upper = armour(ship, 'hull', 0, 0.04), keels = armour(ship, 'hull', 0.062, 1);
-    expect(upper.high).toBeGreaterThan(0.08);
-    expect(keels.high).toBeLessThan(upper.high - 0.05);
-    expect(keels.low).toBeLessThan(-0.04);
-    expect(keels.bow).toBeGreaterThan(0.36);
-    const s = size(ship), l = size(line);
-    expect(s.x / s.z).toBeGreaterThan(l.x / l.z * 0.8);
-    expect(s.x / s.z).toBeLessThan(l.x / l.z * 1.2);
-    // Finer grain: more ports than the template, each a smaller share of the hull.
-    const ports = (b: BuiltShip) => b.group.getObjectByName('windows') as THREE.Mesh<THREE.BufferGeometry>;
-    expect(ports(ship).geometry.getAttribute('position').count).toBeGreaterThan(ports(line).geometry.getAttribute('position').count * 1.5);
-    expect(triangles(ship)).toBeGreaterThan(triangles(line));
+    expect(box.containsPoint(ship.muzzle!)).toBe(true);
+    for (const mesh of meshes(ship)) {
+      for (const name of ['position', 'normal']) expect(Array.from(mesh.geometry.getAttribute(name).array).every(Number.isFinite)).toBe(true);
+    }
   });
 
-  it('the AU capital ships are told apart by their fittings', () => {
-    const [omaha, aegis, valkyrie, titan, black] = AU.map(a => a.build());
-    // The Aegis carries a flagship's bridge forward; the others a citadel aft of amidships.
+  // Orthographic plan and side silhouette measurements at multiple stations
+  // use only structural geometry, so markings cannot pass this regression test.
+  const profile = (ship: BuiltShip): number[] => {
+    const out: number[] = [];
+    for (const z of [-.4,-.28,-.12,.04,.20,.34,.44]) {
+      let width=0, low=Infinity, high=-Infinity;
+      for (const mesh of meshes(ship).filter(m=>m.name==='hull'||m.name==='hullDark')) {
+        const p=mesh.geometry.getAttribute('position'), L=ship.lengthUnits;
+        for (let i=0;i<p.count;i+=3) for (let e=0;e<3;e++) {
+          const a=i+e, b=i+(e+1)%3, za=p.getZ(a)/L, zb=p.getZ(b)/L;
+          if ((za-z)*(zb-z)>0||za===zb) continue;
+          const t=(z-za)/(zb-za);
+          width=Math.max(width,Math.abs(THREE.MathUtils.lerp(p.getX(a),p.getX(b),t)/L));
+          const y=THREE.MathUtils.lerp(p.getY(a),p.getY(b),t)/L;
+          low=Math.min(low,y);high=Math.max(high,y);
+        }
+      }
+      out.push(width,high-low);
+    }
+    return out;
+  };
+
+  it('the AU capitals remain distinct shapes at reduced LOD, even when normalized to equal lengths', () => {
+    const profiles=[buildAllianceDreadnought(),...AU.map(a=>a.build())].map(profile);
+    for (let i=0;i<profiles.length;i++) for (let j=i+1;j<profiles.length;j++) {
+      const rms=Math.sqrt(profiles[i].reduce((sum,p,k)=>sum+(p-profiles[j][k])**2,0)/profiles[i].length);
+      expect(rms).toBeGreaterThan(.025);
+    }
+  });
+
+  it('class roles have distinct large-scale silhouettes, not merely different fittings', () => {
+    const [omaha,aegis,valkyrie,titan,black]=AU.map(a=>a.build());
     expect(crownStation(aegis)).toBeGreaterThan(0);
-    for (const ship of [omaha, valkyrie, titan, black]) expect(crownStation(ship)).toBeLessThan(-0.1);
-    // The Valkyrie's keels end in heavy lance rails; the others' in the line's thin gun rails.
-    const railWidth = (ship: BuiltShip): number => {
-      const p = (ship.group.getObjectByName('hullDark') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position'), L = ship.lengthUnits;
-      let low = Infinity, high = -Infinity;
-      for (let i = 0; i < p.count; i++) if (p.getZ(i) / L > 0.47 && p.getX(i) / L > 0.04) { low = Math.min(low, p.getX(i) / L); high = Math.max(high, p.getX(i) / L); }
-      return high - low;
-    };
-    expect(railWidth(valkyrie)).toBeGreaterThan(railWidth(omaha) * 2);
-    // The Omaha's gun is the heaviest for its length, bare forward of its cradle; the Titan's lance runs the ship's length.
-    const barrel = (ship: BuiltShip) => armour(ship, 'hullDark', 0, 0.02);
-    expect(barrel(titan).stern).toBeLessThan(-0.4);
-    const heavy = (ship: BuiltShip): number => {
-      const p = (ship.group.getObjectByName('hullDark') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position'), L = ship.lengthUnits;
-      let r = 0;
-      for (let i = 0; i < p.count; i++) if (p.getZ(i) / L > 0.455 && Math.abs(p.getX(i)) / L < 0.03) r = Math.max(r, Math.abs(p.getX(i)) / L);
-      return r;
-    };
-    expect(heavy(omaha)).toBeGreaterThan(heavy(aegis) * 1.15);
-    // The Titan is the narrowest for its length and the only one with ten drives.
-    expect(size(titan).x / 52).toBeLessThan(size(omaha).x / 18 * 0.9);
-    // The Black Fleet Omaha is the Omaha's hull in dark plating with Cerberus's strakes.
-    const dark = (ship: BuiltShip) => (ship.group.getObjectByName('hullDark') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position').count;
-    expect(dark(black)).toBeGreaterThan(dark(omaha));
+    const normalized=(ship: BuiltShip)=>size(ship).divideScalar(ship.lengthUnits);
+    expect(normalized(titan).x).toBeGreaterThan(normalized(omaha).x*1.25);
+    expect(normalized(titan).y).toBeGreaterThan(normalized(omaha).y*1.25);
+    expect(normalized(aegis).x).toBeGreaterThan(normalized(valkyrie).x*1.25);
+    // The command hull concentrates its beam aft; the NOVA hull keeps its split prow.
+    expect(profile(aegis)[0]).toBeGreaterThan(profile(aegis)[12]*5);
+    expect(profile(valkyrie)[12]).toBeGreaterThan(profile(aegis)[12]*3);
+    expect(normalized(black).y).toBeLessThan(normalized(omaha).y*.9);
     const shade = (ship: BuiltShip) => ((ship.group.getObjectByName('hull') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHSL({ h: 0, s: 0, l: 0 }).l;
-    expect(shade(black)).toBeLessThan(shade(omaha) - 0.1);
-    expect(black.group.name).not.toBe(omaha.group.name);
+    expect(shade(black)).toBeLessThan(shade(omaha)-.1);
   });
 });
