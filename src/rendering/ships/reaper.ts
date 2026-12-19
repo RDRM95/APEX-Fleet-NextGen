@@ -314,7 +314,7 @@ function blade(ribs: Scute[], across: THREE.Vector3, tone = 1): THREE.BufferGeom
 export function buildReaper(opts: ReaperOpts): BuiltShip {
   const base = paletteFor('reaper');
   const m = reaperMaterials();
-  // Harbinger alone uses amber illumination; never mutate the shared palette.
+  // Harbinger alone uses amber illumination. Never mutate the shared palette.
   const p = opts.tint ? { ...base, engine: base.engine.clone(), windows: base.windows.clone() } : base;
   if (opts.tint) { p.engine.color.setHex(opts.tint); p.engine.emissive.setHex(opts.tint); p.windows.color.setHex(opts.tint); p.windows.emissive.setHex(opts.tint); }
   const L = opts.length;
@@ -403,9 +403,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     return 1 - 0.22 * ang * zf;
   };
   const hullGeom = tinted(loft(S, destroyer ? zf(-0.323) : aftZ, 0.272 * L, 28, 20, recess), pt => 1.03 - 0.07 * smooth(-R, R, -pt.y), false);
-  const hullMesh = new THREE.Mesh(hullGeom, m.hull);
-  hullMesh.name = 'hull';
-  group.add(hullMesh);
+  const core = [hullGeom];
 
   const carapace: THREE.BufferGeometry[] = [];
   const dark: THREE.BufferGeometry[] = [];
@@ -479,7 +477,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
       stations.map(([z, x, y, w, d]): Scute => [new THREE.Vector3(side * R * x, R * y, zf(z)), w * R, d * R]), across, tone);
     if (destroyer) {
       // Two prongs and a swept back, chipped lower spur, v2 REF-024.
-      carapace.push(plate([
+      core.push(plate([
         [-0.492, 0.131, 0.012, 0.060, 0.086], [-0.39, 0.166, 0.43, 0.081, 0.15],
         [-0.29, 0.245, 0.88, 0.16, 0.24], [-0.18, 0.44, 1.16, 0.34, 0.33],
         [-0.04, 0.78, 0.82, 0.51, 0.35], [0.066, 0.87, 0.39, 0.33, 0.24],
@@ -511,23 +509,27 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
       carapace.push(plate(crest, harbinger ? 0.92 : 1.17, new THREE.Vector3(1, -0.39 * side, 0)));
     }
   }
+  // On a destroyer the pair of prongs is the structural tail. Both
+  // prongs share the hull batch, leaving the centreline open to space.
+  const hullMesh = new THREE.Mesh(core.length === 1 ? hullGeom : mergeTinted(core), m.hull);
+  hullMesh.name = 'hull';
+  group.add(hullMesh);
   // Split tail: two tall thin blades with a dark slit between them, over the spinal housing.
   if (!destroyer) {
-  const at0 = sectionAt(S, tineZ), bladeTop = at0.hTop * 1.06 + at0.cy;
-  for (const side of [-1, 1]) {
-    const tine: Section[] = [
-      sec(aftZ - R * 0.02, R * 0.014, R * 0.06, R * 0.02, { nTop: 3, nBot: 3, cx: side * R * 0.05 }),
-      sec((aftZ + tineZ) / 2, R * 0.04, bladeTop * 0.62, R * 0.07, { nTop: 3, nBot: 3, cx: side * R * 0.11 }),
-      sec(tineZ, R * 0.06, bladeTop, R * 0.1, { nTop: 3, nBot: 3, cx: side * R * 0.19 }),
-    ];
-    carapace.push(tinted(loft(tine, tine[0].z, tineZ, 3, 8, 1), side > 0 ? 1.08 : 1.03));
-  }
-  dark.push(tinted(loft([
-    sec(aftZ, R * 0.02, R * 0.03, R * 0.02),
-    sec((aftZ + tineZ) / 2, R * 0.085, bladeTop * 0.44, R * 0.1, { nTop: 3, nBot: 2.5 }),
-    sec(tineZ + L * 0.012, R * 0.15, bladeTop * 0.8, R * 0.13, { nTop: 3, nBot: 2.5 }),
-  ], aftZ, tineZ + L * 0.012, 3, 8, 1), 0.96));
-
+    const at0 = sectionAt(S, tineZ), bladeTop = at0.hTop * 1.06 + at0.cy;
+    for (const side of [-1, 1]) {
+      const tine: Section[] = [
+        sec(aftZ - R * 0.02, R * 0.014, R * 0.06, R * 0.02, { nTop: 3, nBot: 3, cx: side * R * 0.05 }),
+        sec((aftZ + tineZ) / 2, R * 0.04, bladeTop * 0.62, R * 0.07, { nTop: 3, nBot: 3, cx: side * R * 0.11 }),
+        sec(tineZ, R * 0.06, bladeTop, R * 0.1, { nTop: 3, nBot: 3, cx: side * R * 0.19 }),
+      ];
+      carapace.push(tinted(loft(tine, tine[0].z, tineZ, 3, 8, 1), side > 0 ? 1.08 : 1.03));
+    }
+    dark.push(tinted(loft([
+      sec(aftZ, R * 0.02, R * 0.03, R * 0.02),
+      sec((aftZ + tineZ) / 2, R * 0.085, bladeTop * 0.44, R * 0.1, { nTop: 3, nBot: 2.5 }),
+      sec(tineZ + L * 0.012, R * 0.15, bladeTop * 0.8, R * 0.13, { nTop: 3, nBot: 2.5 }),
+    ], aftZ, tineZ + L * 0.012, 3, 8, 1), 0.96));
   }
 
   // Under the mantle: the folded arms along the belly, each from a bearing at the flank, lying forward and inward
@@ -818,10 +820,12 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   // --- Weapon aperture: the single dominant emitter in a dark faceted cowl, lower-forward.
   const eyeZ = L * 0.2;
   const eyeY = -A * 0.85;
-  const cowl = tinted(zCylinder(A * 0.30, A * 0.38, A * 0.32, 8), 0.95);
+  const cowl = tinted(zCylinder(A * 0.30, A * 0.38, A * 0.32, 12, true), 0.95);
   cowl.translate(0, eyeY, eyeZ - A * 0.01);
-  dark.push(cowl);
-  const lensGeom = new THREE.SphereGeometry(A * 0.2, 14, 10);
+  // Leave the lens visible even when the high-detail iris is culled.
+  const trim = new THREE.RingGeometry(A * 0.148, A * 0.3, 12);
+  dark.push(cowl, tinted(trim.translate(0, eyeY, eyeZ + A * 0.15), 0.94));
+  const lensGeom = new THREE.SphereGeometry(A * 0.2, 12, 7);
   lensGeom.scale(1, 1, 0.55);
   const eye = new THREE.Mesh(lensGeom, p.engine);
   eye.position.set(0, eyeY, eyeZ);
@@ -871,17 +875,27 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     const length = (central ? 0.335 : destroyer ? 0.221 : 0.113) * L * (1 - 0.093 * Math.abs(i - 2));
     const spread = Math.cos(a) * A;
     const point = (z: number, x: number, y: number) =>
-      new THREE.Vector3(spread * x, -A * (y + (central ? 1.17 * Math.sin(z * 1.95) : 0)), z * length);
-    const thickness = central ? 0.165 : destroyer ? 0.134 : 0.11;
+      new THREE.Vector3(spread * x, -A * (y + (central ? 1.02 * Math.sin(z * 1.98) + 0.174 : 0)), z * length);
+    const thickness = central ? 0.142 : destroyer ? 0.134 : 0.11;
     const axis = new THREE.Vector3(-1, -0.33 * Math.cos(a), 0).normalize();
     const mandible = (nodes: number[][], tone: number) => blade(nodes.map(([z, x, y, w, d]): Scute =>
       [point(z, x, y), w * A * thickness, d * A * thickness]), axis, tone);
-    const feeler = new THREE.Mesh(mergeTinted([
-      mandible([[0, 0, 0.057, 0.74, 0.63], [0.22, 0.22, 0.255, 1, 0.77],
+    const feelerParts = [
+      mandible([[0, 0, central ? -0.142 : 0.057, 0.74, 0.63], [0.22, 0.22, 0.255, 1, 0.77],
         [0.48, 0.28, 0.32, 0.65, 0.7]], 0.62),
       mandible([[0.406, 0.27, 0.303, 0.53, 0.6], [0.56, 0.319, 0.32, 0.91, 0.79],
         [0.791, 0.217, 0.28, 0.62, 0.59], [1, 0.02, 0.157, 0.046, 0.045]], 1.21),
-    ]), m.shell);
+    ];
+    if (central) {
+      // A narrow cleft on the central palp, carried by the same hinge.
+      for (const side of [-1, 1]) {
+        const fork = (z: number, x: number, y: number) => point(z, 0, y).addScaledVector(new THREE.Vector3(side, 0, 0), A * x);
+        feelerParts.push(blade([[fork(0.24, 0.055, 0.254), A * 0.058, A * 0.082],
+          [fork(0.51, 0.192, 0.247), A * 0.081, A * 0.083], [fork(0.8, 0.155, 0.228), A * 0.043, A * 0.058],
+          [fork(0.91, 0.071, 0.156), A * 0.006, A * 0.008]], axis, 0.82));
+      }
+    }
+    const feeler = new THREE.Mesh(mergeTinted(feelerParts), m.shell);
     feeler.name = 'reaper-mandible-tip';
     jointGroup.add(feeler);
     group.add(jointGroup);

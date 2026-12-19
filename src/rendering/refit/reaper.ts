@@ -208,7 +208,7 @@ function iris(eye: T.Vector3, radius: number, light: number, paint: Pigment): vo
         point(s, r0, z0);
       }
     };
-    // The original glass sits behind a capped cylinder. Carry the lens to
+    // The original glass sits inside an open collar. Carry the lens to
     // the cowl face, leaving all four shutter sweeps in front of the glass.
     arc(0, Math.PI / 2, 0, 0.052, 0.17, 0.165, light === 0xffa336 ? 0xffe28a : 0xff5840, true);
     arc(0, Math.PI / 2, 0.052, 0.118, 0.165, 0.154, light, true);
@@ -313,6 +313,64 @@ export function reaperRefit(id: string, ship: BuiltShip, k: RefitKit): boolean {
   return true;
 }
 
+/** Recessed facial laminate. u goes from the sagittal split to the hinge
+ * and v goes down the face. Coordinates are in emitter radii, so the same
+ * construction clears the lower shutter and the gold lenses on Harbinger. */
+function mask(id: string, eye: T.Vector3, r: number, paint: Pigment, colours: number[]) {
+  const high = id === 'harbinger';
+  const narrow = id === 'reaper_destroyer' || id === 'axiom_warden';
+  const au = id === 'reaper_ascendant';
+  const gleam = high ? 0xf5b140 : au ? 0xf24b49 : narrow ? 0x98ddff : 0x61afe5;
+  const rows = high ? 3 : au ? 5 : narrow ? 2 : 4;
+  for (const side of [-1, 1]) {
+    const project = (u: number, v: number, relief: number) => {
+      const x = (0.021 + 0.60 * u) * (1 - v * (narrow ? 0.31 : 0.14));
+      const y = 0.105 - v * (high ? 0.561 : 0.706) + (high ? 0.046 : 0.125) * u;
+      const top = 0.274 * (eye.z / 0.2);
+      const z = 0.101 - u * u * (narrow ? 0.18 : 0.26) - 0.151 * v * v - (narrow ? 0.061 : 0.012) * v;
+      return new T.Vector3(side * r * x, y * r, top + (z + relief) * r);
+    };
+    // Both halves face forward, including the edge-on bevel returns.
+    const patch = (colour: number, vertices: Vertex[], lit = false) => {
+      const out = paint(colour, lit);
+      const poly = vertices.map(([x, y, h]) => project(x, y, h));
+      if (side > 0) poly.reverse();
+      for (let i = 1; i < poly.length - 1; i++) {
+        for (const p of [poly[0], poly[i], poly[i + 1]]) out.push(p.x, p.y, p.z);
+      }
+    };
+    for (let i = 0; i < rows; i++) {
+      const a = i / rows, b = (i + 0.97) / rows, inset = (b - a) * 0.085;
+      const heel = (i % 2 ? 0.055 : 0.018);
+      const shape: Vertex[] = [
+        [heel, a, -0.043], [0.73, a, -0.043], [1, a + 2 * inset, -0.043],
+        [0.91, b - inset, -0.043], [0.22, b, -0.043], [heel, b - 2 * inset, -0.043],
+      ];
+      const face = shape.map(([u, v]): Vertex => [u * 0.948 + 0.024, v * 0.86 + 0.07 * (a + b), 0.014]);
+      for (let j = 0; j < shape.length; j++) {
+        const k = (j + 1) % shape.length;
+        patch(j < 2 ? bevel : j === 3 ? shadow : oxide, [shape[j], shape[k], face[k], face[j]]);
+      }
+      patch(colours[(i * 3 + 1) % colours.length], face);
+      const slot = (u: number, end: number, f: number, h: number, colour: number, lit = false) => {
+        const v = a + f / rows;
+        patch(colour, [[u, v, 0.025], [end, v - inset, 0.026], [end - 0.035, v - inset + h, 0.026],
+          [u + 0.032, v + h, 0.025]], lit);
+      };
+      slot(0.125, 0.83, 0.41, inset * 2.65, 0x0a101a);
+      slot(0.165, 0.52, 0.64, inset * 0.49, 0x72889c);
+      if (high && i === 1) {
+        slot(0.122, 0.361, 0.36, inset * 2.74, 0xff8d12, true);
+        slot(0.15, 0.316, 0.4, inset * 1.67, 0xffeeac, true);
+      } else if (narrow || au || i === 2) {
+        for (let k = 0; k < (narrow ? 3 : 2); k++) {
+          slot(0.217 + 0.165 * k, 0.323 + 0.165 * k, 0.47 - 0.02 * k, inset * 1.32, gleam, true);
+        }
+      }
+    }
+  }
+}
+
 function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix4): boolean {
   const model = ship.group.getObjectByName('reaper-model-root');
   const shell = model?.getObjectByName('carapace') as T.Mesh | undefined;
@@ -380,6 +438,7 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
       face.strip(0x495461, 0.205, 0.67, 0.61, 0.074, 0.95);
     }
   }
+  mask(id, eye.position, R, paint, armour);
   iris(eye.position, R, colour, paint);
   if (id === 'harbinger') harbingerEyes(eye.position, R, paint);
   return true;
