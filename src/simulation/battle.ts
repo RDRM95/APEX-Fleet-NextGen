@@ -135,6 +135,7 @@ export class BattleSimulation implements AiContext {
   readonly openingVolleys = new OpeningVolleyCoordinator();
   private separationField?: SeparationField;
   private weaponTargetField?: WeaponTargetField;
+  private projectileField?: ProjectileBroadphase;
   private capitalsOnField: { tick: number; A?: boolean; B?: boolean } = { tick: -1 };
   private readonly mountReaches = new Map<string, number>();
   private readonly missileNear = { tick: -1, shipId: '', reach: 0, scanned: 0, found: false };
@@ -344,6 +345,8 @@ export class BattleSimulation implements AiContext {
           facing: (hp.facing * Math.PI) / 180,
           beamRemaining: 0,
           beamHit: false,
+          beamTargetId: undefined, beamLocalHit: undefined, beamGlance: undefined,
+          beamEnd: undefined, beamStart: undefined,
           ammo: def.magazine,
           burstLeft: def.burst?.shots,
           burstRecover: 0,
@@ -395,6 +398,15 @@ export class BattleSimulation implements AiContext {
       stats: { damageDealt: 0, damageTaken: 0, shotsFired: 0, hits: 0, kills: 0 },
       pointValue: cls.pointValue,
       carrierId,
+      // Allocate the optional state in the same order on every hull. Otherwise each
+      // combination of deployment, engagement, damage and commands creates its own
+      // object layout, slowing down reads in all the inner loops.
+      engineThrust: undefined, inertialCoast: undefined, hangar: undefined,
+      targetId: undefined, targetLockUntil: undefined, engagementMode: undefined,
+      openingSlot: undefined, firingOffset: undefined, firingTargetId: undefined,
+      firstShotAt: undefined, destroyedAt: undefined, rearming: undefined,
+      rearmTimer: undefined, stationTimer: undefined, forcedTargetId: undefined,
+      escortId: undefined, command: undefined,
     };
     if (cls.fighterComplement) {
       const asked = cls.fighterComplement.classId === 'reaper_oculus' && spec.oculus !== undefined;
@@ -757,7 +769,9 @@ export class BattleSimulation implements AiContext {
       : new SeparationField(this.ships, this.shipById);
     // Snapshot targets before the per-ship move/fire loop, with a movement
     // allowance so targets entering range mid-tick remain eligible.
-    this.weaponTargetField = new WeaponTargetField(this.ships, dt, CLOSING_SPRINT);
+    this.weaponTargetField = this.weaponTargetField
+      ? this.weaponTargetField.refresh(this.ships, dt, CLOSING_SPRINT)
+      : new WeaponTargetField(this.ships, dt, CLOSING_SPRINT);
     this.packPositions();
     // The side lists are this.ships in order, less the hulls that were gone when the tick began, so one cursor a
     // side finds each hull's place in its list as the pass reaches it.
@@ -768,7 +782,9 @@ export class BattleSimulation implements AiContext {
       if (ship.side === 'A') { if (listA[cursorA] === ship) place = cursorA++; }
       else if (listB[cursorB] === ship) place = cursorB++;
       if (!ship.alive || ship.escaped) continue;
-      ship.prevPos = clone(ship.pos);
+      // advanceMotion replaces position every fixed tick. Retain the old
+      // position for interpolation, even during coast or stationary arrival.
+      ship.prevPos = ship.pos;
       ship.prevHeading = clone(ship.heading);
       const fleet = this.fleets.get(ship.fleetId)!;
       ship.aiTimer -= dt;
@@ -784,14 +800,16 @@ export class BattleSimulation implements AiContext {
       this.updateMovement(ship, fleet, dt);
       if (place >= 0) { const out = this.packed[ship.side]; out[3 * place] = ship.pos.x; out[3 * place + 1] = ship.pos.y; out[3 * place + 2] = ship.pos.z; }
       this.updateHousekeeping(ship, dt);
-      this.updateCarrier(ship, fleet, dt);
+      if (ship.hangar) this.updateCarrier(ship, fleet, dt);
       this.updateWeapons(ship, fleet, dt);
     }
     this.packedLive = false;
 
     // Build after ship movement: every projectile sees current target positions.
-    const projectileField = this.projectiles.length ? new ProjectileBroadphase(this.ships) : undefined;
-    this.updateProjectiles(dt, projectileField);
+    if (this.projectiles.length) {
+      this.projectileField = this.projectileField?.refresh(this.ships) ?? new ProjectileBroadphase(this.ships);
+      this.updateProjectiles(dt, this.projectileField);
+    }
     this.updateMissiles(dt);
     for (const f of this.flashes) f.ttl -= dt;
     this.flashes = this.flashes.filter((f) => f.ttl > 0);
@@ -960,6 +978,10 @@ export class BattleSimulation implements AiContext {
 
   private updateWeapons(ship: ShipState, fleet: FleetState, dt: number): void {
     const wpnFactor = 0.4 + 0.6 * ship.subsystems.weapons;
+    // All mounts act at the same hull position. A negative broad-phase query
+    // covers every shorter range on this ship. Missiles are tested separately.
+    let emptyRange = -1, envelope = -1;
+    const field = this.weaponTargetField;
     for (const w of ship.weapons) {
       // Active beams deal damage over time.
       if (w.beamRemaining > 0) {
@@ -1003,6 +1025,16 @@ export class BattleSimulation implements AiContext {
       if (fleet.orders.order === 'retreat' && ship.role !== 'fighter' && w.def.arc < 180) continue;
       // Under the player's order to fire down a line, a piercing gun fires down that line and at nothing else.
       if (ship.command?.kind === 'line' && w.def.pierce) { this.fireDownLine(ship, fleet, w, ship.command.point); continue; }
+      if (field) {
+        if (envelope < 0) envelope = this.mountReach(ship);
+        const range = w.def.range;
+        const guard = range + envelope + 1e-6;
+        if (range <= emptyRange || !field.hasCandidates(ship.side, ship.pos, guard)) {
+          emptyRange = Math.max(emptyRange, range);
+          if (!this.missiles.length || !w.def.antiSmall || w.def.kind !== 'gardian' ||
+              !this.hostileMissileNear(ship, guard)) continue;
+        }
+      }
       this.tryFire(ship, fleet, w);
     }
   }
@@ -1089,15 +1121,6 @@ export class BattleSimulation implements AiContext {
 
   private tryFire(ship: ShipState, fleet: FleetState, w: WeaponState): void {
     const def = w.def;
-    // Exact shortcut for the common case of a ready mount with nothing to shoot at. A mount sits within
-    // mountReach of the hull's centre, so if no enemy (and, for point-defence lasers, no hostile missile) is
-    // within the weapon's range plus that distance of the centre, the search below cannot find a solution.
-    const field = this.weaponTargetField;
-    if (field) {
-      const guard = def.range + this.mountReach(ship) + 1e-6;
-      if (!field.hasCandidates(ship.side, ship.pos, guard)
-        && !(def.antiSmall && def.kind === 'gardian' && this.hostileMissileNear(ship, guard))) return;
-    }
     const origin = this.weaponWorldOffset(ship, w);
     let target: ShipState | undefined;
     let missile: Missile | undefined;
@@ -1150,7 +1173,7 @@ export class BattleSimulation implements AiContext {
       }
       if (!missile && !target) return;
     } else {
-      target = weaponTarget(ship, fleet, w, id => this.shipById.get(id), this.enemiesOf(ship.side), this.weaponTargetField, () => this.enemyCapitalOnField(ship.side));
+      target = weaponTarget(ship, fleet, w, id => this.shipById.get(id), this.enemiesOf(ship.side), this.weaponTargetField, () => this.enemyCapitalOnField(ship.side), origin);
       if (!target) return;
     }
 
@@ -1488,8 +1511,9 @@ export class BattleSimulation implements AiContext {
       for (const f of this.fleets.values()) if (f.spec.faction === 'reaper') f.coordinationPenalty = Math.min(1, f.coordinationPenalty + 0.6);
     }
     // Heavy losses announcement.
+    if (this.heavyLossesAnnounced.has(ship.side)) return;
     const sidePoints = this.sidePoints(ship.side);
-    if (!this.heavyLossesAnnounced.has(ship.side) && sidePoints.remaining < sidePoints.start * 0.5) {
+    if (sidePoints.remaining < sidePoints.start * 0.5) {
       this.heavyLossesAnnounced.add(ship.side);
       this.comms(ship.side, 'heavy_losses', undefined, fleet);
     }
@@ -1534,8 +1558,6 @@ export class BattleSimulation implements AiContext {
   }
 
   private checkEnd(): void {
-    const a = this.sidePoints('A');
-    const b = this.sidePoints('B');
     // A side with a fleet still on its way is still in the battle. Without this a side that destroyed the first
     // wave before the second was due had won: the Final Battle of Earth under prime_apex ended at 60 to 78 s in
     // every seed, and its Reaper reinforcement, due at 90 s, never arrived.
@@ -1543,12 +1565,13 @@ export class BattleSimulation implements AiContext {
     const aAlive = toArrive('A') || this.ships.some((s) => s.side === 'A' && s.alive && !s.escaped && s.role !== 'fighter');
     const bAlive = toArrive('B') || this.ships.some((s) => s.side === 'B' && s.alive && !s.escaped && s.role !== 'fighter');
     if (!aAlive && !bAlive) return this.end('draw', 'Mutual annihilation');
-    if (!aAlive) return this.end('B', a.remaining === 0 ? 'Side A fleet destroyed' : 'Side A fleet withdrew from the battlespace');
-    if (!bAlive) return this.end('A', b.remaining === 0 ? 'Side B fleet destroyed' : 'Side B fleet withdrew from the battlespace');
+    if (!aAlive) return this.end('B', this.sidePoints('A').remaining === 0 ? 'Side A fleet destroyed' : 'Side A fleet withdrew from the battlespace');
+    if (!bAlive) return this.end('A', this.sidePoints('B').remaining === 0 ? 'Side B fleet destroyed' : 'Side B fleet withdrew from the battlespace');
 
     // Nobody runs: there is no fleet-wide auto-retreat any more; a side fights until it is destroyed or the clock runs out.
 
     if (this.time >= this.config.maxDuration) {
+      const a = this.sidePoints('A'), b = this.sidePoints('B');
       const fa = a.remaining / Math.max(1, a.start);
       const fb = b.remaining / Math.max(1, b.start);
       if (Math.abs(fa - fb) < 0.08) return this.end('draw', 'Time limit: forces remain evenly matched');

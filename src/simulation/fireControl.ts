@@ -46,13 +46,13 @@ export function weaponWorldOffset(ship: ShipState, weapon: WeaponState): Vec3 {
   return add(ship.pos, rotateY(weapon.offset, yaw));
 }
 
-export function inWeaponArc(ship: ShipState, weapon: WeaponState, target: Vec3): boolean {
+export function inWeaponArc(ship: ShipState, weapon: WeaponState, target: Vec3, origin?: Vec3): boolean {
   if (weapon.def.arc >= 360) return true;
   // Use the full 3D weapon bore direction. The previous horizontal-only
   // comparison rejected ships above/below the firing line even when the gun
   // was properly tracking them, leaving otherwise valid capital battles silent.
   const facing = normalize(rotateY(ship.heading, weapon.facing));
-  const to = normalize(sub(target, weaponWorldOffset(ship, weapon)));
+  const to = normalize(sub(target, origin ?? weaponWorldOffset(ship, weapon)));
   const halfArc = weapon.def.arc * Math.PI / 360;
   return dot(facing, to) >= Math.cos(halfArc + 0.05);
 }
@@ -117,12 +117,12 @@ export function weaponTarget(
   nearby?: WeaponTargetField,
   /** Whether the enemy has a capital ship on the field (see keptForCapitals). Asked only for a gun it matters to. */
   enemyCapitalOnField?: () => boolean,
+  origin = weaponWorldOffset(ship, weapon),
 ): ShipState | undefined {
   const def = weapon.def;
-  const origin = weaponWorldOffset(ship, weapon);
   const keeping = !!enemyCapitalOnField && isMagazineMainGun(weapon) && enemyCapitalOnField();
   const reachable = (target: ShipState | undefined): target is ShipState =>
-    validEnemy(ship, target) && distance(origin, target.pos) <= def.range && inWeaponArc(ship, weapon, target.pos)
+    validEnemy(ship, target) && distance(origin, target.pos) <= def.range && inWeaponArc(ship, weapon, target.pos, origin)
     && !(keeping && keptForCapitals(ship, fleet, weapon, target, true));
   let primary = ship.targetId ? getShip(ship.targetId) : undefined;
   if (fleet.orders.focusFire && isCommandedBattery(ship, weapon) && def.armourBypass > 0 && !ship.forcedTargetId) {
@@ -136,7 +136,7 @@ export function weaponTarget(
   const consider = (enemy: ShipState, index: number) => {
     if (!validEnemy(ship, enemy) || enemy.role === 'fighter') return;
     const d = distance(origin, enemy.pos);
-    if (d > def.range || !inWeaponArc(ship, weapon, enemy.pos)) return;
+    if (d > def.range || !inWeaponArc(ship, weapon, enemy.pos, origin)) return;
     if (keeping && keptForCapitals(ship, fleet, weapon, enemy, true)) return;
     const score = (def.antiCapital ? Math.log2(1 + enemy.pointValue) : 1) * (1 - d / def.range) + (1 - enemy.hull / enemy.maxHull) * 0.5;
     if (score > bestScore || (score === bestScore && index < bestIndex)) {
