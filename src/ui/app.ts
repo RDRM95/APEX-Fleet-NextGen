@@ -8,6 +8,7 @@ import { BattleView } from '@/rendering/battleView';
 import type { CameraMode } from '@/rendering/cameras';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import type { BattleLike } from '@/simulation/battleLike';
+import { WorkerPacer } from './workerPacer';
 import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
@@ -126,6 +127,9 @@ export class BattleController {
   /** Set when the simulation runs in a worker: `sim` is then this mirror of it. */
   private remote?: RemoteBattle;
   private worker?: Worker;
+  private pacer?: WorkerPacer;
+  private pulse?: number;
+  private pulseCost = 0;
   private ended = false;
   /** Events consumed by the HUD since last frame. */
   private pendingEvents: BattleEvent[] = [];
@@ -148,7 +152,10 @@ export class BattleController {
       // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
       const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
       const remote = new RemoteBattle(config, (message, transfer = []) => worker.postMessage(message, transfer), SIM_DT);
-      worker.onmessage = (event: MessageEvent<FromWorker>) => remote.receive(event.data);
+      worker.onmessage = (event: MessageEvent<FromWorker>) => {
+        remote.receive(event.data);
+        if (this.pacer && event.data.advanced > 0) this.pumpWorker(false);
+      };
       this.worker = worker;
       this.remote = remote;
       this.sim = remote;
@@ -247,6 +254,7 @@ export class BattleController {
   }
   togglePause(): void {
     this.paused = !this.paused;
+    this.resetWorkerClock();
     this.hud.refresh();
   }
   /** Our fighters in flight (an Oculus, when we command the Reapers), in ship order. */
@@ -803,6 +811,25 @@ export class BattleController {
     }
   }
 
+  // The simulation can make progress between slow frames, including shader
+  // compilation stalls. Drawing always uses the most recently applied tick.
+  private pumpWorker(frame: boolean): void {
+    if (this.disposed || !this.remote || !this.pacer) return;
+    const now = performance.now();
+    const running = !this.paused && !this.sim.finished && !document.hidden;
+    const elapsed = this.pacer.elapsed(now, running);
+    // A reply that was already due when the user paused must stay in
+    // the inbox until resume. Still allow the first deployment handshake.
+    if (!running && (!frame || this.remote.accumulator >= SIM_DT)) return;
+    this.remote.advance(elapsed * this.speed, Math.max(.2, this.speed * .2));
+    this.accumulator = this.remote.accumulator;
+    if (!frame && this.benchmark) this.pulseCost += performance.now() - now;
+  }
+
+  private readonly resetWorkerClock = (): void => {
+    this.pacer?.reset(performance.now(), !this.paused && !this.sim.finished && !document.hidden);
+  };
+
   private loop(now: number): void {
     if (this.disposed) return;
     const frameMs = now - this.lastFrame;
@@ -828,9 +855,19 @@ export class BattleController {
     if (this.remote) {
       // The worker steps the simulation. This thread only says how much simulated time has passed and applies the
       // snapshots that are due, so a tick costs this frame the copy, not the simulation.
-      const running = !this.paused && !this.sim.finished;
-      this.remote.advance(running ? dtReal * this.speed : 0, Math.max(0.2, this.speed * 0.2));
-      this.accumulator = this.remote.accumulator;
+      if (!this.pacer && this.sim.ships.length >= 256) {
+        this.pacer = new WorkerPacer();
+        document.addEventListener('visibilitychange', this.resetWorkerClock);
+        // A worker reply can arrive before the tick is due. Wake it even
+        // when WebGL has yet to present the next animation frame.
+        this.pulse = window.setInterval(() => this.pumpWorker(false), SIM_DT * 500);
+      }
+      if (this.pacer) this.pumpWorker(true);
+      else {
+        const running = !this.paused && !this.sim.finished;
+        this.remote.advance(running ? dtReal * this.speed : 0, Math.max(0.2, this.speed * 0.2));
+        this.accumulator = this.remote.accumulator;
+      }
     } else if (!this.paused && !this.sim.finished) {
       this.accumulator += dtReal * this.speed;
       // Simulation runs on the main thread, so a 40 ms catch-up budget
@@ -852,7 +889,7 @@ export class BattleController {
       }
     }
     const alpha = this.paused ? 1 : Math.min(1, this.accumulator / SIM_DT);
-    if (probe) simMs = lap();
+    if (probe) { simMs = lap() + this.pulseCost; this.pulseCost = 0; }
     this.view.timeScale = this.paused ? 0 : this.speed;
     this.view.update(dtReal, alpha);
     if (probe) updateMs = lap();
@@ -1220,6 +1257,7 @@ export class BattleController {
       run.ships = this.sim.ships.filter((ship) => ship.alive && !ship.escaped).length;
       if (run.scene === 'armada') {
         this.paused = false;
+        this.resetWorkerClock();
         this.app.toast(`ARMADA · ${ARMADA_MEASURE_SECONDS} SECONDS AT 1× · KEEP THIS TAB ACTIVE`);
       }
       this.setSpeed(SPEEDS.indexOf(1));
@@ -1246,6 +1284,8 @@ export class BattleController {
 
   dispose(): void {
     this.disposed = true;
+    if (this.pulse !== undefined) window.clearInterval(this.pulse);
+    document.removeEventListener('visibilitychange', this.resetWorkerClock);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);

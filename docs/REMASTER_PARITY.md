@@ -4,10 +4,11 @@ The first NextGen build offered 16 ship designs, two timelines and three battle 
 
 ## Fleet scale and canon behaviour
 
-Of the original 260 tracked files, 257 still match byte for byte after normalising line endings. This includes every original test and all ship builders and data. The [checker](../scripts/parity.mjs) also requires three precise revisions.
+Of the original 260 tracked files, 251 still match byte for byte after normalising line endings. This includes every original test and all ship builders and data. The [checker](../scripts/parity.mjs) also requires nine precise revisions.
 
-- [ai.ts](../src/simulation/ai.ts) at `dd49768` applies the [new Reaper role preferences](../src/simulation/reaperDoctrine.ts) in Canon ME3 and Strict Lore.
-- [battle.ts](../src/simulation/battle.ts) and [separation.ts](../src/simulation/separation.ts) at `9aa3dcf` reuse the clearance grid and sort its cells in stable order.
+- [ai.ts](../src/simulation/ai.ts) retains the [Reaper role preferences](../src/simulation/reaperDoctrine.ts) from Build 5 and reuses exact range and station calculations.
+- [battle.ts](../src/simulation/battle.ts), [fireControl.ts](../src/simulation/fireControl.ts), [separation.ts](../src/simulation/separation.ts), [projectileBroadphase.ts](../src/simulation/projectileBroadphase.ts) and [weaponTargetField.ts](../src/simulation/weaponTargetField.ts) reuse positions, geometry and spatial indices. New [missile contacts](../src/simulation/missileField.ts) retain launch order.
+- [simWorkerCore.ts](../src/simulation/simWorkerCore.ts), [snapshot.ts](../src/simulation/snapshot.ts) and [remoteBattle.ts](../src/simulation/remoteBattle.ts) exchange reusable arrays with double precision. The drawing thread can request the next update before unpacking the current one.
 
 The historical manifest is unchanged. Any other edits to these files also fail the check. New modules and new tests are outside that original manifest.
 
@@ -21,7 +22,7 @@ The historical manifest is unchanged. Any other edits to these files also fail t
 | Scenario menu | 63 entries covering 12 core scenarios, 50 alternate-universe chapters and one custom battle builder |
 | Campaign | 15 connected star systems, weekly decisions and a separate post-war reconstruction model |
 
-The remaster retains the original 20 Hz battle engine, worker and snapshot code, spatial projectile checks, manoeuvres, volleys, fighter recovery at carrier bays and ship damage. The timeline rules still distinguish Strict Lore, Prime/APEX and Reaper Hardcore. The campaign, civilisation inventories, research, saves and fleet comparison logic come from the same baseline.
+The remaster retains the original 20 Hz battle rules, worker option, spatial projectile checks, manoeuvres, volleys, fighter recovery at carrier bays and ship damage. The timeline rules still distinguish Strict Lore, Prime/APEX and Reaper Hardcore. The campaign, civilisation inventories, research, saves and fleet comparison logic come from the same baseline.
 
 ## Run the check
 
