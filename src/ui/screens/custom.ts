@@ -1,4 +1,6 @@
 import { portrait } from '../portraits';
+import { battleSizes, deploymentSummary, fleetPreset, type FleetSetup as Setup } from './fleetSize';
+import './fleetSize.css';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
 import { el } from '../dom';
@@ -12,7 +14,7 @@ import { isShipAllowedInRules } from '@/timelines/lore';
 import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 import { storage } from '@/core/storage';
 
-type Setup = CustomBattleInput & { location?: LocationId };
+const formatCount = (n: number) => n.toLocaleString('en-US');
 
 /** Default fleet compositions per faction (fixed, not scaled by timeline). */
 export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: FormationType; counts: Record<string, number> }> = {
@@ -38,8 +40,8 @@ export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: 
 };
 const CUSTOM_FACTIONS: CustomFaction[] = [...MASS_EFFECT_FACTION_IDS, ...SANDBOX_FACTION_IDS, ...CROSSOVER_FACTION_IDS];
 
-/** Above this many hulls on one side the briefing warns about performance; there is no cap. */
-const PERF_WARN_HULLS = 150;
+/** Warn about simulation load without capping the editable roster. */
+const HEAVY_BATTLE = 1024;
 
 const DEFAULT_INPUT: CustomBattleInput = {
   seed: 42,
@@ -69,6 +71,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   if (params?.location) setLocation(params.location);
   // These are optional sandbox rosters, separate from the authored scenario list.
   const loadEncounter = (location: 'collector_base' | 'dark_space') => {
+    presetLoaded = true;
     const hive = location === 'collector_base';
     input = {
       ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed,
@@ -84,9 +87,10 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     render();
   };
   let rosterNotice = '';
+  let presetLoaded = false;
   if (!params?.template) input.rulesId = app.prefs.lastTimelineId;
   if (!params?.template) void storage.get<Setup | undefined>('customBattle', undefined).then((saved) => {
-    if (saved && saved.sideA && saved.sideB) {
+    if (!presetLoaded && saved && saved.sideA && saved.sideB) {
       const copy: Setup = JSON.parse(JSON.stringify(saved));
       input = { ...DEFAULT_INPUT, ...copy, sideA: { ...DEFAULT_INPUT.sideA, ...copy.sideA }, sideB: { ...DEFAULT_INPUT.sideB, ...copy.sideB }, extraA: copy.extraA ?? [], extraB: copy.extraB ?? [] };
       if (params?.location) setLocation(params.location);
@@ -150,6 +154,44 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   const sideHulls = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + hulls(f.counts, f.faction), 0);
   const sidePoints = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + points(f.counts, f.faction), 0);
 
+  const report = el('div', { class: 'deployment-count', 'data-action': 'deployment-count', role: 'status' });
+  const presets = el('section', { class: 'fleet-scale', 'aria-label': 'Fleet size presets' }, [
+    el('div', {class:'deployment-title'}, [
+      el('b', {}, 'Alliance vs Reapers'),
+      el('small', {}, 'Canon ME3 · Replace both fleets'),
+    ]),
+    el('div', { class: 'deployment-buttons' }, battleSizes.map((size) => {
+      const n = formatCount(size);
+      return el('button', {
+        class: 'btn', 'data-action': 'fleet-size-' + size,
+        title: 'Load ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
+        onclick: () => {
+          presetLoaded = true;
+          input = fleetPreset(input, size);
+          rosterNotice = '';
+          body.querySelectorAll('.grid3 > *').forEach(node => { node.scrollTop = 0; });
+          render();
+        },
+      }, [
+        el('strong', {}, n + ' vs ' + n),
+        el('small', {}, formatCount(size * 2) + ' vessels'),
+      ]);
+    })),
+    report,
+  ]);
+  const updateReport = () => {
+    const { starting, later, total, classes } = deploymentSummary(input);
+    const heavy = total >= HEAVY_BATTLE;
+    // Later launches from hangars are intentionally absent from the starting count.
+    const summary = formatCount(starting) + ' at launch' + (later ? ' + ' + formatCount(later) + ' scheduled' : '');
+    report.replaceChildren(
+      el('b', {}, formatCount(total) + (total === 1 ? ' vessel' : ' vessels') +
+        ' · ' + classes + (classes === 1 ? ' ship class' : ' ship classes')),
+      el('small', {}, summary + ' · Excludes hangar craft'),
+      ...(heavy ? [el('small', { class: 'heavy-warning' }, 'Heavy simulation · May run below real time')] : []),
+    );
+  };
+
   /** One fleet card. `key` is the data-count prefix: 'sideA'/'sideB' for the main fleets (kept for the tests), 'A2'/'B3'… for extras. */
   const fleetCard = (f: CustomFleetInput, key: string, title: string, onRemove?: () => void) => {
     const classes = SHIP_CLASS_LIST.filter((c) => c.faction === f.faction && c.role !== 'fighter' && isShipAllowedInRules(c, currentRules()));
@@ -169,7 +211,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       ]),
       el('div', { class: 'row' }, [
         el('label', { class: 'field', style: { flex: '2' } }, ['Fleet name', el('input', { type: 'text', value: f.name, onchange: (e: Event) => (f.name = (e.target as HTMLInputElement).value) })]),
-        el('label', { class: 'field', style: { flex: '1' } }, ['Arrives at (s)', el('input', { type: 'number', min: 0, value: f.arrivalTime ?? 0, 'data-arrival': key, onchange: (e: Event) => (f.arrivalTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0)) })]),
+        el('label', { class: 'field', style: { flex: '1' } }, ['Arrives at (s)', el('input', { type: 'number', min: 0, value: f.arrivalTime ?? 0, 'data-arrival': key, onchange: (e: Event) => { f.arrivalTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); updateReport(); } })]),
       ]),
       // A Reaper fleet chooses its Oculus: its own number, or whatever Settings says.
       f.faction === 'reaper' ? el('label', { class: 'field' }, ['Oculus from each capital ship and Collector cruiser', el('select', { 'data-oculus': key, onchange: (e: Event) => {
@@ -196,7 +238,6 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     const n = sideHulls(side);
     return el('div', { class: `panel ${cls}` }, [
       el('div', { class: 'panel-title' }, [title, el('span', { class: 'mono', 'data-power': side }, `${n} hulls · ${power(sidePoints(side))}`)]),
-      n > PERF_WARN_HULLS ? el('div', { class: 'dim', style: { color: 'var(--orange)', fontSize: '11px', marginBottom: '6px' } }, `${n} hulls on one side: no cap applies, but very large battles run slower on modest machines (lower graphics quality in Settings if needed).`) : null,
       fleetCard(main, side === 'A' ? 'sideA' : 'sideB', `${main.name} (main fleet)`),
       ...extras.map((f, i) => fleetCard(f, `${side}${i + 2}`, `${f.name} (allied fleet ${i + 1})`, () => {
         extras.splice(i, 1);
@@ -219,6 +260,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       ? input.location : input.environment;
     const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
+    updateReport();
     const rf = input.reinforcementFaction ?? input.sideB.faction;
     body.replaceChildren(
       ...(rosterNotice ? [el('p', { class: 'dim', role: 'status', 'data-action': 'roster-exclusions', style: { color: 'var(--orange)' } }, rosterNotice)] : []),
@@ -355,6 +397,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
 
   return el('div', { class: 'screen' }, [
     el('div', { class: 'screen-header' }, [el('h1', {}, 'CUSTOM BATTLE'), el('span', { class: 'sub' }, 'SCENARIO BUILDER · UNITED FLEETS · NO HULL CAP')]),
+    presets,
     body,
     el('div', { class: 'screen-footer' }, [
       el('button', { class: 'btn', onclick: () => app.show('menu') }, '← Main menu'),
