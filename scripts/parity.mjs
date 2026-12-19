@@ -45,7 +45,7 @@ const atlas = new Map([
   ['src/rendering/ships/asari.ts', '083428399369adb2cd5f595a44bd373fa7fe0c96e8f10a9af7c863bed4cda9ad'],
   ['src/rendering/ships/auHumanity.ts', '36052c77cce56ac114dae9a05d6759209236bde1277edb01202ab42764029753'],
   ['src/rendering/ships/crossover.ts', 'bddc2ce8740ea41a2b7da79c0b5ecbd123d2863f90b3626cca2873ce0cf535bb'],
-  ['src/rendering/ships/expansion.ts', 'b0b0af9bd2d3e424f8018d6b27beab193ae69a73e26314a72d85d78771e4ca6c'],
+  ['src/rendering/ships/expansion.ts', 'fdc051a98e8bab6fe9ab505f670a0c9d9af540a1aa8418cb50936769727776ab'],
   ['src/rendering/ships/geth.ts', '46a805bccbe86f0b609aeaa7158524aaea382d5ee933941ae79014080fff0ee0'],
   ['src/rendering/ships/halo.ts', '60f77e5c41775a20be8ec4080e94ed357d7078bb671f5acdd257769856baab9e'],
   ['src/rendering/ships/haloCovenant.ts', '2603f69c2caa920bf3a32c0f4b7f5b5058b3263579ba24f232dc3ad9bf5ff7a9'],

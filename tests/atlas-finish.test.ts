@@ -31,4 +31,26 @@ describe('Atlas Reaper surface program variants', () => {
     expect(compile(seam, false).fragmentShader).toContain('float strip =');
     expect(compile(seam, true).fragmentShader).not.toContain('float strip =');
   });
+
+  it.each(['axiom_ancient', 'axiom_warden'])('%s keeps its enamel after cloning and damage', id => {
+    // Warm the shared donor materials first. Their finish survives a Three material clone.
+    const donor = instantiateShip(id === 'axiom_warden' ? 'reaper_destroyer' : 'reaper_capital');
+    finishHull(donor.group);
+    const ship = instantiateShip(id);
+    finishHull(ship.group);
+    const source = (donor.group.getObjectByName('carapace') as Mesh).material as MeshStandardMaterial;
+    const check = () => {
+      const shell = (ship.group.getObjectByName('carapace') as Mesh).material as MeshStandardMaterial;
+      const shader = compile(shell, false);
+      expect(shell.userData.atlasSurface).toBe('enamel');
+      expect(shell.customProgramCacheKey()).not.toBe(source.customProgramCacheKey());
+      expect(shader.fragmentShader).toContain('vScute');
+      expect(shader.fragmentShader).not.toContain('vec3(0.42, 0.48, 0.56)');
+      expect(compile(shell, true).fragmentShader).not.toContain('vScute');
+    };
+    check();
+    damageHull(ship.group, createHullDamage(ship.lengthUnits));
+    check();
+    expect(source.userData.atlasSurface).toBe('carapace');
+  });
 });

@@ -47,7 +47,12 @@ const poses = [
   { label: 'Starboard', yaw: Math.PI / 2, tilt: 0, height: 600 },
 ].map(p => ({ ...p, width: 1312, zoom: 1.02, light: 'dock' }));
 const scale = values.quick ? .5 : 1;
-const matchKey = JSON.stringify({ base: BASE, scale, poses });
+// Build 8's Axiom exhaust extends beyond its fitted hull in the bow view.
+// Give both sides identical overscan before matching their physical scales.
+const views = id => id.startsWith('axiom_')
+  ? poses.map(p => ({ ...p, zoom: p.label === 'Bow' ? .72 : .88 }))
+  : poses;
+const matchKey = id => JSON.stringify({ base: BASE, scale, poses: views(id) });
 await mkdir(cache, { recursive: true });
 if (!values['before-only']) await mkdir(output, { recursive: true });
 
@@ -121,7 +126,7 @@ async function openYard(source) {
           return { metres, solid, png: capture.toDataURL('image/png') };
         });
         return { length: ship.lengthM.value, name: ship.name, navy: factions[ship.faction].name, frames };
-      }, { id, poses, scale });
+      }, { id, poses: views(id), scale });
       if (errors.length) throw Error(errors.join('\n'));
       return result;
     },
@@ -135,7 +140,7 @@ async function openYard(source) {
 const paths = id => resolve(cache, id + '.json');
 const missing = [];
 for (const id of ids) {
-  if (values.refresh || !existsSync(paths(id)) || JSON.parse(await readFile(paths(id), 'utf8')).matchKey !== matchKey)
+  if (values.refresh || !existsSync(paths(id)) || JSON.parse(await readFile(paths(id), 'utf8')).matchKey !== matchKey(id))
     missing.push(id);
 }
 if (missing.length) verifyBaseline();
@@ -149,7 +154,7 @@ try {
     const before = await openYard(original);
     for (const id of missing) {
       const result = await before.render(id);
-      await writeFile(paths(id), JSON.stringify({ id, matchKey, ...result }));
+      await writeFile(paths(id), JSON.stringify({ id, matchKey: matchKey(id), ...result }));
       console.log('Build 8 captured', id, result.frames.map(f => f.solid));
     }
     await before.close();
@@ -176,12 +181,12 @@ async function gallery(ids, paths) {
   }
   for (const id of ids) {
     const before = JSON.parse(await readFile(paths(id), 'utf8'));
-    if (before.id !== id || before.matchKey !== matchKey) throw Error('Recapture Build 8 for ' + id);
+    if (before.id !== id || before.matchKey !== matchKey(id)) throw Error('Recapture Build 8 for ' + id);
     const current = await after.render(id);
     if (current.length !== before.length) throw Error('Changed simulation length for ' + id);
     const index = Object.keys(defaultShips).indexOf(id) + 1;
     const { url, differences } = await after.page.evaluate(compose, {
-      id, title: index ? defaultShips[id] : current.name, index, total: Object.keys(defaultShips).length, poses, scale, before, current,
+      id, title: index ? defaultShips[id] : current.name, index, total: Object.keys(defaultShips).length, poses: views(id), scale, before, current,
     });
     if (Math.max(...differences) < .01)
       throw Error(id + ' changed fewer than 1% of foreground pixels in every view. Check the two sources before publishing.');

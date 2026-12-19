@@ -172,6 +172,8 @@ function styleBuilt(built: BuiltShip, style: Style): BuiltShip {
   const { group, lengthUnits: L } = built;
   paint(group, style);
   if (style.family === 'axiom') {
+    // Preserve the finish when the template is cloned for inspection or battle.
+    group.userData.atlasFamily = style.family;
     mantle(group, L, style.capital);
   } else {
     const p: Details = { hull: [], hullDark: [], accent: [], windows: [] };

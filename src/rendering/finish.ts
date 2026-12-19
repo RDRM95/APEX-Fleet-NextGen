@@ -93,7 +93,7 @@ export function applyFinish(shader: Shader, plated = false): void {
 // segment so the filaments follow the curvature all the way to a claw.
 // Instanced battlegroups skip the relief and its additional varying.
 const SCUTE_UV = 'varying vec2 vScute;';
-const CARAPACE = /* glsl */ `
+const carapace = (axiom: boolean) => /* glsl */ `
 float plRelief, plFade;
 {
   float shield = step(0.95, -vScute.x);
@@ -113,7 +113,11 @@ float plRelief, plFade;
   float rim = band * (1.0 - smoothstep(0.0, 0.016 + width, abs(ribbon - 0.048)));
   float trough = max(cut, rail);
   float wear = max(rim, bevel);
-  diffuseColor.rgb *= vec3(0.42, 0.48, 0.56) * (1.0 - 0.81 * trough + 0.52 * wear);
+  // The Axiom enamel has a thin mineral wash along its joints. Reaper
+  // chitin absorbs light across the entire plate.
+  diffuseColor.rgb *= ${axiom
+    ? 'vec3(0.96, 1.0, 1.0) * (1.0 - 0.55 * trough + 0.26 * wear)'
+    : 'vec3(0.42, 0.48, 0.56) * (1.0 - 0.81 * trough + 0.52 * wear)'};
   roughnessFactor = clamp(roughnessFactor + 0.27 * trough - 0.13 * wear - 0.06, 0.19, 0.89);
   float pitch = length(dFdx(vViewPosition)) + length(dFdy(vViewPosition));
   plRelief = (wear * 0.26 - trough) * min(0.018, pitch / max(0.09, footprint) * 0.018);
@@ -131,20 +135,20 @@ const SEAM = /* glsl */ `
   diffuseColor.rgb *= strip;
 }
 `;
-type Surface = 'casting' | 'carapace' | 'lightpipe';
+type Surface = 'casting' | 'carapace' | 'enamel' | 'lightpipe';
 export function applySurface(shader: Shader & { instancing?: boolean }, surface: Surface = 'casting'): void {
   applyFinish(shader);
   // Three defines USE_INSTANCING only in the vertex stage. Select the
   // close variant here so both stages agree on their varying declarations.
   if (shader.instancing) return;
-  if (surface === 'carapace') {
+  if (surface === 'carapace' || surface === 'enamel') {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScute = uv;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${CARAPACE}`);
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${carapace(surface === 'enamel')}`);
   }
   if (surface === 'lightpipe')
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -177,10 +181,10 @@ export function finishHull(group: Object3D): void {
   // Register shared shell and light materials before traversal. The Axiom
   // uses the same skeleton with its own, deliberately brighter palette.
   const model = group.children.find((child) => child.name === 'reaper-model-root');
-  if (model && !group.children.some((child) => child.name === 'axiom_dorsal_keel')) {
+  if (model) {
     const shell = model.getObjectByName('carapace') as Mesh;
     const seams = model.getObjectByName('seams') as Mesh;
-    if (shell && !Array.isArray(shell.material)) coat(shell.material, 'carapace');
+    if (shell && !Array.isArray(shell.material)) coat(shell.material, group.userData.atlasFamily === 'axiom' ? 'enamel' : 'carapace');
     if (seams && !Array.isArray(seams.material)) coat(seams.material, 'lightpipe');
   }
   group.traverse((object) => {
