@@ -1,4 +1,4 @@
-import { countsForFaction, type CustomBattleInput } from '@/scenarios';
+import { buildCustomBattle, countsForFaction, type CustomBattleInput } from '@/scenarios';
 import type { LocationId } from '@/rendering/locations';
 
 export type FleetSetup = CustomBattleInput & { location?: LocationId };
@@ -23,6 +23,16 @@ export function fleetPreset(input: FleetSetup, perSide: number, rulesId: FleetPr
     },
     extraA: [], extraB: [], reinforcementTime: 0, reinforcementFaction: 'reaper', reinforcementCounts: {},
   };
+}
+
+/** Same forces, rules and deployment as scripts/doctrine-benchmark.ts 1200 24 strict_lore 2048. */
+export function armadaBenchmarkConfig() {
+  return buildCustomBattle(fleetPreset({
+    seed: 42, environment: 'deep_space', rulesId: 'strict_lore', theatreLayout: 'three_dimensional',
+    startingDistanceKm: 24, maxDuration: 420,
+    sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: {} },
+    sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: {} },
+  }, 2048, 'strict_lore'));
 }
 
 /** Count individual vessels, including scheduled waves only when enabled.

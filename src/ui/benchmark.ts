@@ -21,6 +21,8 @@ export interface BenchmarkContext {
   scene: string;
   ships: number;
   seconds: number;
+  /** Advancement actually shown by the client over this wall-clock interval. */
+  simulation?: { ticks: number; seconds: number; pace: number };
   quality: string;
   bloom: string;
   simulationThread: string;
@@ -96,7 +98,11 @@ export function summariseBenchmark(samples: readonly FrameSample[], context: Ben
 export function formatBenchmark(r: BenchmarkReport): string {
   const lines = [
     `REAPER WAR BENCHMARK — ${r.scene}`,
-    `${r.ships} ships, ${r.seconds} s measured, ${r.frames} frames`,
+    `${r.ships} ships, ${round(r.seconds, 3)} s measured, ${r.frames} frames`,
+    ...(r.simulation ? [
+      'Strict Lore · Deep Space 3D · 24 km · seed 42 · 2,048 per side',
+      `Simulation at 1× requested · ${r.simulation.ticks} ticks · ${round(r.simulation.seconds, 3)} simulated seconds · ${round(r.simulation.pace, 4)}× real time`,
+    ] : []),
     `Renderer: ${r.renderer}${r.software ? '  (SOFTWARE RENDERER: these are not GPU figures)' : ''}`,
     `Drawing ${r.width} x ${r.height} (pixel ratio ${round(r.pixelRatio, 2)}), quality ${r.quality}, bloom ${r.bloom}, simulation on ${r.simulationThread}`,
     '',
@@ -115,8 +121,54 @@ export function formatBenchmark(r: BenchmarkReport): string {
 export const BENCHMARK_WARM_UP_BATTLE_SECONDS = 25;
 export const BENCHMARK_MEASURE_SECONDS = 30;
 
-export type BenchmarkScene = 'standard' | 'large';
+export const ARMADA_MEASURE_SECONDS = 60;
+export type BenchmarkScene = 'standard' | 'large' | 'armada';
 export const BENCHMARK_SCENES: Record<BenchmarkScene, { label: string; description: string }> = {
   standard: { label: 'Final Battle of Earth (about 300 ships)', description: 'A scripted battle of ordinary size, measured from first contact.' },
   large: { label: 'Fleet action (2,208 ships)', description: 'Two thousand ships: what large custom battles cost.' },
+  armada: { label: 'Armada (4,096 ships)', description: 'Strict Lore at 24 km in 3D deep space. Measures 60 seconds from deployment at 1×.' },
 };
+
+interface BattleClock { time: number; tick: number; finished: boolean }
+
+/** Accumulate complete frame intervals. Use the visible battle clock, never the worker's predicted next tick. */
+export class BenchmarkRun {
+  phase: 'prepare' | 'warm-up' | 'measure';
+  startedAt = 0;
+  ships = 0;
+  readonly samples: FrameSample[] = [];
+  private startTick = 0;
+  private startTime = 0;
+
+  constructor(readonly scene: BenchmarkScene, public workerPending = false) {
+    this.phase = scene === 'armada' ? 'prepare' : 'warm-up';
+  }
+
+  frame(now: number, sample: FrameSample, sim: BattleClock): 'wait' | 'start' | 'report' {
+    if (this.phase === 'prepare') {
+      // Render the deployed fleets while paused. Wait for the worker's first reply and let the
+      // first draw finish before choosing a frame boundary as time zero.
+      if (!this.workerPending) this.phase = 'warm-up';
+      return 'wait';
+    }
+    if (this.phase === 'warm-up') {
+      if (this.scene !== 'armada' && sim.time < BENCHMARK_WARM_UP_BATTLE_SECONDS && !sim.finished) return 'wait';
+      this.phase = 'measure';
+      this.startedAt = now;
+      this.startTick = sim.tick;
+      this.startTime = sim.time;
+      return 'start';
+    }
+    this.samples.push(sample);
+    const elapsed = (now - this.startedAt) / 1000;
+    const done = this.scene === 'armada' ? elapsed >= ARMADA_MEASURE_SECONDS : elapsed >= BENCHMARK_MEASURE_SECONDS || sim.finished;
+    return done ? 'report' : 'wait';
+  }
+
+  timing(now: number, sim: BattleClock): Pick<BenchmarkContext, 'seconds' | 'simulation'> {
+    const seconds = (now - this.startedAt) / 1000;
+    if (this.scene !== 'armada') return { seconds: Math.round(seconds) };
+    const simulated = sim.time - this.startTime;
+    return { seconds, simulation: { ticks: sim.tick - this.startTick, seconds: simulated, pace: seconds > 0 ? simulated / seconds : 0 } };
+  }
+}
