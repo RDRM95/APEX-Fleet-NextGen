@@ -43,6 +43,7 @@ import { createPostWar, type PostWarState } from '@/campaign/postwar';
 import { applyEngagementResult, createCampaign, type CampaignOptions } from '@/campaign/engine';
 import { normaliseCampaign } from '@/campaign/depth';
 import type { CampaignState, PendingEngagement } from '@/campaign/state';
+import { renderConvergence } from './screens/convergence';
 import { renderAuHub } from './screens/auHub';
 import { renderCivilization } from './screens/civilization';
 import { applyCivilizationBattleResult, beginCivilizationBattle, cancelCivilizationBattle, createCivilization, normalizeCivilizationState } from '@/civilization/engine';
@@ -56,7 +57,7 @@ import { detonationTier } from '@/rendering/nuclear';
 import { Theatre } from './screens/theatre';
 import { primaryGunneryMount,isMainGunShot } from '@/rendering/gunnery';
 
-export type ScreenName = 'menu' | 'briefing' | 'battle' | 'results' | 'comparison' | 'codex' | 'database' | 'custom' | 'timelines' | 'settings' | 'campaign' | 'campaign_setup' | 'postwar' | 'saves' | 'au_hub' | 'civilization';
+export type ScreenName = 'convergence' | 'menu' | 'briefing' | 'battle' | 'results' | 'comparison' | 'codex' | 'database' | 'custom' | 'timelines' | 'settings' | 'campaign' | 'campaign_setup' | 'postwar' | 'saves' | 'au_hub' | 'civilization';
 
 export interface CivilizationBattleLink { civilizationId: string; }
 
@@ -1505,6 +1506,9 @@ export class App {
         break;
       case 'saves':
         node = renderSaves(this, params as { saveCurrent?: 'campaign' | 'postwar' } | undefined);
+        break;
+      case 'convergence':
+        node = renderConvergence(this);
         break;
       case 'au_hub':
         node = renderAuHub(this);

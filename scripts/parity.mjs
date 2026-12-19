@@ -27,12 +27,24 @@ const revised = new Map([
   ['src/simulation/snapshot.ts', 'fc65e3f32fb0752910cc95768971cfd280281bfc3dc39e87a5870149db112ee5'],
   ['src/simulation/weaponTargetField.ts', '01306aa3fdd5d2abf58aa59ed439a1b64f990ace103a07af6e173adfe4212463'],
 ])
+// Changes to the crossover catalogue, roster, mission registration and callsigns.
+const convergence = new Map([
+  ['src/data/crossover.ts', '3de518da44cf60286ad7fc462e0f6c54efe054d2821bc131fcd20ea574fbe545'],
+  ['src/data/factions.ts', '290cac00e41be4a612bbbec2a65b07ac90e8fd6cb6cea736f0bb071a06fb28ea'],
+  ['src/data/types.ts', '5be894dd82398d755c4d24d6e183bf67ee4eef8333ec5842789dddc2c18f6578'],
+  ['src/rendering/ships/index.ts', 'eba5ac9e77d6fa90d1c5dd2b5113fae355198ec63469b06aca47b4845d256a78'],
+  ['src/scenarios/index.ts', 'f321c7eb47d6b588dd0636aa0849a7a3c400b1c3f26895e4ddb46b2b4af03ad2'],
+  ['src/simulation/shipNames.ts', '40e4c0283d6f958eacb6cb6a15badb7c3f1dc1967a6b48cfb13b31324088bef6'],
+  ['src/timelines/presets.ts', 'a4e12f29c68e9a74330cb39e7b793d81891e65277d56b282236a484b4e2f3073'],
+  ['tests/crossover-catalogue.test.ts', '3e7f147e07a2e27944a9b6791bddde6860444663ed1926e190b43b1f1df1a625'],
+  ['tests/faction-theme.test.ts', '9934e773eed0db0437868402ed9611fe1c95bdeec61e451b5b07a690a9177cb6'],
+])
 let checkedRevisions = 0
 let failures = 0
 for (const entry of entries) {
   const [expected, path] = entry.split('  ')
   try {
-    const revision = revised.get(path)
+    const revision = revised.get(path) ?? convergence.get(path)
     if (revision) checkedRevisions++
     if (hash(read('../' + path)) === (revision ?? expected)) continue
     console.error('Changed', path)
@@ -42,10 +54,10 @@ for (const entry of entries) {
   failures++
 }
 
-if (checkedRevisions !== revised.size) throw Error('A revision is missing from the original manifest.')
+if (checkedRevisions !== revised.size + convergence.size) throw Error('A revision is missing from the original manifest.')
 if (failures) {
   console.error(`${failures} of ${entries.length} tracked files failed verification.`)
   process.exitCode = 1
 } else {
-  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 and ${checkedRevisions} pinned simulation revisions.`)
+  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 with ${revised.size} pinned simulation revisions and ${convergence.size} pinned Convergence revisions.`)
 }

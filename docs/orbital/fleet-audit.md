@@ -1,6 +1,6 @@
 # Fleet silhouette audit
 
-The catalogue contains 96 classes. Close views share 747,697 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
+The catalogue contains 108 classes. Close views share 873,085 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
 
 Each column on the right measures the area that the new fittings add outside the old silhouette, divided by the original projected area. The rasterizer tests solid triangle coverage in three orthographic views at 384 pixels. It uses a fixed scale per ship. Small details can fall between pixels. The largest single change was 2.48% on `reaper_transport`.
 
@@ -68,6 +68,18 @@ This checks fidelity to the authored models. It cannot judge resemblance to conc
 | Chaos | Desolator-class battleship | 7500 | 5328 | 0.31% | 0.48% | 0.05% |
 | Skynet | Orbital Hunter-Killer (AU) | 320 | 6160 | 0.52% | 0.42% | 0.26% |
 | Skynet | Orbital Harvester capital ship (AU) | 1200 | 6016 | 0.39% | 0.73% | 0.26% |
+| Empire | Meridian-class command dreadnought | 1850 | 11628 | 0.21% | 0.50% | 0.01% |
+| Empire | Palisade-class line cruiser | 710 | 15648 | 0.17% | 0.36% | 0.00% |
+| Empire | Sabre-class customs frigate | 320 | 7652 | 0.35% | 0.20% | 0.05% |
+| Super Earth | Bastion-class district dreadnought | 930 | 10092 | 0.19% | 0.20% | 0.10% |
+| Super Earth | Vanguard-class expedition cruiser | 380 | 9640 | 0.16% | 0.12% | 0.02% |
+| Super Earth | Picket-class volunteer frigate | 185 | 8660 | 0.32% | 0.45% | 0.11% |
+| Starfleet | Odyssia-class expedition flagship | 760 | 11280 | 0.00% | 0.21% | 0.34% |
+| Starfleet | Wayfarer-class survey cruiser | 435 | 11592 | 0.05% | 0.07% | 0.09% |
+| Starfleet | Kestrel-class rescue frigate | 192 | 10116 | 0.02% | 0.01% | 0.10% |
+| Swords | Dawn-class keep dreadnought | 1830 | 13722 | 0.03% | 0.00% | 0.02% |
+| Swords | Vigil-class oath cruiser | 720 | 7838 | 0.25% | 0.02% | 0.02% |
+| Swords | Talon-class pathfinder frigate | 280 | 7520 | 0.03% | 0.05% | 0.00% |
 | Axiom Guard | Axiom — Benevolent Capital Reaper (AU) | 4200 | 8267 | 0.06% | 0.00% | 0.12% |
 | Axiom Guard | Axiom Guard sentinel (AU) | 280 | 7612 | 0.03% | 0.00% | 0.14% |
 | The Exiles | Exile ancestral war-ark (AU) | 2600 | 5132 | 0.02% | 0.39% | 0.18% |

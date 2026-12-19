@@ -223,6 +223,7 @@ export function renderMenu(app: App): HTMLElement {
   const selector = el('section', { class: 'ops-zones' }, [
     el('div', { class: 'ops-tiles' }, [
       ...tiles,
+      menuButton('Convergence', () => app.show('convergence'), 'cv-entry', 'timeline'),
       menuButton('All operations', browse, 'ops-more', 'browse', 'All ' + playable.length),
     ]),
     el('div', { class: 'ops-position' }, [symbol('compass'), location]),

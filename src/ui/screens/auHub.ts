@@ -45,6 +45,11 @@ export function renderAuHub(app: App): HTMLElement {
     el('div', { class: 'screen-body' }, [
       el('p', {}, 'Choose a different path through Mass Effect technology and history. Each branch changes actual fleet rules or strategic mechanics. Ordinary AUs retain the Reaper threat; HFY branches deliberately change that challenge. Every divergence is labelled as an AU estimate.'),
       el('div', { class: 'panel orange', style: { marginBottom: '24px' } }, [
+        el('h2', {}, 'Convergence  /  Every Earth Answers'),
+        el('p', {}, 'Hold Earth orbit with thirteen allied fleets. The Swords of Sanghelios follow the UNSC through the breach. Starfleet, the Galactic Empire and Super Earth are answering too.'),
+        el('button', { class: 'btn primary', onclick: () => app.show('convergence') }, 'Review the coalition →'),
+      ]),
+      el('div', { class: 'panel', style: { marginBottom: '24px' } }, [
         el('h2', {}, 'Found your own civilization'),
         el('p', {}, 'Choose an origin, ethics, government and fleet doctrine. Manage monthly resources, political decisions, research and ship construction. Deploy the inventory you built; casualties and political consequences persist when the fleet returns.'),
         el('div', { class: 'row', style: { flexWrap: 'wrap' } }, [
