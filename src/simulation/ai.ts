@@ -2,7 +2,7 @@ import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
-import { add, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
+import { add, addScaled, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { FACTIONS, type FactionDoctrine } from '@/data/factions';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { RuleSet } from '@/timelines/rules';
@@ -164,7 +164,10 @@ const presentations = new WeakMap<ShipState, { targetId: string; aspect: Battery
  * destroy a Sovereign that neither moved nor fired, and the main guns fired 25 times between them.
  */
 export function aspectAgainst(ship: ShipState, target: ShipState): BatteryAspect['aspect'] {
-  const battery = batteryAspect(ship);
+  return selectAspect(ship, target, batteryAspect(ship));
+}
+
+function selectAspect(ship: ShipState, target: ShipState, battery: BatteryAspect): BatteryAspect['aspect'] {
   if (battery.bowOnly) return 'bow';
   const last = presentations.get(ship);
   if (last && last.targetId === target.id) return last.aspect;
@@ -197,23 +200,35 @@ export function fightingAspect(ship: ShipState): BatteryAspect['aspect'] {
 /** Principal battery, in simulation units. Turrets/PD never set a capital's
  * standoff, and spent torpedoes never keep their carrier outside gun range. */
 export function shipEngagementRange(ship: ShipState): number {
-  // A hull that fights on the beam engages at the range of its side batteries.
   const battery = batteryAspect(ship);
-  if (fightingAspect(ship) === 'beam') return battery.beamRange;
+  return (presentations.get(ship)?.aspect ?? battery.aspect) === 'beam' ? battery.beamRange : bowRange(ship);
+}
+
+// Read the current mounts and ammunition, even if this ship was queried
+// earlier in the same simulation step. A reload or refit can change range.
+function bowRange(ship: ShipState): number {
   // One pass, no temporary arrays: this is asked for every hull every tick. The battery is the spinal mounts if
   // any have ammunition, else any anti-ship mount, else anything usable; the answer is its longest range.
   const light = ship.role === 'fighter' || ship.role === 'frigate';
   let usable = 2 * S, available = 2 * S, spinal = 2 * S;
   let anyAvailable = false, anySpinal = false;
-  for (const w of ship.weapons) {
+  const mounts = ship.weapons;
+  for (let i = 0; i < mounts.length; i++) {
+    const w = mounts[i], def = w.def;
     if (!(w.ammo === undefined || w.ammo > 0)) continue;
-    usable = Math.max(usable, w.def.range);
-    if (w.def.antiSmall) continue;
+    if (def.antiSmall) {
+      if (!anyAvailable) usable = Math.max(usable, def.range);
+      continue;
+    }
     // A light hull's first loaded torpedo mount sets its range outright.
-    if (light && w.def.kind === 'disruptor_torpedo') return w.def.range;
-    anyAvailable = true;
-    available = Math.max(available, w.def.range);
-    if (w.def.arc < 90 && w.def.kind !== 'disruptor_torpedo' && w.def.kind !== 'missile') { anySpinal = true; spinal = Math.max(spinal, w.def.range); }
+    if (light && def.kind === 'disruptor_torpedo') return def.range;
+    if (def.arc < 90 && def.kind !== 'disruptor_torpedo' && def.kind !== 'missile') {
+      anySpinal = true;
+      spinal = Math.max(spinal, def.range);
+    } else if (!anySpinal) {
+      anyAvailable = true;
+      available = Math.max(available, def.range);
+    }
   }
   return anySpinal ? spinal : anyAvailable ? available : usable;
 }
@@ -272,8 +287,11 @@ export const FOCUS_SECONDS = 10;
 export const IN_REACH = 0.97;
 
 export function scoreTarget(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: ShipState, mainRange: number): number {
+  return scoreAt(ctx, shooter, fleet, target, mainRange, distance(shooter.pos, target.pos));
+}
+
+function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: ShipState, mainRange: number, dist: number): number {
   const d = doctrineOf(shooter);
-  const dist = distance(shooter.pos, target.pos);
   const threat = Math.log2(1 + target.pointValue) / 12;
   const wounded = 1 - target.hull / target.maxHull;
   let score = 0.4 + threat * d.threatPriority * 2 + wounded * d.finishWounded + (target.barriers <= 0 ? 0.25 : 0);
@@ -394,7 +412,9 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const current = ship.targetId ? ctx.getShip(ship.targetId) : undefined;
   const range = shipEngagementRange(ship);
   const sensor = ship.sensorRange * (0.4 + 0.6 * ship.subsystems.sensors);
-  const currentValid = validEnemy(ship, current) && distance(ship.pos, current.pos) <= sensor * 1.7;
+  const active = validEnemy(ship, current);
+  const currentDistance = active ? distance(ship.pos, current.pos) : Infinity;
+  const currentValid = active && currentDistance <= sensor * 1.7;
   const commanded = fleet.orders.order === 'attack_target' ? fleet.orders.targetId : undefined;
   // A hull with capital-killing rounds aboard hunts capital ships (see keptForCapitals in fireControl): it takes an
   // enemy capital ship as its target wherever its fleet can see one, and fights the escorts it passes with its
@@ -404,10 +424,12 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const sight = attackOrder(fleet) ? Infinity : sensor * 1.5;
     const keep = currentValid && isCapitalShip(current) ? current : undefined;
     const held = !!keep && ctx.time < (ship.targetLockUntil ?? 0);
-    let prey = keep, preyScore = keep ? scoreTarget(ctx, ship, fleet, keep, range) : -Infinity;
+    let prey = keep, preyScore = keep ? scoreAt(ctx, ship, fleet, keep, range, currentDistance) : -Infinity;
     if (!held) for (const e of ctx.enemiesOf(ship.side)) {
-      if (e === keep || !isCapitalShip(e) || !validEnemy(ship, e) || distance(ship.pos, e.pos) > sight) continue;
-      const candidate = scoreTarget(ctx, ship, fleet, e, range);
+      if (e === keep || !isCapitalShip(e) || !validEnemy(ship, e)) continue;
+      const separation = distance(ship.pos, e.pos);
+      if (separation > sight) continue;
+      const candidate = scoreAt(ctx, ship, fleet, e, range, separation);
       if (candidate > (keep && prey === keep ? preyScore * 1.25 : preyScore)) { prey = e; preyScore = candidate; }
     }
     if (prey) {
@@ -423,12 +445,12 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // fighter has a torpedo, and an Oculus's weapon is a beam.
   const gunsOnly = ship.role === 'fighter' && ship.weapons.every(w => w.def.antiSmall && w.def.kind === 'mass_accelerator');
   const counts = (e: ShipState): boolean => gunsOnly ? e.role === 'fighter' : ship.role === 'fighter' || e.role !== 'fighter';
-  const currentInReach = currentValid && counts(current) && distance(ship.pos, current.pos) <= range;
+  const currentInReach = currentValid && counts(current) && currentDistance <= range;
   const locked = currentValid && ctx.time < (ship.targetLockUntil ?? 0);
   // Loop invariant, hoisted: it does not depend on the candidate.
   const unarmedAgainstFighters = ship.role === 'fighter' && !ship.weapons.some(w => w.def.antiSmall);
   let best = currentValid ? current : undefined;
-  let bestScore = best ? scoreTarget(ctx, ship, fleet, best, range) : -Infinity;
+  let bestScore = best ? scoreAt(ctx, ship, fleet, best, range, currentDistance) : -Infinity;
   let bestInReach = currentInReach;
   // Nothing within its own sensors: an attacking fleet shares its picture, so the hull makes for the nearest
   // enemy hull anywhere. Hulls on the far wing of a large fleet used to have no target until the fleet's slow
@@ -440,7 +462,15 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   let nearestAt = Infinity;
   const enemies = ctx.enemiesOf(ship.side);
   const packed = ctx.enemyPositions?.(ship.side);
+  // A lock permits *only* a promotion from out of reach to in reach.
+  // Evaluate the old target first as before: scoring refreshes the shared
+  // target loads at a precise tick, even for a ship holding its lock.
+  if (locked && best && (bestInReach || best.id === commanded)) return best.id;
   const sx = ship.pos.x, sy = ship.pos.y, sz = ship.pos.z, sight = sensor * 1.5;
+  // A packed position beyond reach cannot displace an in-range target,
+  // except on command. Keep the same square root and comparisons as the
+  // unpacked path so the boundary and ties are bit-identical.
+  let reachOnly = locked || (bestInReach && commanded === undefined);
   for (let i = 0; i < enemies.length; i++) {
     let separation = 0;
     if (packed) {
@@ -448,6 +478,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
       // not the nearest so far (wanted only while nothing has been chosen) is passed over without being fetched.
       const dx = sx - packed[3 * i], dy = sy - packed[3 * i + 1], dz = sz - packed[3 * i + 2];
       separation = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (reachOnly && separation > reach) continue;
       if (separation > sight && !(sharing && !best && separation < nearestAt)) continue;
     }
     const e = enemies[i];
@@ -463,9 +494,13 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const promotes = inReach && !bestInReach && best?.id !== commanded;
     if (bestInReach && !inReach && e.id !== commanded) continue;
     if (locked && !promotes) continue;
-    const candidate = scoreTarget(ctx, ship, fleet, e, range);
+    const candidate = scoreAt(ctx, ship, fleet, e, range, separation);
     const threshold = promotes ? -Infinity : currentValid && best?.id === current.id ? bestScore * 1.25 : bestScore;
-    if (candidate > threshold) { best = e; bestScore = candidate; bestInReach = inReach; }
+    if (candidate > threshold) {
+      best = e; bestScore = candidate; bestInReach = inReach;
+      if (locked) break; // The first promotion consumes the only possible replacement.
+      if (inReach && commanded === undefined) reachOnly = true;
+    }
   }
   if (!best && sharing) best = nearest;
   if (best?.id !== ship.targetId) ship.targetLockUntil = ctx.time + 5;
@@ -774,11 +809,14 @@ export function shipDecision(ctx: AiContext, ship: ShipState, fleet: FleetState)
   }
 }
 
+interface Station {
+  reference: Vec3;
+  bearing?: AttackBearing;
+}
 interface RoleStations {
   formation: FleetState['orders']['formation'];
   shipCount: number;
-  referenceByShip: Map<string, Vec3>;
-  bearingByShip: Map<string, AttackBearing>;
+  byShip: Map<string, Station>;
 }
 
 const roleStations = new WeakMap<FleetState, RoleStations>();
@@ -798,32 +836,22 @@ function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
       value.count++;
       sums.set(key, value);
     }
-    const referenceByShip = new Map<string, Vec3>();
+    for (const value of sums.values()) value.centre = scale(value.centre, 1 / value.count);
+    const byShip = new Map<string, Station>();
     const byRole = new Map<ShipState['role'], BearingMember[]>();
     for (const member of members) {
-      const value = sums.get(member.role)!;
-      const reference = scale(value.centre, 1 / value.count);
-      referenceByShip.set(member.id, reference);
+      const reference = sums.get(member.role)!.centre;
+      byShip.set(member.id, { reference });
       const list = byRole.get(member.role) ?? [];
       list.push({ id: member.id, lateral: member.slot.x - reference.x });
       byRole.set(member.role, list);
     }
     // Attack bearings come from the same deployment geometry, so they are as stable as the stations.
-    const bearingByShip = new Map<string, AttackBearing>();
-    for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) bearingByShip.set(id, bearing);
-    cached = { formation: fleet.orders.formation, shipCount: ctx.ships.length, referenceByShip, bearingByShip };
+    for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) byShip.get(id)!.bearing = bearing;
+    cached = { formation: fleet.orders.formation, shipCount: ctx.ships.length, byShip };
     roleStations.set(fleet, cached);
   }
   return cached;
-}
-
-function roleReference(ctx: AiContext, ship: ShipState, fleet: FleetState): Vec3 {
-  return roleStationsOf(ctx, fleet).referenceByShip.get(ship.id) ?? ship.slot;
-}
-
-/** The direction in which this hull swings round its target once it is engaging, if its class manoeuvres. */
-function attackBearing(ctx: AiContext, ship: ShipState, fleet: FleetState): AttackBearing | undefined {
-  return roleStationsOf(ctx, fleet).bearingByShip.get(ship.id);
 }
 
 /** Which side a hull fighting on the beam has turned to its target, and whether it is turned at all. */
@@ -835,11 +863,11 @@ const beamSides = new WeakMap<ShipState, { side: 1 | -1; active: boolean }>();
  * BEAM_BEARING off the bow, on whichever side is the shorter turn, and stays on that side until it is out of range
  * again. Only the facing changes: where the hull goes is decided as before, so this never becomes an orbit.
  */
-function beamFacing(ship: ShipState, target: ShipState): Vec3 {
-  const battery = batteryAspect(ship);
-  if (aspectAgainst(ship, target) !== 'beam') { const turned = beamSides.get(ship); if (turned) turned.active = false; return target.pos; }
+function beamFacing(ship: ShipState, target: ShipState, battery = batteryAspect(ship),
+  aspect = selectAspect(ship, target, battery), separation?: number): Vec3 {
+  if (aspect !== 'beam') { const turned = beamSides.get(ship); if (turned) turned.active = false; return target.pos; }
   const delta = sub(target.pos, ship.pos);
-  const dist = Math.sqrt(lengthSq(delta));
+  const dist = separation ?? Math.sqrt(lengthSq(delta));
   let state = beamSides.get(ship);
   if (!state) { state = { side: 1, active: false }; beamSides.set(ship, state); }
   if (state.active && dist > battery.beamRange * 1.06) state.active = false;
@@ -867,8 +895,9 @@ const broadsideBearings = new WeakMap<ShipState, BroadsideBearing>();
 /** Warhammer hulls bring their actual side batteries to bear after arrival.
  * This changes only gun facing: station translation never becomes an orbit.
  * Other factions retain their existing spinal/forward engagement policy. */
-function combatFacing(ship: ShipState, target: ShipState, station: Vec3): Vec3 {
-  if (ship.faction !== 'imperium' && ship.faction !== 'chaos') return beamFacing(ship, target);
+function combatFacing(ship: ShipState, target: ShipState, station: Vec3,
+  battery?: BatteryAspect, aspect?: BatteryAspect['aspect'], separation?: number): Vec3 {
+  if (ship.faction !== 'imperium' && ship.faction !== 'chaos') return beamFacing(ship, target, battery, aspect, separation);
   let portRange = 0, starboardRange = 0;
   for (const weapon of ship.weapons) {
     if (weapon.def.antiSmall || !weapon.def.antiCapital || weapon.def.kind !== 'mass_accelerator' ||
@@ -1011,19 +1040,21 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     // waits for hulls that trail: the formation crawled. It steers for where its place will be when it gets there.
     const sprint = fleet.approachSprint ?? 1;
     const ahead = Math.max(0, fleet.advanceSpeed ?? 0) * ship.maxSpeed * sprint / Math.max(1e-9, ship.acceleration * sprint);
-    let position = add(slotPos, scale(fleet.heading, ahead));
+    let position = addScaled(slotPos, fleet.heading, ahead);
     // A hull ahead of its place lets the formation come up to it: it does not turn back to meet it.
     const behind = dot(sub(position, ship.pos), fleet.heading);
-    if (behind < 0) position = add(position, scale(fleet.heading, -behind));
+    if (behind < 0) position = addScaled(position, fleet.heading, -behind);
     return { position, speedFraction: 1, face: combatFacing(ship, target, slotPos), sprint };
   }
 
-  // The hull's range is that of the battery it presents to this target.
-  aspectAgainst(ship, target);
-  const range = shipEngagementRange(ship);
+  // Range and facing use the same presentation for this movement decision.
+  // Resolve it once here, including on a change of target.
+  const battery = batteryAspect(ship);
+  const aspect = selectAspect(ship, target, battery);
+  const range = aspect === 'beam' ? battery.beamRange : bowRange(ship);
+  if (ship.role === 'fighter') return fighterAttackGoal(ctx, ship, target, range);
   const band = engagementBand(ship, range);
   const dist = distance(ship.pos, target.pos);
-  if (ship.role === 'fighter') return fighterAttackGoal(ctx, ship, target, range);
   const screen = ship.role === 'frigate' || ship.role === 'reaper_destroyer';
   if (screen && ctx.fleets.get(target.fleetId)?.orders.order === 'retreat') {
     // Intercept at the battle edge, then return to the fleet. A Reaper
@@ -1038,7 +1069,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     // fleeing cruiser forever, despite the escort's available closing speed.
     const toward = normalize(sub(target.pos, ship.pos));
     const pursuit = normalize(sub(target.pos, fleet.anchor));
-    const local = sub(ship.slot, roleReference(ctx, ship, fleet));
+    const local = sub(ship.slot, roleStationsOf(ctx, fleet).byShip.get(ship.id)?.reference ?? ship.slot);
     const spread = clampLength(v3(local.x * 0.35, local.y * 0.35, 0), range * 0.35);
     const right = v3(fleet.heading.z, 0, -fleet.heading.x);
     // Keep a stable escort spread rather than giving every pursuer the same
@@ -1051,7 +1082,8 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     ship.firingTargetId = target.id;
     return { position, speedFraction: 1, face: target.pos };
   }
-  const reference = slotToWorld(fleet.anchor, fleet.heading, roleReference(ctx, ship, fleet));
+  const station = roleStationsOf(ctx, fleet).byShip.get(ship.id);
+  const reference = slotToWorld(fleet.anchor, fleet.heading, station?.reference ?? ship.slot);
   const toReference = sub(target.pos, reference);
   const referenceDistance = Math.sqrt(lengthSq(toReference));
   const axialDistance = dot(toReference, fleet.heading);
@@ -1079,7 +1111,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const leash = ctx.rules.special.reaperHardcore ? Math.min(normalLeash, range * lineFraction) : normalLeash;
   let advance = Math.min(Math.max(0, referenceDistance - band.preferred), Math.max(0, axialDistance - band.min), leash);
   if (!noRetreat && referenceDistance < band.min) advance = -Math.min(band.min - referenceDistance, range * 0.25);
-  let position = add(slotPos, scale(fleet.heading, advance));
+  let position = addScaled(slotPos, fleet.heading, advance);
 
   // A flank can still correct an unusable firing solution, within a bounded
   // trim. In-range ships keep their station instead of all seeking precisely
@@ -1091,9 +1123,9 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     // A station that leaves the target outside this hull's guns is no station. The class line moves as a block, so
     // in a wide or deep fleet a hull's own place could put it well beyond its range; the old bound of 15 % of range
     // on this correction left such hulls parked just out of reach, not firing. It now closes until it can shoot.
-    position = add(position, scale(normalize(toTarget), stationDistance - range * CLOSING_RANGE));
+    position = addScaled(position, normalize(toTarget), stationDistance - range * CLOSING_RANGE);
   } else if (!noRetreat && stationDistance < band.min) {
-    position = add(position, scale(normalize(toTarget), -Math.min(trimLimit, band.min - stationDistance)));
+    position = addScaled(position, normalize(toTarget), -Math.min(trimLimit, band.min - stationDistance));
   }
   // A Reaper capital presses its own attack. The class line moves as a block, which left every capital at one
   // distance from the enemy, shoulder to shoulder; each now holds its own share of its range, some driving in
@@ -1102,11 +1134,11 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const toward = sub(target.pos, position);
     const current = Math.sqrt(lengthSq(toward));
     const wanted = Math.min(range * 0.9, Math.max(band.min, range * (REAPER_PRESS[0] + (REAPER_PRESS[1] - REAPER_PRESS[0]) * pressOf(ship))));
-    if (current > 1e-6) position = add(position, scale(toward, (current - wanted) / current));
+    if (current > 1e-6) position = addScaled(position, toward, (current - wanted) / current);
   }
   // Take the station round the target on this hull's attack bearing: over, under or round the flank, at the
   // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
-  const bearing = attackBearing(ctx, ship, fleet);
+  const bearing = station?.bearing;
   if (bearing) position = swingStation(position, target.pos, bearing, swingAmount(dist, range));
   ship.firingOffset = sub(position, slotPos);
   if (noRetreat) {
@@ -1118,5 +1150,5 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // A fleet that has just opened lets its screen go by degrees. Released all at once from the close order of the
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
   const released = noRetreat || fleet.openedAt === undefined ? 1 : Math.min(1, Math.max(0, (ctx.time - fleet.openedAt) / OPENING_RELEASE_SECONDS));
-  return { position, speedFraction: 1, face: combatFacing(ship, target, position), sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
+  return { position, speedFraction: 1, face: combatFacing(ship, target, position, battery, aspect, dist), sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
 }
