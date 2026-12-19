@@ -1,3 +1,4 @@
+import { convergence } from './convergence';
 import { v3, type Vec3 } from '@/core/vec3';
 import { stageThreeDimensionalTheatre } from './theatre';
 import { AU_CHAPTERS, type AUChapterFleet } from './auLibrary';
@@ -640,6 +641,8 @@ SCENARIOS.push(...AU_CHAPTERS.map(chapter=>({
     };
   }
 })));
+
+SCENARIOS.push(convergence);
 
 export const getScenario = (id: string): ScenarioDef => {
   const s = SCENARIOS.find((x) => x.id === id);

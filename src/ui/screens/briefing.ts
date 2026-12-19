@@ -1,3 +1,4 @@
+import { CONVERGENCE, CONVERGENCE_RULES } from '@/scenarios/convergence';
 import { missionLocation } from '@/rendering/locations';
 import type { App } from '../app';
 import { el } from '../dom';
@@ -10,7 +11,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
   let scenarioId = params?.scenarioId ?? app.prefs.lastScenarioId;
   if (!SCENARIOS.some((s) => s.id === scenarioId) || scenarioId === 'custom') scenarioId = 'battle_of_earth';
   let scenario = getScenario(scenarioId);
-  let timelineId = app.prefs.lastTimelineId;
+  let timelineId = scenario.id === CONVERGENCE ? CONVERGENCE_RULES : app.prefs.lastTimelineId;
   let seed = Math.floor(Math.random() * 100000);
   let worldState = defaultWorldState(scenario);
   let theatreLayout: 'three_dimensional' | 'legacy_plane' = 'three_dimensional';
@@ -30,6 +31,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
   let lastEstimate:QuickBattleReport|null=null;
   const calculate = () => {
     const rules=app.getTimeline(timelineId);
+    if(scenario.id === CONVERGENCE && rules.category === 'canon')return app.toast('Choose a crossover timeline.');
     if(rules.strictLore&&scenario.auOnly)return app.toast('CHOOSE AN AU TIMELINE FOR THIS BATTLE');
     try {
       const config=scenario.build(rules,seed,{...worldState,...campaignWorldState()});
@@ -95,7 +97,9 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
     estimatedOutput.style.display = 'none';
     lastEstimate = null;
     const rules = app.getTimeline(timelineId);
-    launchButton.disabled = !!rules.strictLore && !!scenario.auOnly;
+    const needsCrossover = scenario.id === CONVERGENCE && rules.category === 'canon';
+    launchButton.disabled = needsCrossover || (!!rules.strictLore && !!scenario.auOnly);
+    instantButton.disabled = launchButton.disabled;
     const config = scenario.build(rules, seed, { ...worldState, ...campaignWorldState() });
     const fleetSummary = (side: 'A' | 'B') =>
       config.fleets
@@ -149,7 +153,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
       ]),
     );
 
-    const warn = scenario.auOnly && rules.category === 'canon' ? el('p', { style: { color: 'var(--orange)' } }, 'This scenario is written for an alternate-universe timeline. It will run under canon rules, but the briefing assumes AU technology.') : null;
+    const warn = needsCrossover ? el('p', { style: { color: 'var(--orange)' } }, 'Choose Multiverse Crossover to deploy these fleets.') : scenario.auOnly && rules.category === 'canon' ? el('p', { style: { color: 'var(--orange)' } }, 'This scenario is written for an alternate-universe timeline. It will run under canon rules, but the briefing assumes AU technology.') : null;
     const canonNote = !scenario.auOnly && rules.category !== 'canon' ? el('p', { style: { color: 'var(--orange)' } }, `ALTERNATE UNIVERSE: ${rules.name}. Results do not represent canon Mass Effect 3.`) : null;
 
     body.append(

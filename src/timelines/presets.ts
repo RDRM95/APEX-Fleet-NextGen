@@ -47,7 +47,7 @@ export const MULTIVERSE_CROSSOVER: RuleSet = {
   ...cloneRules(CANON_ME3),
   id: 'multiverse_crossover',
   name: 'Multiverse Crossover — Sandbox',
-  tagline: 'Halo, Warhammer 40,000 and Mass Effect on a declared common game scale.',
+  tagline: 'Mass Effect meets Halo, Warhammer 40,000, Star Wars, Helldivers, Star Trek and Terminator.',
   category: 'au',
   family: 'crossover',
   campaignCompatible: false,
