@@ -330,9 +330,26 @@ export class BattleSimulation implements AiContext {
     cls.hardpoints.forEach((hp, hpIndex) => {
       const base = getWeapon(hp.weaponId);
       const nominal = applyRulesToWeapon(base, cls.faction, cls, rules, WEAPONS);
-      const def: EffectiveWeapon = { ...nominal, range: nominal.range * S, projectileSpeed: nominal.projectileSpeed * S,
-        ...(nominal.blast ? { blast: { ...nominal.blast, radius: nominal.blast.radius * S } } : {}),
-        ...(nominal.pierce ? { pierce: { ...nominal.pierce, spread: nominal.pierce.spread * S } } : {}) };
+      // Catalogue entries differ in optional fields and field order. Give every
+      // effective definition the same layout for the per-tick mount loops.
+      // Each hardpoint retains its own definition, including optional AU data.
+      const def: EffectiveWeapon = Object.assign({
+        kind: nominal.kind, antiSmall: nominal.antiSmall, antiCapital: nominal.antiCapital,
+        range: nominal.range, arc: nominal.arc, heat: nominal.heat, cooldown: nominal.cooldown,
+        damage: nominal.damage, burst: nominal.burst, magazine: nominal.magazine, id: nominal.id,
+        damageType: nominal.damageType, projectileSpeed: nominal.projectileSpeed,
+        accuracy: nominal.accuracy, penetration: nominal.penetration, beamDuration: nominal.beamDuration,
+        missileHp: nominal.missileHp, blast: nominal.blast, warhead: nominal.warhead,
+        barrierOverload: nominal.barrierOverload, pierce: nominal.pierce, barrierFactor: nominal.barrierFactor,
+        signature: nominal.signature, armourBypass: nominal.armourBypass,
+        barrierEfficiencyMultiplier: nominal.barrierEfficiencyMultiplier,
+        internalWarheadFraction: nominal.internalWarheadFraction, substitutedFrom: nominal.substitutedFrom,
+        name: nominal.name, provenance: nominal.provenance,
+      }, nominal);
+      def.range *= S;
+      def.projectileSpeed *= S;
+      if (nominal.blast) def.blast = { ...nominal.blast, radius: nominal.blast.radius * S };
+      if (nominal.pierce) def.pierce = { ...nominal.pierce, spread: nominal.pierce.spread * S };
       for (let m = 0; m < hp.count; m++) {
         weapons.push({
           index: wi++,
@@ -982,13 +999,14 @@ export class BattleSimulation implements AiContext {
     // covers every shorter range on this ship. Missiles are tested separately.
     let emptyRange = -1, envelope = -1;
     const field = this.weaponTargetField;
+    let noSolution: WeaponState | undefined;
     for (const w of ship.weapons) {
       // Active beams deal damage over time.
       if (w.beamRemaining > 0) {
         w.beamRemaining -= dt;
         const target = w.beamTargetId ? this.shipById.get(w.beamTargetId) : undefined;
         w.beamStart = this.weaponWorldOffset(ship, w);
-        if (target && target.alive && !target.escaped && distance(w.beamStart, target.pos) <= w.def.range && this.inArc(ship, w, target.pos) && w.beamHit) {
+        if (target && target.alive && !target.escaped && distance(w.beamStart, target.pos) <= w.def.range && w.beamHit && inWeaponArc(ship, w, target.pos, w.beamStart)) {
           w.beamEnd = w.beamLocalHit ? worldHullContact(target, w.beamLocalHit) : clone(target.pos);
           const dmg = w.def.damage * dt * (w.beamGlance ?? 1);
           const impact = hardcoreReaperBeamDamage(this.rules, ship, target, w.def, dmg);
@@ -1025,6 +1043,10 @@ export class BattleSimulation implements AiContext {
       if (fleet.orders.order === 'retreat' && ship.role !== 'fighter' && w.def.arc < 180) continue;
       // Under the player's order to fire down a line, a piercing gun fires down that line and at nothing else.
       if (ship.command?.kind === 'line' && w.def.pierce) { this.fireDownLine(ship, fleet, w, ship.command.point); continue; }
+      // Mounts grouped on the same hardpoint share firing geometry. Reuse
+      // only an empty target search, never a hit, roll, cooldown or salvo decision.
+      if (noSolution && noSolution.def === w.def && noSolution.facing === w.facing &&
+          noSolution.offset.x === w.offset.x && noSolution.offset.y === w.offset.y && noSolution.offset.z === w.offset.z) continue;
       if (field) {
         if (envelope < 0) envelope = this.mountReach(ship);
         const range = w.def.range;
@@ -1035,7 +1057,7 @@ export class BattleSimulation implements AiContext {
               !this.hostileMissileNear(ship, guard)) continue;
         }
       }
-      this.tryFire(ship, fleet, w);
+      noSolution = this.tryFire(ship, fleet, w);
     }
   }
 
@@ -1119,7 +1141,8 @@ export class BattleSimulation implements AiContext {
     });
   }
 
-  private tryFire(ship: ShipState, fleet: FleetState, w: WeaponState): void {
+  /** Returns the mount only when no target was available for its geometry. */
+  private tryFire(ship: ShipState, fleet: FleetState, w: WeaponState): WeaponState | undefined {
     const def = w.def;
     const origin = this.weaponWorldOffset(ship, w);
     let target: ShipState | undefined;
@@ -1132,49 +1155,40 @@ export class BattleSimulation implements AiContext {
         for (const m of this.missiles) {
           if (!m.alive || m.side === ship.side) continue;
           const d = distance(origin, m.pos);
+          if (d > def.range) continue;
           const tgt = this.shipById.get(m.targetId);
           const threatBonus = tgt && tgt.id === ship.id ? 0.5 : fleet.orders.pointDefenceMissiles ? 0.6 : 1;
-          if (d <= def.range && d * threatBonus < best) {
+          if (d * threatBonus < best) {
             best = d * threatBonus;
             missile = m;
           }
         }
       }
       if (!missile) {
-        let bestIndex = Infinity;
-        const considerFighter = (e: ShipState, index: number) => {
-          if (!e.alive || e.escaped || e.role !== 'fighter') return;
-          const d = distance(origin, e.pos);
-          if (d <= def.range && (d < best || (d === best && index < bestIndex)) && this.inArc(ship, w, e.pos)) {
-            best = d;
-            bestIndex = index;
-            target = e;
-          }
-        };
-        if (this.weaponTargetField) this.weaponTargetField.forRange(ship.side, origin, def.range, considerFighter);
-        else this.enemiesOf(ship.side).forEach(considerFighter);
-      }
-      // A fighter with no small craft or missile to shoot at strafes the hull it is attacking: without this an
-      // Alliance fighter facing Reapers without Oculus had two torpedoes a sortie and nothing else to do.
-      if (!missile && !target && (def.kind === 'gardian' || def.id === 'oculus_beam' || ship.role === 'fighter')) {
-        // GARDIAN lasers can scorch nearby hulls (bypassing barriers) — low priority.
-        let bestIndex = Infinity;
-        const considerHull = (e: ShipState, index: number) => {
+        // Fighters always take precedence, even over a nearer hull. One
+        // traversal also finds the fallback for GARDIAN and strafing craft.
+        const strafe = def.kind === 'gardian' || def.id === 'oculus_beam' || ship.role === 'fighter';
+        let bestIndex = Infinity, fighterFound = false;
+        const consider = (e: ShipState, index: number) => {
           if (!e.alive || e.escaped) return;
+          const fighter = e.role === 'fighter';
+          if (!fighter && (!strafe || fighterFound)) return;
           const d = distance(origin, e.pos);
-          if (d <= def.range && this.inArc(ship, w, e.pos) && (d < best || (d === best && index < bestIndex))) {
-            best = d;
-            bestIndex = index;
-            target = e;
-          }
+          if (d > def.range) return;
+          if (fighter === fighterFound && (d > best || (d === best && index >= bestIndex))) return;
+          if (!inWeaponArc(ship, w, e.pos, origin)) return;
+          fighterFound = fighter;
+          best = d;
+          bestIndex = index;
+          target = e;
         };
-        if (this.weaponTargetField) this.weaponTargetField.forRange(ship.side, origin, def.range, considerHull);
-        else this.enemiesOf(ship.side).forEach(considerHull);
+        if (this.weaponTargetField) this.weaponTargetField.forRange(ship.side, origin, def.range, consider);
+        else this.enemiesOf(ship.side).forEach(consider);
       }
-      if (!missile && !target) return;
+      if (!missile && !target) return w;
     } else {
       target = weaponTarget(ship, fleet, w, id => this.shipById.get(id), this.enemiesOf(ship.side), this.weaponTargetField, () => this.enemyCapitalOnField(ship.side), origin);
-      if (!target) return;
+      if (!target) return w;
     }
 
     const commanded = isCommandedBattery(ship, w);
