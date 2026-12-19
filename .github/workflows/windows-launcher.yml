@@ -26,6 +26,8 @@ jobs:
       - run: npm run check:parity
       - name: Check fighter seats, hull fittings and orbital scenes
         run: npm test -- tests/locations.test.ts tests/fighter-aperture.test.ts tests/orbital-atlas.test.ts tests/collectorBase.test.ts tests/refit-contours.test.ts
+      - name: Check large fleets, Reaper behaviour, clearance, hull shading and selection
+        run: npm test -- tests/canon-harvest.test.ts tests/fleet-size.test.ts tests/fleet-scale.test.ts tests/separation-reuse.test.ts tests/reaper-finish.test.ts tests/reaper-capital-barrier.test.ts
       - run: npm run build
       - run: node scripts/package-game.mjs
       - name: Launch from an extracted package and verify the local GPU profile and worker battle
