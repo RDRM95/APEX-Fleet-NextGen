@@ -9,6 +9,9 @@ const shadow = 0x11151a,
   bevel = 0x646c76,
   oxide = 0x282e35;
 const pale = 0x6691ad;
+// Obsidian armour, with just enough separation to resolve adjacent plates
+// under a single key light. The Axiom and auxiliary palettes stay independent.
+const obsidian = [0x1d2028, 0x262b35, 0x323743, 0x232830, 0x2b2e38];
 
 type Vertex = [number, number, number]; // along, across, relief
 type Pigment = (colour: number, lit: boolean) => number[];
@@ -43,7 +46,9 @@ class Facet {
 
   patch(colour: number, outline: Vertex[], lit = false): void {
     const out = this.paint(colour, lit);
-    let points: Vertex[] = this.mirror ? outline.map(([u, v, h]): Vertex => [u, 1 - v, h]).reverse() : outline;
+    let points: Vertex[] = this.mirror
+      ? outline.map(([u, v, h]): Vertex => [u, 1 - v, h]).reverse()
+      : outline;
     // The auxiliary loft runs around a ring first, along the hull second.
     // Work in the parent face so the bevels honour even a distant diagonal.
     if (this.loftRange) {
@@ -203,6 +208,12 @@ function iris(eye: T.Vector3, radius: number, light: number, paint: Pigment): vo
         point(s, r0, z0);
       }
     };
+    // The original glass sits behind a capped cylinder. Carry the lens to
+    // the cowl face, leaving all four shutter sweeps in front of the glass.
+    arc(0, Math.PI / 2, 0, 0.052, 0.17, 0.165, light === 0xffa336 ? 0xffe28a : 0xff5840, true);
+    arc(0, Math.PI / 2, 0.052, 0.118, 0.165, 0.154, light, true);
+    arc(0, Math.PI / 2, 0.118, 0.142, 0.154, 0.159, shadow);
+    arc(0.22, 1.35, 0.142, 0.17, 0.159, 0.155, light, true);
     arc(0.2, 1.37, 0.202, 0.217, 0.153, 0.168, bevel);
     arc(0.2, 1.37, 0.217, 0.26, 0.168, 0.168, shadow);
     arc(0.2, 1.37, 0.26, 0.275, 0.168, 0.151, 0x49515c);
@@ -210,6 +221,48 @@ function iris(eye: T.Vector3, radius: number, light: number, paint: Pigment): vo
     for (let i = 0; i < 6; i++) {
       const p = 0.29 + i * 0.184;
       arc(p, p + 0.063, 0.249, 0.261, 0.171, 0.171, 0x7d8792);
+    }
+  }
+}
+
+// Four small gold eyes carried out to the surface of Harbinger’s swept
+// brow. The inboard pair sits deeper in the original head than the outer
+// pair. Each socket tapers aft into its own original bearing.
+function harbingerEyes(eye: T.Vector3, radius: number, paint: Pigment) {
+  for (const side of [-1, 1]) {
+    for (const outer of [false, true]) {
+      const x = outer ? 0.62 : 0.34;
+      const front = outer ? 0.19 : 0.475;
+      const centre = eye.clone().addScaledVector(new T.Vector3(x * side, 0.34 - x * 0.1, front), radius);
+      const layer = (r: number, depth: number, r2: number, depth2: number, colour: number, lit = false) => {
+        const out = paint(colour, lit);
+        const point = (i: number, width: number, z: number) => {
+          const theta = (i * Math.PI) / 6;
+          const dx = Math.cos(theta) * width;
+          const dy = Math.sin(theta) * width * 0.72;
+          out.push(
+            centre.x + dx * radius,
+            centre.y + dy * radius,
+            centre.z + (z - side * dx * (outer ? 0.65 : 0.35) + dy * 0.42) * radius,
+          );
+        };
+        for (let j = 0; j < 12; j++) {
+          point(j, r, depth);
+          point(j, r2, depth2);
+          point(j + 1, r2, depth2);
+          if (r !== 0) {
+            point(j, r, depth);
+            point(j + 1, r2, depth2);
+            point(j + 1, r, depth);
+          }
+        }
+      };
+      layer(0, 0.034, 0.041, 0.021, 0xffdf8a, true);
+      layer(0.041, 0.021, 0.075, 0.008, 0xf3941c, true);
+      layer(0.075, 0.008, 0.092, 0.019, shadow);
+      layer(0.092, 0.019, 0.106, 0.023, 0x956948);
+      layer(0.106, 0.023, 0.114, -0.011, 0x41434c);
+      layer(0.114, -0.011, 0.102, outer ? -0.16 : -0.28, 0x202128);
     }
   }
 }
@@ -271,7 +324,8 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
   const L = eye.position.z / 0.2;
   const R = -eye.position.y / 0.85;
   transform.compose(model.position, model.quaternion, model.scale);
-  const colour = id === 'harbinger' ? 0xe28b36 : id === 'reaper_ascendant' ? 0xaa3032 : 0xc3262a;
+  const colour = id === 'harbinger' ? 0xffa336 : id === 'reaper_ascendant' ? 0xaa3032 : 0xf51321;
+  const armour = id.startsWith('axiom_') ? graphite : obsidian;
   const hoodEnds = [0.05, 0.125, 0.19, 0.236, 0.269];
   const hoodStarts = [-0.06, 0.03, 0.105, 0.17, 0.226];
   const vec = (index: number) => new T.Vector3().fromBufferAttribute(raw, index);
@@ -292,8 +346,13 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
     if (y < (row >= 0 ? -0.28 * R : 0) || end < -0.32) continue;
     const x = Math.abs(a.x + b.x + c.x + d.x) * 0.25;
     const lane = Math.round(Math.atan2(x, y) * 5);
-    const tint = graphite[(Math.round((z + 1) * 41) + lane) % graphite.length];
-    const thickness = Math.min(0.016 * R, a.distanceTo(c) * 0.115, b.distanceTo(d) * 0.115, (b.z - a.z) * 0.115);
+    const tint = armour[(Math.round((z + 1) * 41) + lane) % armour.length];
+    const thickness = Math.min(
+      0.016 * R,
+      a.distanceTo(c) * 0.115,
+      b.distanceTo(d) * 0.115,
+      (b.z - a.z) * 0.115,
+    );
     if (thickness < 0.0001 * R) continue;
     const face = new Facet(a, b, c, d, paint, thickness);
     if (row >= 0) {
@@ -315,6 +374,7 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
     }
   }
   iris(eye.position, R, colour, paint);
+  if (id === 'harbinger') harbingerEyes(eye.position, R, paint);
   return true;
 }
 
@@ -484,7 +544,11 @@ function auxiliaryRefit(id: string, ship: BuiltShip, k: RefitKit, paint: Pigment
       x = (a.x + b.x + c.x + d.x) / (4 * L),
       y = (a.y + b.y + c.y + d.y) / (4 * L);
     const lane = Math.round((Math.atan2(Math.abs(x), y) * 8) / Math.PI);
-    const thickness = Math.min(a.distanceTo(b) * 0.09, c.distanceTo(d) * 0.09, L * (collector ? 0.0038 : 0.00195));
+    const thickness = Math.min(
+      a.distanceTo(b) * 0.09,
+      c.distanceTo(d) * 0.09,
+      L * (collector ? 0.0038 : 0.00195),
+    );
     const region = (lo = z, hi = end) =>
       new Facet(a, b, c, d, paint, thickness, [(lo - z) / (end - z), (hi - z) / (end - z)]);
     if (collector) {
@@ -551,8 +615,34 @@ function auxiliaryRefit(id: string, ship: BuiltShip, k: RefitKit, paint: Pigment
     }
     for (const side of [-1, 1])
       for (const z of [0.1, -0.08]) {
-        const ring = new T.TorusGeometry(0.013 * L, 0.0017 * L, 4, 12);
-        k.part(ring.rotateY(Math.PI / 2).translate(side * 0.103 * L, 0.004 * L, z * L), 0x757e76);
+        // Six overlapping leaves around a biconvex green lens. Build in
+        // the lens frame before turning the whole cup onto the flank.
+        const lens = (part: T.BufferGeometry, x: number, colour: number, lit = false) =>
+          k.part(
+            part
+              .rotateY((side * Math.PI) / 2)
+              .scale(L, L, L)
+              .translate(side * x * L, 0.004 * L, z * L),
+            colour,
+            lit,
+          );
+        lens(new T.TorusGeometry(0.013, 0.0017, 4, 12), 0.103, 0x757e76);
+        lens(new T.SphereGeometry(0.0108, 12, 6).scale(1, 1, 0.48), 0.104, 0x54dd56, true);
+        lens(new T.SphereGeometry(0.0048, 8, 4).scale(1, 1, 0.45), 0.108, 0xb8ff9c, true);
+        for (let i = 0; i < 6; i++) {
+          const turn = (i * Math.PI) / 3;
+          lens(
+            new T.OctahedronGeometry(1).scale(0.0066, 0.009, 0.0026).translate(0, 0.022, 0).rotateZ(turn),
+            0.103,
+            i % 2 ? 0x827464 : 0x675948,
+          );
+          lens(
+            new T.OctahedronGeometry(1).scale(0.0012, 0.0037, 0.00075).translate(0, 0.021, 0).rotateZ(turn),
+            0.1054,
+            0x5b993c,
+            true,
+          );
+        }
       }
   } else {
     // Fitted around the original ventral red apertures, within the existing

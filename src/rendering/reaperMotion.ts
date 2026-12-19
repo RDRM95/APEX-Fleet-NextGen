@@ -118,11 +118,15 @@ export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, 
     const reach = 1 + .12 * limbVariation(rig, i, 4.1);
     applyHinge(part, pose.travelElbow + (pose.combatElbow * reach - pose.travelElbow) * eased(i));
   }
+  // Move the five rigid facial feelers down and apart as the shutters
+  // retract. Match the damped shutter position rather than snapping on fire.
+  const open = Math.max(0, ((rig.shutters[0]?.userData.open ?? 0.11) - 0.11) / 0.89);
   for(let i=0;i<rig.mandibles.length;i++){
     const part=rig.mandibles[i];
     const phase=time*frequency+rig.phase+i*.85;
-    part.rotation.y=mandibleAmplitude*Math.sin(phase+.25);
-    part.rotation.x=mandibleAmplitude*.6*Math.cos(phase*.8);
+    const fan = (i - (rig.mandibles.length - 1) * 0.5) * 0.5;
+    part.rotation.y=mandibleAmplitude*Math.sin(phase+.25) + fan * open * 0.14;
+    part.rotation.x=mandibleAmplitude*.6*Math.cos(phase*.8) + (1 - 0.65 * Math.abs(fan)) * open * 0.16;
   }
   // The central beam is emitted from a rigid eye. Mechanical blast shutters
   // retract when a shot is imminent or an active beam is present.
