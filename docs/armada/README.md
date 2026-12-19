@@ -55,7 +55,11 @@ The tactical display uses drive lights for subpixel ships. Small hulls share sim
 
 The [Collector cruiser](collector_cruiser.jpg) has layered green optics. Reaper apertures clear the original hull surfaces and the lower iris fan moves with the combat pose. The refit retains the source silhouettes, including Harbinger's six limbs. All 96 classes passed the bounds and engine-location checks. [See the three projections per class](../orbital/fleet-audit.md).
 
-## CPU measurements
+## Build 6
+
+[Armada performance and how to test your PC](pace/README.md) covers the worker, the on-screen benchmark and simulation parity. The earlier CPU measurements below are retained for comparison.
+
+## Build 5 CPU measurements
 
 The simulation advances by 50 ms per tick. These are wall-clock timings for its first 200 ticks, including initial combat. The shared Linux host exposed two CPUs on a Xeon Platinum 8573C and ran Node 24.22.3. Each row uses seed 42 and the open three-dimensional deep-space layout. We timed the simulation alone, excluding construction, snapshot transfers, WebGL, UI and audio. One run per setup establishes a short sample. Later engagements and other hardware can give different results.
 

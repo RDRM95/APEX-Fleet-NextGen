@@ -50,6 +50,7 @@ jobs:
         env:
           BROWSER: none
           PW_LAUNCHER: '1'
+          MEASURE_ARMADA: ${{ contains(github.event.head_commit.message, '[measure]') }}
         run: |
           $ErrorActionPreference = 'Stop'
           $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Remastered)'
@@ -76,6 +77,10 @@ jobs:
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
             & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
+            if ($env:MEASURE_ARMADA -eq 'true') {
+              & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1
+              if ($LASTEXITCODE -ne 0) { throw 'Rendered Armada measurement failed' }
+            }
           } finally {
             if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F | Out-Null }
             Get-Content $out,$err
