@@ -255,6 +255,21 @@ export function buildTurianFrigate(): BuiltShip {
   parts.hull.push(wing, mirrorX(wing));
   const stripe = at(wingPanel(0.07, 0.4, 0.34, 0.056, 0.042, -0.019), 0.3, -0.077, -0.03);
   parts.accent.push(stripe, mirrorX(stripe));
+  // Two articulated-looking outer sections and a lamp embedded in the
+  // swept tip follow the anhedral of the original frigate wing. The red
+  // flash stays exposed between the wing root and the outboard spar.
+  const panels: [THREE.BufferGeometry[], number, number, number, number, number][] = [
+    [parts.hullDark, 0.49, 0.31, 0.04, 0.104, 0.032],
+    [parts.hull, 0.51, 0.265, 0.069, 0.069, 0.037],
+    [parts.hullDark, 0.713, 0.22, 0.025, 0.087, 0.028],
+    [parts.accent, 0.73, 0.18, 0.048, 0.049, 0.033],
+    [parts.windows, 0.877, 0.079, 0.068, 0.032, 0.036],
+  ];
+  for (const [surface, u, span, offset, chord, thickness] of panels) {
+    const inset = at(wingPanel(0.62 * span, chord, chord * 0.52, 0.5 * span, thickness, -0.17 * span),
+      0.09 + u * 0.62, -0.02 - 0.17 * u, 0.14 - 0.5 * u - offset);
+    surface.push(inset, mirrorX(inset));
+  }
   // Dark wing roots, where the drives sit.
   for (const side of [-1, 1]) {
     parts.hullDark.push(at(zCylinder(0.05, 0.062, 0.34, 8), side * 0.09, -0.02, -0.63));

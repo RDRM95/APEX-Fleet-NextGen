@@ -39,12 +39,35 @@ const convergence = new Map([
   ['tests/crossover-catalogue.test.ts', '3e7f147e07a2e27944a9b6791bddde6860444663ed1926e190b43b1f1df1a625'],
   ['tests/faction-theme.test.ts', '9934e773eed0db0437868402ed9611fe1c95bdeec61e451b5b07a690a9177cb6'],
 ])
+// The independent Atlas fork changes geometry, fleet rendering and the
+// matching assertions. Keep its hashes separate from both previous layers.
+const atlas = new Map([
+  ['src/rendering/ships/asari.ts', '083428399369adb2cd5f595a44bd373fa7fe0c96e8f10a9af7c863bed4cda9ad'],
+  ['src/rendering/ships/auHumanity.ts', '36052c77cce56ac114dae9a05d6759209236bde1277edb01202ab42764029753'],
+  ['src/rendering/ships/crossover.ts', 'bddc2ce8740ea41a2b7da79c0b5ecbd123d2863f90b3626cca2873ce0cf535bb'],
+  ['src/rendering/ships/expansion.ts', 'b0b0af9bd2d3e424f8018d6b27beab193ae69a73e26314a72d85d78771e4ca6c'],
+  ['src/rendering/ships/geth.ts', '46a805bccbe86f0b609aeaa7158524aaea382d5ee933941ae79014080fff0ee0'],
+  ['src/rendering/ships/halo.ts', '60f77e5c41775a20be8ec4080e94ed357d7078bb671f5acdd257769856baab9e'],
+  ['src/rendering/ships/haloCovenant.ts', '2603f69c2caa920bf3a32c0f4b7f5b5058b3263579ba24f232dc3ad9bf5ff7a9'],
+  ['src/rendering/ships/haloUnsc.ts', '96ed836cd4da27f96ec0e86a7688ff50949945fdecc5ca0ef6f87b8b21b8fcc5'],
+  ['src/rendering/ships/humanLine.ts', '3be344105f4faf060384b9f32744c48b707b775e458104d75301874190202cf3'],
+  ['src/rendering/ships/oculus.ts', '318802b4535a88ce4668692ca0d0c670387c9f6ce86b41fc09060c7018fcb60b'],
+  ['src/rendering/ships/quarian.ts', '37fbdd46aff5254c2419b24aa8a865a97b370ea3a2cc77527130ebc98b8c45ed'],
+  ['src/rendering/ships/reaper.ts', 'add06b6d4e2d4c733a35625db70f8c74eb934fabfcea1f31eed6006e9be4f456'],
+  ['src/rendering/ships/reaperAuxiliary.ts', '015d088f057da3a0bbf247960050a69f45480725ba308cb22231fba9e40810a2'],
+  ['src/rendering/ships/salarian.ts', 'a17c5130b9dc7393003013684f7665c292eb6b82707b7c2c3d8c66a16cfcb989'],
+  ['src/rendering/ships/turian.ts', '2132a82146faf515bc4454286ea53e07d851188a25b59a1463b1df8964323dde'],
+  ['tests/alliance-hulls.test.ts', '8364c2af5cb4b4068e7c8c6684f91a2c2f401ce5e82c7696b56f03895b9fa7e5'],
+  ['tests/breakup.test.ts', '5f6894a3dd7ccf7d52c8341d3f4ab1a83b58e7c0cdfd0e5e410ef4c2d0d96783'],
+  ['tests/capital-hulls.test.ts', 'a3b46e50798d6e816e96995b1376514adea0cc8238a3ee95e3b4ac11c027b86a'],
+  ['tests/instanced-template-batch.test.ts', '422ab521e044b1cb349ca015bc71994f285f56f8e2133012ca27795b328ef428'],
+])
 let checkedRevisions = 0
 let failures = 0
 for (const entry of entries) {
   const [expected, path] = entry.split('  ')
   try {
-    const revision = revised.get(path) ?? convergence.get(path)
+    const revision = revised.get(path) ?? convergence.get(path) ?? atlas.get(path)
     if (revision) checkedRevisions++
     if (hash(read('../' + path)) === (revision ?? expected)) continue
     console.error('Changed', path)
@@ -54,10 +77,10 @@ for (const entry of entries) {
   failures++
 }
 
-if (checkedRevisions !== revised.size + convergence.size) throw Error('A revision is missing from the original manifest.')
+if (checkedRevisions !== revised.size + convergence.size + atlas.size) throw Error('A revision is missing from the original manifest.')
 if (failures) {
   console.error(`${failures} of ${entries.length} tracked files failed verification.`)
   process.exitCode = 1
 } else {
-  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 with ${revised.size} pinned simulation revisions and ${convergence.size} pinned Convergence revisions.`)
+  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 with ${revised.size} pinned simulation revisions, ${convergence.size} Convergence revisions and ${atlas.size} Atlas revisions.`)
 }
