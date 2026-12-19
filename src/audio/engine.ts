@@ -1,3 +1,4 @@
+import { ConvergenceScore } from './convergence';
 import { activityAfter, Ambience, distanceCutoff, Exterior } from './field';
 
 /**
@@ -121,6 +122,8 @@ export class AudioEngine {
   private musicBus?: GainNode;
   private noiseBuffer?: AudioBuffer;
   private ambience?: Ambience;
+  private convergenceActive = false;
+  private convergence?: ConvergenceScore;
   private exterior?: Exterior;
   private activity = 0;
   private noiseOffset = 0;
@@ -196,6 +199,8 @@ export class AudioEngine {
     wet.gain.value = 0.9;
     this.space.connect(wet).connect(this.sfxBus);
     this.applySettings();
+    // A direct scenario launch can precede the first gesture that enables audio.
+    if (this.convergenceActive) this.startAmbience('convergence');
   }
 
   /** A sound's own way to the listener: placed left or right, and a share of it sent into the space. */
@@ -561,8 +566,27 @@ export class AudioEngine {
     }
   }
 
+  /** Score one fleet event, independent of its ship count and the salvo sound budget. */
+  convergenceArrival(faction: string): void {
+    if (!this.convergenceActive || !this.convergence || this.settings.muted || this.settings.master <= 0) return;
+    this.convergence.play(faction, this.settings.music > 0, this.settings.sfx > 0 && !this.settings.vacuum);
+  }
+
+  stopConvergence(): void {
+    this.convergenceActive = false;
+    this.convergence?.dispose();
+    this.convergence = undefined;
+  }
+
   /** Low atmospheric drone + engine ambience; idempotent. */
-  startAmbience(): void {
+  startAmbience(scenarioId?: string): void {
+    if (scenarioId === 'convergence') {
+      this.convergenceActive = true;
+      if (!this.convergence && this.ctx && this.musicBus && this.exterior && this.noiseBuffer) {
+        this.convergence = new ConvergenceScore(this.ctx, this.musicBus, this.exterior, this.noiseBuffer);
+        this.convergenceArrival('opening');
+      }
+    } else if (this.convergenceActive) this.stopConvergence();
     if (!this.ctx || !this.musicBus || this.ambience) return;
     const ctx = this.ctx;
     this.ambience = new Ambience(ctx, this.musicBus);
