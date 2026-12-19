@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ARRIVAL_SECONDS, ConvergenceArrival } from '@/rendering/convergenceArrival';
+import { ARRIVAL_SECONDS, coalitionWing, ConvergenceArrival } from '@/rendering/convergenceArrival';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import { RemoteBattle } from '@/simulation/remoteBattle';
@@ -20,6 +20,24 @@ function batches(fx: ConvergenceArrival) {
 }
 
 describe('Convergence passages', () => {
+  it('frames Earth’s reply with surviving allies and reassigns the shot if the flagship is lost', () => {
+    const config = fixture();
+    config.fleets[0].ships = [{ classId: 'alliance_titan', count: 1 }];
+    const sim = new BattleSimulation(config);
+    for (let t = 0; t < 30; t++) sim.step();
+    const leader = sim.ships.find(s => s.fleetId === 'custom-a')!;
+    const others = sim.ships.filter(s => s.side === 'A' && s.fleetId !== leader.fleetId);
+    expect(others.length).toBe(7);
+    const wing = coalitionWing(sim.ships)!;
+    expect(wing.fromId).toBe(leader.id);
+    expect(wing.members.length).toBe(2);
+    expect(others.map(s => s.id)).toContain(wing.members[1]);
+    leader.alive = false;
+    expect(coalitionWing(sim.ships)!.members).not.toContain(leader.id);
+    for (const ship of others) ship.escaped = true;
+    expect(coalitionWing(sim.ships)).toBeUndefined();
+  });
+
   it('draws the real wing in a coalesced worker snapshot and ages it from the event', () => {
     const core = new SimWorkerCore();
     const remote = new RemoteBattle(fixture(), m => { core.handle(structuredClone(m)); }, SIM_DT);

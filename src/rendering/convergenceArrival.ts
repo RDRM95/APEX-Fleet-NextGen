@@ -35,6 +35,24 @@ interface Wave {
   colours: [number, number];
 }
 
+// Frame the surviving flagship with the nearest allies of other fleets.
+// Select once at the cut so a fast escort can't yank the lens between ships.
+export function coalitionWing(ships: readonly ShipState[]) {
+  const active = ships.filter(s => s.side === 'A' && s.alive && !s.escaped && s.role !== 'fighter');
+  if (!active.length) return;
+  const lead = active.find(s => s.classId === 'alliance_titan')
+    ?? active.reduce((a, b) => b.lengthKm > a.lengthKm ? b : a);
+  const near = new Map<string, { id: string; distance: number }>();
+  const origin = new THREE.Vector3().copy(lead.pos);
+  for (const ship of active) {
+    if (ship.fleetId === lead.fleetId) continue;
+    const distance = origin.distanceToSquared(ship.pos);
+    if (distance < (near.get(ship.fleetId)?.distance ?? Infinity)) near.set(ship.fleetId, { id: ship.id, distance });
+  }
+  const companions = [...near.values()].sort((a, b) => a.distance - b.distance).slice(0, 5);
+  return { fromId: lead.id, members: [lead.id, ...companions.map(s => s.id)] };
+}
+
 /** Snapshot the wake, not a reference to the ship. A ship turning after emergence leaves the wake behind. */
 function mark(ship: ShipState, t: number, phase: number): Mark {
   const origin = new THREE.Vector3().copy(ship.prevPos).multiplyScalar(KM);

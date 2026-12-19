@@ -590,6 +590,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     overlayBtn.textContent = `Overlay: ${ctrl.overlay.visible ? 'on' : 'off'} (O)`;
     overlayBtn.classList.toggle('active', ctrl.overlay.visible);
     overlayBtn.setAttribute('aria-pressed', String(ctrl.overlay.visible));
+    if (signal) root.classList.toggle('cv-viewing', ctrl.view.rig.mode === 'cinematic' && ctrl.hudLevel === 'minimal');
     watchBtn.textContent = ctrl.view.rig.mode === 'cinematic' && ctrl.hudLevel !== 'full' ? 'Return to command' : 'Watch battle';
     watchBtn.classList.toggle('active', ctrl.view.rig.mode === 'cinematic' && ctrl.hudLevel !== 'full');
     gunCamBtn.classList.toggle('active', ctrl.autoGunCam);

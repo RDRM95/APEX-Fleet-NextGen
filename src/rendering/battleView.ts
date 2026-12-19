@@ -7,7 +7,8 @@ import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
-import { ConvergenceArrival } from './convergenceArrival';
+import { EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } from '@/scenarios/convergence';
+import { coalitionWing, ConvergenceArrival } from './convergenceArrival';
 import { EffectsSystem, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { battleLocation } from './locations';
@@ -189,8 +190,9 @@ export class BattleView {
   get gunnerySignalLost():boolean {return this.rig.mode==='gunnery'&&performance.now()<this.gunnerySignalUntilMs;}
 
   /** Cinematic director state. */
+  private earthReplyAt?: number;
   private directorRng = new Rng(1);
-  private cine: { fromId?: string; toId?: string; age: number; hold: number; wreck?: boolean; arrivalAt?: number; members?: string[]; kind?: ShotKind; move?: ShotMove; shot: number } = { age: 0, hold: 0, shot: 0 };
+  private cine: { fromId?: string; toId?: string; age: number; hold: number; wreck?: boolean; arrivalAt?: number; reply?: boolean; members?: string[]; kind?: ShotKind; move?: ShotMove; shot: number } = { age: 0, hold: 0, shot: 0 };
   /** Battle seconds that pass in one real second (0 while paused), set by the controller: the director plans a
    * flyby by where a hull will be in real time. */
   timeScale = 1;
@@ -356,6 +358,7 @@ export class BattleView {
     this.selectedIds.clear();
     this.followId = undefined;
     this.cine = { age: 0, hold: 0, shot: 0 };
+    this.earthReplyAt = undefined;
     this.shotNumber = 0;
     this.cineShot = 0;
     this.directorRng = new Rng(`director-${sim.config.seed}`);
@@ -501,10 +504,17 @@ export class BattleView {
     if (this.arrivals) {
       const clock = this.sim.time - (1 - alpha) * SIM_DT;
       this.arrivals.update(clock, this.settings.reducedFlash ? REDUCED_FLASH : 1);
+      if (this.rig.mode !== 'cinematic') this.earthReplyAt = undefined;
+      if (this.earthReplyAt !== undefined && clock >= this.earthReplyAt) {
+        const at = this.earthReplyAt;
+        this.earthReplyAt = undefined;
+        const wing = clock < at + EARTH_REPLY_DURATION && coalitionWing(this.sim.ships);
+        if (wing) this.cine = { ...wing, age: 0, hold: EARTH_REPLY_DURATION, arrivalAt: at, reply: true, kind: 'fleet', shot: ++this.shotNumber };
+      }
       // Use the same presentation clock for the transit and the cut, including pause or skipped ticks.
       if (this.cine.arrivalAt !== undefined) {
         this.cine.age = Math.max(0, clock - this.cine.arrivalAt);
-        this.cine.hold = ARRIVAL_SHOT_SECONDS - this.cine.age;
+        this.cine.hold = (this.cine.reply ? EARTH_REPLY_DURATION : this.earthReplyAt !== undefined ? EARTH_REPLY_DELAY : ARRIVAL_SHOT_SECONDS) - this.cine.age;
         if (this.rig.mode !== 'cinematic') {
           this.cine.arrivalAt = undefined;
           this.cine.hold = 0;
@@ -1114,6 +1124,8 @@ export class BattleView {
           // Snapshots have already populated the mirror by the time its arrival event reaches this queue.
           const cue = this.arrivals?.arrive(e, this.sim.ships, this.sim.time);
           if (cue && this.rig.mode === 'cinematic') {
+            const finale = e.fleetId === LAST_RELIEF;
+            if (finale) this.earthReplyAt = e.t + EARTH_REPLY_DELAY;
             const hold = ARRIVAL_SHOT_SECONDS;
             this.cine = { ...cue, age: 0, hold, arrivalAt: e.t, kind: 'fleet', shot: ++this.shotNumber,
               move: { kind: 'push', side: e.side === 'A' ? 1 : -1, hold } };
@@ -1445,7 +1457,13 @@ export class BattleView {
           let radius = fs.size;
           for (const ship of members) radius = Math.max(radius, at(ship).distanceTo(centre) + ship.lengthKm * KM * 0.6);
           // Look back across the incoming formation so the wakes fall behind the silhouettes.
-          if (this.cine.arrivalAt !== undefined) {
+          if (this.cine.reply) {
+            const pull = THREE.MathUtils.smoothstep(this.cine.age / EARTH_REPLY_DURATION, 0, 1);
+            const near = fs.size * .87;
+            const wide = Math.max(near, Math.min(radius, fs.size * 3.8));
+            cinematic.group = { centre: fs.position.clone().lerp(centre, pull * wide / radius),
+              radius: THREE.MathUtils.lerp(near, wide, pull), heading: fs.heading };
+          } else if (this.cine.arrivalAt !== undefined) {
             const heading = fs.heading.clone().negate().applyAxisAngle(new THREE.Vector3(0, 1, 0), -.29);
             // Establish the wing, then move into the flagship as its transit signature subsides.
             const approach = THREE.MathUtils.smoothstep(this.cine.age / ARRIVAL_SHOT_SECONDS, .16, .93);

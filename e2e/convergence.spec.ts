@@ -15,12 +15,12 @@ test('inspect the coalition, meet the relay watch in the worker and return to co
   await enter.click();
   await expect(page.locator('.shipyard[data-state=ready]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-passage]')).toHaveCount(15);
-  await expect(page.locator('[data-ship=empire_meridian]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('button[data-ship=empire_meridian]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-passage=home]').click();
-  await page.locator('[data-ship=se_picket]').click();
-  await expect(page.locator('[data-ship=se_picket]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('button[data-ship=se_picket]').click();
+  await expect(page.locator('button[data-ship=se_picket]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-option=operation_size]').selectOption('galaxy');
-  await expect(page.locator('[data-ship=se_picket]')).toContainText('168×');
+  await expect(page.locator('button[data-ship=se_picket]')).toContainText('168×');
   await page.locator('[data-option=operation_size]').selectOption('vanguard');
   await page.locator('[data-option=operation_threat]').selectOption('last_stand');
   await expect(page.locator('.cv-strength b').last()).toHaveText('96');
@@ -29,11 +29,14 @@ test('inspect the coalition, meet the relay watch in the worker and return to co
   await page.evaluate(() => {
     const prefs = window.reaperwar.prefs;
     prefs.simulationThread = 'worker';
-    prefs.graphics.quality = 'medium';
+    prefs.graphics.quality = 'low';
     prefs.graphics.bloom = false;
     prefs.subtitles = true;
   });
+  // Keep software WebGL runners fast while exercising the real worker, controls and clock.
+  await page.setViewportSize({ width: 1024, height: 608 });
   await page.locator('[data-action=launch-convergence]').click({ timeout: 60_000 });
+  await page.evaluate(() => window.reaperwar.battle!.setSpeed(5));
   await page.waitForFunction(() => {
     const b = window.reaperwar.battle;
     if (!b || b.sim.time < 6.1) return false;

@@ -39,6 +39,8 @@ jobs:
         run: >-
           npm test -- --testTimeout=120000 tests/data-convergence.test.ts tests/convergence.test.ts
           tests/convergence-arrival.test.ts tests/convergenceAudio.test.ts
+          tests/allied-explorers.test.ts tests/empire-hulls.test.ts tests/super-earth.test.ts
+          tests/faction-theme.test.ts tests/crossover-catalogue.test.ts tests/portraits.test.ts
       - run: npm run build
       - name: Measure 1,200 production worker snapshots in Edge
         if: contains(github.event.head_commit.message, '[measure]')
@@ -80,7 +82,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
             if ($env:MEASURE_ARMADA -eq 'true') {
               & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1

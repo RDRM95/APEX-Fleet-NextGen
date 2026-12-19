@@ -4,6 +4,9 @@ import type { ScenarioDef } from './index';
 
 export const CONVERGENCE = 'convergence';
 export const CONVERGENCE_RULES = 'multiverse_crossover';
+export const LAST_RELIEF = 'convergence-home';
+export const EARTH_REPLY_DELAY = 4.8;
+export const EARTH_REPLY_DURATION = 6;
 export const OPERATIONS = { vanguard: 1, armada: 4, galaxy: 14 } as const;
 export type OperationSize = keyof typeof OPERATIONS;
 
@@ -61,7 +64,7 @@ export const PASSAGES: readonly Passage[] = [
     line: 'Our truce holds until the last machine falls. Clear us a lane.',
     counts: { empire_meridian: 1, empire_palisade: 4, empire_sabre: 8 } },
   { key: 'home', faction: 'super_earth', name: 'Helldiver Relief Fleet', at: 88, x: -16, z: -12, formation: 'strike_wedge',
-    line: 'Super Earth to Earth. We got your call. You can put the phone down now.',
+    line: 'Super Earth to Earth. Every district voted. Every district sent ships.',
     counts: { se_bastion: 2, se_vanguard: 6, se_picket: 12 } },
 ];
 const singletons = new Set(['alliance_titan', 'cerberus_omaha', 'destiny_ascension', 'harbinger']);

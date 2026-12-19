@@ -1,5 +1,5 @@
 import { FACTIONS } from '@/data/factions';
-import { PASSAGES } from '@/scenarios/convergence';
+import { EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF, PASSAGES } from '@/scenarios/convergence';
 import type { BattleConfig, FleetSpec } from '@/simulation/types';
 import { el, fmtTime } from './dom';
 import { portrait } from './portraits';
@@ -21,7 +21,7 @@ export class ConvergenceSignal {
     const passage = PASSAGES.find(p => 'convergence-' + p.key === id);
     if (!f || !passage) return;
     const navy = FACTIONS[f.faction];
-    this.until = time + 4.8;
+    this.until = time + EARTH_REPLY_DELAY;
     this.root.hidden = false;
     this.root.dataset.fleet = id;
     this.root.style.setProperty('--signal', f.side === 'B' ? '#ff7e68' : navy.colour);
@@ -37,7 +37,18 @@ export class ConvergenceSignal {
   }
 
   update(t: number): boolean {
-    if (t >= this.until && !this.root.hidden) this.root.hidden = true;
+    if (t >= this.until && !this.root.hidden) {
+      if (this.root.dataset.fleet === LAST_RELIEF && this.subtitles && t < this.until + EARTH_REPLY_DURATION) {
+        this.root.dataset.fleet = 'earth-reply';
+        this.root.style.setProperty('--signal', '#83dfff');
+        this.root.replaceChildren(el('div', {}, [
+          el('small', {}, 'Surface uplink  /  ' + fmtTime(this.until)),
+          el('strong', {}, 'Vancouver · Civil defence'),
+          el('span', {}, 'We told the kids those lights were stars. They know better now. They’re waving at you.'),
+        ]));
+        this.until += EARTH_REPLY_DURATION;
+      } else this.root.hidden = true;
+    }
     return !this.root.hidden;
   }
 }

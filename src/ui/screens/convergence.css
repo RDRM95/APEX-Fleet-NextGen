@@ -134,3 +134,19 @@
 }
 @container (max-width: 1040px) { #ui .hud:not(.hidden) .cv-signal .hull-portrait { display:none; } }
 @container (max-width: 600px) { #ui .hud .cv-signal .hull-portrait { display:none; } }
+
+/* One slim transport bar leaves the transit arc and Earth visible. */
+@container (min-width: 960px) {
+  #ui .hud.cv-viewing .hud-top { grid-template-columns: 1.25fr 1fr 1fr; }
+  #ui .hud.cv-viewing .hud-top > .panel { padding:.5em .65em; background:#040e1cb8; }
+  #ui .hud.cv-viewing .hud-top :is(.camera-bank,.hud-timeline,.sim-rate .panel-title,.badge),
+  #ui .hud.cv-viewing .display-tools [data-action]:is([data-action=toggle-overlay],[data-action=auto-gun-cam],[data-action=toggle-panels]) { display:none; }
+  #ui .hud.cv-viewing .hud-top .mission { display:flex; justify-content:space-between; gap:.55em; align-items:center; }
+  #ui .hud.cv-viewing .mission .panel-title { margin:0; font-size:1.12em; min-width:0; }
+  #ui .hud.cv-viewing .mission .hud-clock { font-size:1.25em; white-space:nowrap; }
+  #ui .hud.cv-viewing .mission .hud-clock small { font-size:.7em; }
+  #ui .hud.cv-viewing .force-strength { gap:.7em; white-space:nowrap; font-size:.82em; }
+  #ui .hud.cv-viewing .hud-speed { grid-template-columns:repeat(7,minmax(0,1fr)); }
+  #ui .hud.cv-viewing .hud-speed [data-action=pause] { grid-row:auto; }
+  #ui .hud.cv-viewing .hud-top .display-tools { grid-template-columns:1.8fr 1fr .68fr; }
+}
