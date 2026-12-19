@@ -15,7 +15,7 @@ Open **Shipyard** and search for a ship or role. Select a model, then choose **E
 
 In the search box, type **Harbinger**. Switch the pose from **Travel** to **Combat** to watch the four shoulders open. **Charge** retracts the shutters and lights the inner chamber. Select **Static** to stop the movement. With reduced motion enabled, these changes happen immediately. These controls also appear on the Sovereign class, destroyer, Ascendant and both Axiom hulls.
 
-[Compare the Shipyard with Build 8](atlas/README.md)
+[Compare the Shipyard with Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul/docs/atlas)
 
 ## Defend Earth
 
@@ -51,4 +51,4 @@ These options apply to one launch. Double-click as usual to resume updates.
 
 [Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul) · [Atlas Windows builds](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml?query=branch%3Afeature%2Fatlas-overhaul)
 
-Unofficial, non-commercial fan project. The fictional settings belong to their respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](licenses/orbital-maps.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.
+Unofficial, non-commercial fan project. The fictional settings belong to their respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](orbital/globes.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.

@@ -57,12 +57,12 @@ Two fixed cameras viewed a 2,208-ship deployment at tick zero. The wide view inc
 
 | Whole scene | Build 8 draw calls | Atlas draw calls | Build 8 triangles | Atlas triangles |
 |---|---:|---:|---:|---:|
-| Wide | 9 | 9 | 2,450,652 | 2,509,164 |
-| Close | 154 | 143 | 46,783 | 47,286 |
+| Wide | 9 | 9 | 2,450,652 | 2,512,764 |
+| Close | 154 | 143 | 46,783 | 47,430 |
 
-The wide view submits 2.39% more triangles. The close view submits 1.08% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The full 1,920 × 1,080 run and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
+The wide view submits 2.53% more triangles. The close view submits 1.38% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The [full 1,920 × 1,080 run](submissions-hd.json) and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical triangle and draw counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
 
-**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,447,792 bytes, down from 39,930,744 bytes for the same Atlas geometry before vertex reuse. That saves 43.78% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
+**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,481,272 bytes, down from 39,970,344 bytes for the same Atlas geometry before vertex reuse. That saves 43.76% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
 
 ### Reproducing the comparisons
 
@@ -81,6 +81,17 @@ node --import tsx/esm scripts/atlas-storage.mjs --all
 ```
 
 The gallery shows model differences. The [geometric audit](../orbital/fleet-audit.md) checks how far the close fittings extend beyond their own base hulls. The [parity check](../REMASTER_PARITY.md) covers the original tracked files and the explicit revisions. These checks address separate questions.
+
+### Large deployments
+
+Run `npm run build` first. Both commands below run the production simulation worker in Chromium. The game sends each snapshot back to the main thread and applies it there. Rendering is paused. Each sample starts after the worker has deployed the fleets. A pace of 1× means the worker and its receiver kept up with the simulation clock.
+
+| Command | Opening deployment | Simulated time |
+|---|---|---:|
+| `node scripts/worker-pace.mjs dist 1200` | Strict Lore, 2,048 Alliance against 2,048 Reapers | 60 s |
+| `node scripts/worker-pace.mjs dist 120 --four-fleets` | Prime APEX, 5,694 Alliance and 3,551 Cerberus against 1,601 and 1,505 Reapers | 6 s |
+
+The second case reproduces the four reported fleet totals. The original class breakdown and arrival times were unavailable. It uses a synthetic mix with 5,000 fighters and all four groups deployed at once. The live counts change as ships are destroyed and small craft launch. Both cases check the fleet counts, unique ship IDs, per-tick snapshot timing and final positions. For a rendered measurement on your GPU, use the in-game benchmark.
 
 ### Known test result
 

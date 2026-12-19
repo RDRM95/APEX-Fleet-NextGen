@@ -1,7 +1,7 @@
 {
   "base": "62e77b768de9783358755e110c4484f3d6a2386a",
   "current": {
-    "commit": "b11251680f12d9d768ecee4eddb659cd7b888080",
+    "commit": "dcd95ef271c9c578592cd9cf570e67bc39bcc18f",
     "dirty": false
   },
   "chromium": "156.0.8078.79",
@@ -104,7 +104,7 @@
     "after": {
       "scene": {
         "calls": 9,
-        "triangles": 2509164,
+        "triangles": 2512764,
         "points": 62872,
         "lines": 0
       },
@@ -127,7 +127,7 @@
         },
         "reaper_destroyer": {
           "calls": 1,
-          "triangles": 1858320
+          "triangles": 1861920
         }
       }
     }
@@ -177,7 +177,7 @@
     "after": {
       "scene": {
         "calls": 143,
-        "triangles": 47286,
+        "triangles": 47430,
         "points": 61000,
         "lines": 0
       },
@@ -188,7 +188,7 @@
         },
         "reaper_destroyer": {
           "calls": 59,
-          "triangles": 20376
+          "triangles": 20520
         }
       }
     }

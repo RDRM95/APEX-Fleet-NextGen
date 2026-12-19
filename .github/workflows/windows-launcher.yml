@@ -37,6 +37,8 @@ jobs:
           tests/instanced-template-batch.test.ts tests/coalition-refit.test.ts tests/naval-refit.test.ts
           tests/refit.test.ts tests/breakup.test.ts tests/alliance-au-variety.test.ts tests/alliance-hulls.test.ts
           tests/capital-hulls.test.ts tests/turian-hulls.test.ts tests/shader-safety.test.ts
+          tests/visual-models.test.ts tests/apex-dual-omaha.test.ts tests/hyper-dreadnought.test.ts
+          tests/new-ships-20261207.test.ts tests/bridge-interior.test.ts tests/bridge-seat-fit.test.ts
       - name: Check spatial reuse, target locks, beam visuals, worker transport and timing
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
@@ -59,6 +61,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Worker benchmark did not complete' }
           $result = Get-Content worker-pace.json -Raw | ConvertFrom-Json
           "Worker fleet on $($result.host.cpu) with Edge $($result.host.chromium) ran $($result.ticks) updates in $($result.wallMs) ms, $($result.pace)x throughput, p95 $($result.roundTrip.p95Ms) ms. Rendering disabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Measure four simultaneous fleets with 12,351 ships and a synthetic class mix
+        if: contains(github.event.head_commit.message, '[measure]')
+        shell: pwsh
+        run: |
+          $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node scripts/worker-pace.mjs dist 120 --four-fleets | Tee-Object -FilePath four-fleets.json
+          if ($LASTEXITCODE -ne 0) { throw 'Four-fleet benchmark did not complete' }
+          $result = Get-Content four-fleets.json -Raw | ConvertFrom-Json
+          "Four fleets on $($result.host.cpu) with Edge $($result.host.chromium) ran $($result.ticks) updates in $($result.wallMs) ms, $($result.pace)x throughput, p95 $($result.roundTrip.p95Ms) ms. Rendering disabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - run: node scripts/package-game.mjs
       - name: Launch from an extracted package and verify the local GPU profile and worker battle
         shell: pwsh

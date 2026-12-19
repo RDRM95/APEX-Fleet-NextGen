@@ -2,6 +2,7 @@
  * Throughput of the browser's production Worker and RemoteBattle snapshot mirror.
  *   npm run build
  *   node scripts/worker-pace.mjs dist 1200
+ *   node scripts/worker-pace.mjs dist 120 --four-fleets
  *   node scripts/worker-pace.mjs http://127.0.0.1:5194/ 1200
  *
  * This is an upper bound on simulation pace. There is no frame loop, HUD work,
@@ -14,6 +15,8 @@ import { existsSync } from 'node:fs';
 import { cpus, availableParallelism } from 'node:os';
 
 const [base = 'dist', count = '1200'] = process.argv.slice(2);
+const four = process.argv[4] === '--four-fleets';
+assert(!process.argv[4] || four, 'Optional third argument: --four-fleets');
 const ticks = Number(count);
 assert(Number.isSafeInteger(ticks) && ticks > 0, 'Expected a positive number of ticks');
 await import('tsx/esm');
@@ -28,8 +31,20 @@ const setup = {
   sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: {} },
   sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: {} },
 };
-const perSide = 2048;
-const config = buildCustomBattle(fleetPreset(setup, perSide, setup.rulesId));
+// The four deployment totals are known. The class mix is synthetic, with all
+// waves present immediately so the worker carries the full opening load.
+if (four) {
+  setup.rulesId = 'prime_apex';
+  setup.sideA.counts = { alliance_fighter: 3000, alliance_frigate: 2000, alliance_cruiser: 600, alliance_dreadnought: 94 };
+  setup.sideB.counts = { reaper_capital: 301, reaper_destroyer: 1300 };
+  setup.extraA = [{ faction: 'cerberus', name: 'Cerberus', formation: 'line_abreast',
+    counts: { cerberus_fighter: 2000, cerberus_frigate: 1200, cerberus_cruiser: 300, cerberus_dreadnought: 51 } }];
+  setup.extraB = [{ faction: 'reaper', name: 'Second wave', formation: 'strike_wedge',
+    counts: { reaper_capital: 205, reaper_destroyer: 1300 } }];
+}
+const expected = four ? { 'custom-a': 5694, 'custom-b': 1601, 'custom-a2': 3551, 'custom-b2': 1505 }
+  : { 'custom-a': 2048, 'custom-b': 2048 };
+const config = buildCustomBattle(four ? setup : fleetPreset(setup, 2048, setup.rulesId));
 assert.equal(SIM_DT, .05);
 let server, browser;
 try {
@@ -51,7 +66,7 @@ try {
   const response = await page.goto(url.href);
   assert(response?.ok(), 'Could not load the game');
   await page.waitForSelector('[data-menu="quick-battle"]');
-  const result = await page.evaluate(({ config, ticks, perSide, dt }) => {
+  const result = await page.evaluate(({ config, ticks, expected, dt }) => {
     const app = window.reaperwar;
     app.prefs.simulationThread = 'worker';
     const setupStart = performance.now();
@@ -64,8 +79,14 @@ try {
     sim.onEvent = undefined;
     const counts = () => ['A', 'B'].map(side => sim.ships.filter(s => s.side === side && s.alive && !s.escaped).length);
     const deployed = counts();
-    if (deployed.some(n => n !== perSide) || new Set(sim.ships.map(s => s.id)).size !== perSide * 2)
-      throw Error('Unexpected deployment');
+    const byFleet = {};
+    for (const ship of sim.ships) byFleet[ship.fleetId] = (byFleet[ship.fleetId] ?? 0) + 1;
+    const total = Object.values(expected).reduce((a, b) => a + b, 0);
+    if (Object.entries(expected).some(([id, n]) => byFleet[id] !== n)
+      || deployed[0] !== expected['custom-a'] + (expected['custom-a2'] ?? 0)
+      || deployed[1] !== expected['custom-b'] + (expected['custom-b2'] ?? 0)
+      || sim.ships.length !== total || new Set(sim.ships.map(s => s.id)).size !== total)
+      throw Error('Unexpected deployment: ' + JSON.stringify({ deployed, byFleet }));
     const round = v => +v.toFixed(3);
     const intervals = [], apply = [];
     const stats = samples => {
@@ -111,7 +132,7 @@ try {
           }
           clearTimeout(timer);
           if (!sim.ships.every(s => Number.isFinite(s.pos.x+s.pos.y+s.pos.z))) throw Error('Nonfinite position');
-          resolve({ deployed, setupMs: round(start - setupStart), ticks: sim.tick,
+          resolve({ deployed, byFleet, setupMs: round(start - setupStart), ticks: sim.tick,
             snapshots: intervals.length, simulatedSeconds: round(sim.time), wallMs: round(now - start),
             pace: round(sim.time * 1000 / (now - start)), roundTrip: stats(intervals),
             mirrorAndRequest: stats(apply), snapshotArrayBytes: snapshotBytes, aliveAtEnd: counts(),
@@ -122,13 +143,13 @@ try {
       // boot outside the timed window without warming any simulation ticks.
       worker.postMessage({ type: 'advance', ticks: 0 });
     });
-  }, { config, ticks, perSide, dt: SIM_DT });
+  }, { config, ticks, expected, dt: SIM_DT });
   assert.deepEqual(errors, []);
   const workerPath = workers.find(path => /\/simWorker-[\w-]+\.js$/.test(path));
   assert(workerPath, 'Use a production build, not the Vite development server');
   console.log(JSON.stringify({
     host: { chromium: browser.version(), platform: process.platform, cpu: cpus()[0].model, availableParallelism: availableParallelism() },
-    workerPath, source: response.headers()['x-apex-source'], rendered: false, rules: setup.rulesId, seed: setup.seed,
+    workload: four ? 'synthetic-four-fleets' : 'armada', workerPath, source: response.headers()['x-apex-source'], rendered: false, rules: setup.rulesId, seed: setup.seed,
     layout: setup.theatreLayout, startingDistanceKm: setup.startingDistanceKm, ...result,
   }, null, 2));
 } finally {
