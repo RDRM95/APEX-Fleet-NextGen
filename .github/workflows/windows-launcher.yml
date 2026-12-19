@@ -31,6 +31,12 @@ jobs:
         run: npm test -- tests/canon-harvest.test.ts tests/fleet-size.test.ts tests/fleet-scale.test.ts tests/separation-reuse.test.ts tests/reaper-finish.test.ts tests/reaper-capital-barrier.test.ts tests/sovereign-engagement.test.ts tests/codex-destroyers.test.ts
       - name: Check Atlas Reaper carapaces, stances and auxiliary vessels
         run: npm test -- --testTimeout=120000 tests/reaper-carapace.test.ts tests/reaper-stance.test.ts tests/reaper-auxiliaries.test.ts
+      - name: Check Atlas fleet silhouettes, pose controls, vertex parity and close fittings
+        run: >-
+          npm test -- --testTimeout=120000 tests/atlas- tests/batch-index.test.ts tests/shipyard-pose.test.ts
+          tests/instanced-template-batch.test.ts tests/coalition-refit.test.ts tests/naval-refit.test.ts
+          tests/refit.test.ts tests/breakup.test.ts tests/alliance-au-variety.test.ts tests/alliance-hulls.test.ts
+          tests/capital-hulls.test.ts tests/turian-hulls.test.ts tests/shader-safety.test.ts
       - name: Check spatial reuse, target locks, beam visuals, worker transport and timing
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
@@ -84,7 +90,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
             if ($env:MEASURE_ARMADA -eq 'true') {
               & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1
