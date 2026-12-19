@@ -89,20 +89,36 @@ export function applyFinish(shader: Shader, plated = false): void {
   );
 }
 
-// Only the original Reaper armour and its thin light pipes use this cut.
-// Sleeve coordinates are local to each elbow, so the bands move with the
-// pivot. Instanced fleet meshes have baked transforms and skip the etching.
+// Negative U marks a swept shield. Coordinates travel with each rigid
+// segment so the filaments follow the curvature all the way to a claw.
+// Instanced battlegroups skip the relief and its additional varying.
+const SCUTE_UV = '#ifndef USE_INSTANCING\nvarying vec2 vScute;\n#endif';
 const CARAPACE = /* glsl */ `
 #ifndef USE_INSTANCING
+float plRelief, plFade;
 {
-  float station = vFinishPos.z * 11.0;
+  float shield = step(0.95, -vScute.x);
+  float across = abs(vScute.y - 0.5) * 2.0;
+  float span = mix(abs(vFinishPos.x) + vFinishPos.y * 0.42, across, shield);
+  float spine = mix(vFinishPos.z * 5.6, (-vScute.x - 1.0) * 5.0, shield);
+  float station = spine - span * 1.76 + 0.32 * abs(span - 0.56);
   float footprint = fwidth(station);
-  float fade = 1.0 - smoothstep(0.15, 0.62, footprint);
+  plFade = 1.0 - smoothstep(0.09, 0.53, footprint);
   float lip = abs(fract(station) - 0.5);
-  float cut = fade * (1.0 - smoothstep(0.015, 0.055 + footprint, lip));
-  float edge = fade * (1.0 - smoothstep(0.0, 0.04 + footprint, abs(lip - 0.088)));
-  diffuseColor.rgb *= vec3(0.48, 0.49, 0.52) * (1.0 - 0.63 * cut + 0.29 * edge);
-  roughnessFactor = clamp(roughnessFactor + 0.19 * cut - 0.12 * edge - 0.04, 0.18, 0.86);
+  float cut = plFade * (1.0 - smoothstep(0.012, 0.044 + footprint, lip));
+  float bevel = plFade * (1.0 - smoothstep(0.0, 0.046 + footprint, abs(lip - 0.073)));
+  float ribbon = abs(span - 0.69) - 0.02 * max(0.0, spine - 2.6);
+  float width = fwidth(span);
+  float band = shield * (1.0 - smoothstep(0.016, 0.095, width));
+  float rail = band * (1.0 - smoothstep(0.012, 0.038 + width, abs(ribbon)));
+  float rim = band * (1.0 - smoothstep(0.0, 0.016 + width, abs(ribbon - 0.048)));
+  float trough = max(cut, rail);
+  float wear = max(rim, bevel);
+  diffuseColor.rgb *= vec3(0.42, 0.48, 0.56) * (1.0 - 0.81 * trough + 0.52 * wear);
+  roughnessFactor = clamp(roughnessFactor + 0.27 * trough - 0.13 * wear - 0.06, 0.19, 0.89);
+  float pitch = length(dFdx(vViewPosition)) + length(dFdy(vViewPosition));
+  plRelief = (wear * 0.26 - trough) * min(0.018, pitch / max(0.09, footprint) * 0.018);
+  plFade = max(plFade, band);
 }
 #endif
 `;
@@ -133,18 +149,25 @@ function coat(material: Material, surface: Surface = 'casting'): void {
   finished.add(material);
   material.onBeforeCompile = (shader) => {
     applyFinish(shader);
-    if (surface === 'carapace')
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <metalnessmap_fragment>',
-        `#include <metalnessmap_fragment>\n${CARAPACE}`,
-      );
+    if (surface === 'carapace') {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef USE_INSTANCING\nvScute = uv;\n#endif');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n#ifndef USE_INSTANCING\n${RELIEF}\n#endif`)
+        .replace(
+          '#include <metalnessmap_fragment>',
+          `#include <metalnessmap_fragment>\n${CARAPACE}`,
+        );
+    }
     if (surface === 'lightpipe')
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>\n${SEAM}`,
       );
   };
-  material.customProgramCacheKey = () => surface + '-2';
+  material.customProgramCacheKey = () => surface + (surface === 'carapace' ? '-3' : '-2');
   material.needsUpdate = true;
 }
 

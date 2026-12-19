@@ -14,7 +14,7 @@ const materialsOf = (o: THREE.Object3D): Set<THREE.Material> => {
 
 describe('hull breakup pieces', () => {
   it('a Reaper breaks into its limbs, mandibles and armour instead of vanishing', () => {
-    for (const [classId, limbs] of [['reaper_capital', 6], ['harbinger', 6], ['reaper_destroyer', 4]] as const) {
+    for (const [classId, limbs] of [['reaper_capital', 6], ['harbinger', 4], ['reaper_destroyer', 4]] as const) {
       const built = instantiateShip(classId);
       // Before: the flat rule found nothing to fling for a Reaper (its meshes sit under one model root).
       expect(flatPieces(built.group)).toBe(0);

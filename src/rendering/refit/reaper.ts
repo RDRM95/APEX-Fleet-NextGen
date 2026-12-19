@@ -325,11 +325,18 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
   const R = -eye.position.y / 0.85;
   transform.compose(model.position, model.quaternion, model.scale);
   const colour = id === 'harbinger' ? 0xffa336 : id === 'reaper_ascendant' ? 0xaa3032 : 0xf51321;
-  const armour = id.startsWith('axiom_') ? graphite : obsidian;
+  const armour = id.startsWith('axiom_') ? graphite :
+    id === 'harbinger' ? [0x1c202d, 0x252938, 0x3c3c45, 0x202231, 0x272e3a] :
+    id === 'reaper_ascendant' ? [0x281d26, 0x312a33, 0x3d3541, 0x211f2c, 0x32222b] :
+    id === 'reaper_destroyer' ? [0x272e38, 0x373d46, 0x424e5b, 0x252833, 0x414755] : obsidian;
+  const uv = shell.geometry.getAttribute('uv');
   const hoodEnds = [0.05, 0.125, 0.19, 0.236, 0.269];
   const hoodStarts = [-0.06, 0.03, 0.105, 0.17, 0.226];
   const vec = (index: number) => new T.Vector3().fromBufferAttribute(raw, index);
   for (let i = 0; i + 5 < raw.count; i += 6) {
+    // Swept shields have their own mapped, continuous grooves. Even a
+    // straight cross-section with matching Z must not receive hood panels.
+    if (uv && uv.getX(i) < 0) continue;
     // shell() emits (a,b,c), (b,d,c) on the outer skin. Its inner skin,
     // turned rims and the folded ventral arms have different winding.
     const a = vec(i),
