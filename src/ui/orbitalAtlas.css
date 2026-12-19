@@ -119,4 +119,12 @@
   .atlas-tools { top: auto; bottom: .8em; }
 }
 .field .view-location { margin: .5em 0; width: 100%; display: flex; justify-content: space-between; }
-.field .view-location::after { content: '↗'; }
+.field .view-location::after {
+  content: '';
+  width: .64em;
+  height: .64em;
+  margin: auto .25em;
+  border-right: 1.5px solid currentColor;
+  border-top: 1.5px solid currentColor;
+  background: linear-gradient(135deg, transparent 42%, currentColor 44% 56%, transparent 58%);
+}
