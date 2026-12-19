@@ -1,0 +1,87 @@
+{
+  "details": {
+    "width": 1280,
+    "height": 720,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "compositor": "default",
+    "rendering": "WebGL 2"
+  },
+  "method": "Five warmup frames then real RAF intervals with native resolution and HUD. Includes simulation, rendering and UI. Headless browser, no manual clock.",
+  "runs": [
+    {
+      "count": 128,
+      "camera": "Follow",
+      "frames": 20,
+      "start": "00:01",
+      "end": "00:06",
+      "survivors": [
+        "74",
+        "33"
+      ],
+      "elapsedMs": 21899.3,
+      "fps": 0.91,
+      "p50ms": 1100.2,
+      "p95ms": 1352.3,
+      "intervalsMs": [
+        3076.3,
+        49.2,
+        686.1,
+        12.5,
+        1085.7,
+        1079.6,
+        1179.1,
+        1352.3,
+        1253.7,
+        1033,
+        1081.9,
+        1077.7,
+        1048.1,
+        1100.2,
+        1104.2,
+        1096,
+        1148.4,
+        1117,
+        1187.9,
+        1130.4
+      ]
+    },
+    {
+      "count": 4096,
+      "camera": "Tactical",
+      "frames": 20,
+      "start": "00:00",
+      "end": "00:03",
+      "survivors": [
+        "2,370",
+        "1,543"
+      ],
+      "elapsedMs": 47993.4,
+      "fps": 0.42,
+      "p50ms": 2388.7,
+      "p95ms": 2867.9,
+      "intervalsMs": [
+        2204.2,
+        2385.4,
+        2233.2,
+        4212.3,
+        201.5,
+        2394,
+        2452.6,
+        2223.5,
+        2673.7,
+        2867.9,
+        2393.6,
+        2388.7,
+        2521.3,
+        2339.8,
+        2357,
+        2350.5,
+        2434.2,
+        2362.9,
+        2368.5,
+        2628.6
+      ]
+    }
+  ]
+}
