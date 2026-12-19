@@ -74,3 +74,28 @@ it('round trips sparse mount fields and clears stale data in reused storage', ()
   expect(mirror.ships[0]).toEqual(ship);
   expect(mirror.projectiles).toEqual(sim.projectiles);
 });
+
+it('keeps a late worker busy between display frames, up to one future tick', () => {
+  const core = new SimWorkerCore();
+  const replies: FromWorker[] = [];
+  const remote = new RemoteBattle(config(), (message, transfer = []) => {
+    const answer = core.handle(structuredClone(message, { transfer }));
+    if (answer) replies.push(structuredClone(answer, { transfer: transferables(answer) }));
+  }, SIM_DT);
+  remote.advance(0, .2);
+  remote.advance(SIM_DT, .2);
+  const due = replies.shift()!;
+  remote.receive(due);
+  expect(replies).toHaveLength(1);
+  expect(due.snapshot.ships.byteLength).toBeGreaterThan(0);
+  expect(remote.tick).toBe(0);
+  remote.receive(replies.shift()!);
+  expect(replies).toHaveLength(0);
+  remote.advance(0, .2);
+  expect(remote.tick).toBe(1);
+  for (let i = 0; i < 10; i++) remote.advance(0, .2);
+  expect(replies).toHaveLength(0);
+  remote.advance(SIM_DT, .2);
+  expect(remote.tick).toBe(2);
+  expect(replies).toHaveLength(1);
+});

@@ -37,6 +37,21 @@ export class RemoteBattle extends SimMirror {
   receive(message: FromWorker): void {
     if (message.advanced > 0) this.pending = false;
     this.inbox.push(message);
+    // A long simulation tick can finish between frames, after the last frame
+    // has already asked for that time. Start the next one immediately. Keep
+    // the current response attached until advance() actually displays it.
+    // Never speculate past one future tick or a queued command.
+    if (message.advanced > 0 && this.inbox.length === 1 && !message.snapshot.finished) {
+      const remaining = this.accumulator - message.advanced * this.tickSeconds;
+      if (remaining >= 0) this.request(remaining);
+    }
+  }
+
+  private request(seconds: number): void {
+    this.pending = true;
+    const recycle = this.recycle;
+    this.recycle = undefined;
+    this.post({ type: 'advance', ticks: Math.max(1, Math.floor(seconds / this.tickSeconds)), watchShipId: this.watchShipId, recycle }, recycle);
   }
 
   /**
@@ -55,10 +70,7 @@ export class RemoteBattle extends SimMirror {
     // Give the worker a head start while we unpack the current frame. Only the previous frame's
     // buffers may be detached here. Never request another tick while a stepped reply is waiting.
     if (!this.pending && due === this.inbox.length && !(this.inbox[due - 1]?.snapshot.finished ?? this.finished)) {
-      this.pending = true;
-      const recycle = this.recycle;
-      this.recycle = undefined;
-      this.post({ type: 'advance', ticks: Math.max(1, Math.floor(this.accumulator / this.tickSeconds)), watchShipId: this.watchShipId, recycle }, recycle);
+      this.request(this.accumulator);
     }
     for (let i = 0; i < due; i++) {
       const next = this.inbox[i];
