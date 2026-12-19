@@ -1,3 +1,4 @@
+import { drawingLength } from './codex/catalogue'
 import { Vector3, Matrix4, Quaternion } from 'three'
 import type { Stage } from './stage'
 import type { Session } from './session'
@@ -92,7 +93,10 @@ export class Overlay {
       if (p.z > 1 || p.z < -1 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05) continue
       const x = (this.x[i] = ((p.x + 1) * w) / 2),
         y = (this.y[i] = ((1 - p.y) * h) / 2)
-      const r = (this.radius[i] = Math.max(3, (u.spec.length * focal * 0.5) / c.position.distanceTo(u)))
+      const r = (this.radius[i] = Math.max(
+        3,
+        (drawingLength(u.kind) * focal * 0.5) / c.position.distanceTo(u),
+      ))
       const selected = s.selection.has(i),
         primary = i === s.focus || i === this.hover || u === target
       if ((!plot && hidden) || (!primary && !tactical)) continue

@@ -20,3 +20,7 @@ for (const kind of kinds) {
   const [beam, height, centerY] = designs[kind].dimensions
   hullDimensions[kind] = [beam, height, centerY]
 }
+
+// Rendering uses the Codex dimensions; collision, turns, targeting and replay
+// stay on the existing simulation clock and its original balance table.
+export const drawingLength = (kind: Kind) => designs[kind].metres / 1000

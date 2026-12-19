@@ -1,9 +1,11 @@
 import * as T from 'three'
+import { designs, drawingLength, hullDimensions } from './codex/catalogue'
 import type { SimEvent, Simulation, Vec } from './types'
 
 // One additive, depth-tested batch. Ribbons are extruded in view space.
 // Signed mode distinguishes circular flashes, shock fronts and axial trails.
 const limit = 16384
+const attitude = new T.Euler()
 const rgb = new T.Color(),
   p = new T.Vector3(),
   v = new T.Vector3(),
@@ -134,8 +136,22 @@ export class Effects {
     this.active.length = 0
     this.flash.w = 0
   }
-  add(events: SimEvent[], time: number) {
-    for (const e of events) {
+  add(events: SimEvent[], time: number, sim: Simulation) {
+    for (const event of events) {
+      let e = event
+      // Attach the visual launch to the actual model, without rewriting
+      // the event consumed by audio, the plot or replay.
+      const s = sim.ships[e.from]
+      if (s && (e.type === 'beam' || e.type === 'bolt' || e.type === 'rail')) {
+        const light = designs[s.kind].light
+        if (light) {
+          v.fromArray(light)
+            .multiplyScalar(drawingLength(s.kind))
+            .applyEuler(attitude.set(s.pitch, s.yaw, s.roll, 'YXZ'))
+            .add(s)
+          e = { ...event, x: v.x, y: v.y, z: v.z }
+        }
+      }
       if (e.type === 'launch') continue
       const duration = {
         death: 3.8,
@@ -173,7 +189,10 @@ export class Effects {
           const d = this.debrisTransform
           d.position.copy(s)
           d.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ')
-          d.scale.set(0.43, 0.34, 0.59).multiplyScalar(size * (1 + u * 0.21))
+          const [width, height] = hullDimensions[s.kind]
+          d.scale
+            .set(Math.max(0.43, width * 0.73), Math.max(0.34, height * 0.73), 0.59)
+            .multiplyScalar(drawingLength(s.kind) * (1 + u * 0.21))
           d.updateMatrix()
           this.shell.setMatrixAt(this.shell.count, d.matrix)
           this.shell.setColorAt(this.shell.count++, rgb.setRGB(1, u, s.side))
@@ -183,15 +202,18 @@ export class Effects {
       }
       const beam = e.type === 'beam',
         rail = e.type === 'rail'
-      const color = rail
-        ? 0x53ffbf
-        : e.type === 'missile'
-          ? 0xffaf51
-          : e.side
-            ? 0xff3324
-            : beam
-              ? 0x40bcff
-              : 0x9fe6ff
+      const color =
+        beam && sim?.ships[e.from]?.kind === 'collector'
+          ? 0x8dffb0
+          : rail
+            ? 0x53ffbf
+            : e.type === 'missile'
+              ? 0xffaf51
+              : e.side
+                ? 0xff3324
+                : beam
+                  ? 0x40bcff
+                  : 0x9fe6ff
       a.copy(e)
       b.copy(e.end)
       if (beam) {

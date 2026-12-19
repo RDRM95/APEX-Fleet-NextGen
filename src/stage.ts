@@ -5,7 +5,7 @@ import { DT } from './sim'
 import { Bridge } from './bridge'
 import { Effects } from './effects'
 import { sideOf } from './catalog'
-import { hullDimensions } from './codex/catalogue'
+import { hullDimensions, drawingLength } from './codex/catalogue'
 import type { Ship, Simulation, Config, Kind, Vec } from './types'
 
 export const views = ['Tactical', 'Follow', 'Bridge', 'Director', 'Free', 'Plot'] as const
@@ -359,7 +359,7 @@ export class Stage {
     const t = sim.ships[s.target]
     const c = this.camera
     const u = time / 9 - cut
-    const r = s.spec.length
+    const r = drawingLength(s.kind)
     pos.copy(s)
     c.fov = (38 + 4 * Math.sin(u * pi)) * this.zoom
     if (t?.alive && cut % 3 === 1) {
@@ -404,12 +404,16 @@ export class Stage {
             arm(
               helm ? 0 : this.turn,
               helm ? 0.19 : this.elevation,
-              this.distance * s.spec.length,
+              this.distance * drawingLength(s.kind),
             ).applyQuaternion(this.attitude(s, q)),
           )
         c.up.applyQuaternion(q)
-        c.lookAt(helm ? pos.addScaledVector(dir.set(0, 0, -1).applyQuaternion(q), s.spec.length * 1.85) : pos)
-        c.near = Math.max(0.0001, s.spec.length * 0.003)
+        c.lookAt(
+          helm
+            ? pos.addScaledVector(dir.set(0, 0, -1).applyQuaternion(q), drawingLength(s.kind) * 1.85)
+            : pos,
+        )
+        c.near = Math.max(0.0001, drawingLength(s.kind) * 0.003)
         break
       case 'Bridge':
         this.bridge ??= new Bridge()

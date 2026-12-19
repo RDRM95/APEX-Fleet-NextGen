@@ -36,10 +36,11 @@ try {
   await page.routeWebSocket('**/*', () => {}) // Keep Vite updates out of the capture.
   await page.goto(root)
   const sheet = await page.evaluate(async () => {
-    const [{ Stage }, { specs, sideOf }, { kinds }] = await Promise.all([
+    const [{ Stage }, { specs, sideOf }, { kinds }, { designs }] = await Promise.all([
       import('/src/stage.ts'),
       import('/src/catalog.ts'),
       import('/src/types.ts'),
+      import('/src/codex/catalogue.ts'),
       import('/src/style.css'),
     ])
     const title = '600 62px "Barlow Condensed"'
@@ -68,14 +69,7 @@ try {
     ctx.fillRect(0, 0, board.width, board.height)
     text('APEX FLEET', pad, 94, title, '#ffbf6d')
     text('/   SHIPYARD', pad + ctx.measureText('APEX FLEET   ').width, 94, title, '#eaf5ff')
-    text(
-      order.length + ' CLASSES   /   INDIVIDUALLY SCALED',
-      board.width - pad,
-      84,
-      label,
-      '#9ab4c9',
-      'right',
-    )
+    text(order.length + ' CLASSES   /   CODEX HULLS', board.width - pad, 84, label, '#9ab4c9', 'right')
     const stage = new Stage(document.createElement('canvas'))
     const { fleet, fx, renderer, camera, scene } = stage
     renderer.setSize(w * 2, h * 2, false)
@@ -143,7 +137,7 @@ try {
       text(spec.name.toUpperCase(), x + 26, y + h + 52, name, '#f0f6ff')
       text(spec.faction.toUpperCase(), x + 26, y + h + 91, label, hostile ? '#ff9884' : '#80cffe')
       text(
-        Math.round(spec.length * 1000).toLocaleString('en-US') + ' m',
+        designs[kind].metres.toLocaleString('en-US') + ' m',
         x + w - 26,
         y + h + 52,
         label,

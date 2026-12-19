@@ -2,6 +2,7 @@ import * as T from 'three'
 import { buildHull } from './shipyard'
 import { buildAlien } from './alien'
 import { sideOf } from './catalog'
+import { designs, drawingLength } from './codex/catalogue'
 import type { Kind, Ship, Vec } from './types'
 import type { Effects } from './effects'
 
@@ -23,20 +24,39 @@ function alloy() {
     uniforms: { clock: { value: 0 }, flash: { value: new T.Vector4() }, warm: { value: 1 } },
     vertexShader: `
       attribute vec3 color, emissive;
+      attribute vec2 coating;
+      attribute vec4 mount,coupler;
+      varying vec2 finish;
       varying vec3 N, V, C, E, P, W;
       varying float integrity;
       uniform float clock;
+      // Swing rigid limb sections around the authored joints. The elbow
+      // moves with its parent, and the central shell never breathes or warps.
+      vec3 swing(vec3 p,vec3 axis,float angle){
+        float c=cos(angle);
+        return p*c+cross(axis,p)*sin(angle)+axis*dot(p,axis)*(1.-c);
+      }
       void main(){
-        vec3 p=position;
+        vec3 p=position, normalLocal=normal;
         integrity=instanceColor.x;
         float phase=instanceColor.y;
-        float s=instanceColor.z*smoothstep(-.05,.44,-p.z);
-        p.xy *= 1.+s*(.065*sin(clock*1.8+phase+p.y*11.)+.08);
-        p.y+=s*.016*cos(clock*1.2+phase*7.+p.x*14.);
+        finish=coating;
+        if(instanceColor.z>0. && mount.w!=0.) {
+          vec3 axis=normalize(vec3(mount.y,-mount.x,.00001));
+          float wave=clock*1.23+phase+abs(mount.w)*1.17;
+          if(coupler.w>0.){
+            float bend=.083*sin(wave-.7);
+            p=coupler.xyz+swing(p-coupler.xyz,axis,bend);
+            normalLocal=swing(normalLocal,axis,bend);
+          }
+          float angle=mount.w<0.?.11*sin(wave*1.38):.042*sin(wave);
+          p=mount.xyz+swing(p-mount.xyz,axis,angle);
+          normalLocal=swing(normalLocal,axis,angle);
+        }
         vec4 w=instanceMatrix*vec4(p,1.);
         W=w.xyz;
         V=cameraPosition-W;
-        N=normalize(mat3(instanceMatrix)*normal);
+        N=normalize(mat3(instanceMatrix)*normalLocal);
         C=color;
         E=emissive*(1.+.085*sin(clock*3.+phase));
         P=position;
@@ -44,6 +64,7 @@ function alloy() {
       }`,
     fragmentShader: `
       varying vec3 N,V,C,E,P,W;
+      varying vec2 finish;
       varying float integrity;
       uniform vec4 flash;
       uniform float clock,warm;
@@ -58,16 +79,22 @@ function alloy() {
         vec3 sun=mix(vec3(.77,.85,1.), vec3(1.,.84,.65),warm);
         vec3 sky=vec3(.42,.61,.94);
         vec3 fill=normalize(vec3(-.46,.79,.42));
-        float fres=pow(1.-max(0.,dot(n,v)),3.);
+        float fres=pow(clamp(1.-dot(n,v),0.,1.),3.);
         float incidence=max(0.,dot(n,l));
         float bounce=.30+.22*n.y;
-        float shine=pow(max(0.,dot(n,normalize(v+l))),53.);
-        float cold=pow(max(0.,dot(n,normalize(fill+v))),27.);
+        float footprint=length(fwidth(P));
+        float detail=1.-smoothstep(.001,.006,footprint);
         float cell=hash(floor(P*vec3(155.,130.,86.)));
-        float detail=1.-smoothstep(.001,.006,length(fwidth(P)));
-        vec3 base=C*(1.+(cell-.5)*.16*detail);
+        float grain=detail*(hash(floor(P*vec3(340.,340.,31.)))-.5);
+        float rough=clamp(finish.x+grain*.12,.16,1.);
+        float metal=finish.y;
+        float shine=pow(max(0.,dot(n,normalize(v+l))),mix(142.,18.,rough));
+        float cold=pow(max(0.,dot(n,normalize(fill+v))),mix(58.,10.,rough));
+        vec3 base=C*(1.+(cell-.5)*.135*detail+grain*.11);
         vec3 rgb=base*(sky*(bounce+.42*max(0.,dot(n,fill)))+sun*(incidence*1.75)+vec3(.045,.055,.08));
-        rgb+=(sun*(shine*.54+fres*incidence*.6)+sky*(cold*.18+fres*.25))*(.28+sqrt(max(0.,C.r+C.g+C.b)));
+        vec3 specular=mix(vec3(1.),sqrt(max(C,vec3(0.))),metal*.48);
+        float lustre=.31+metal*.6+.52*(1.-rough);
+        rgb+=(sun*(shine*.61+fres*incidence*.6)+sky*(cold*.22+fres*.28))*specular*lustre*(.32+sqrt(max(0.,C.r+C.g+C.b)));
         rgb+=vec3(.01,.025,.05)*max(-n.y,0.);
         if (integrity<.92) {
           float f=smoothstep(.86,1.,hash(floor(P*vec3(53.,37.,42.))));
@@ -161,36 +188,28 @@ export class Fleet {
       info.setRGB(
         integrity,
         id % 113,
-        kind === 'reaper' || kind === 'harbinger' || kind === 'destroyer' ? 1 : 0,
+        lod === 0 && (kind === 'reaper' || kind === 'harbinger' || kind === 'destroyer') ? 1 : 0,
       ),
     )
     this.visible++
+    const design = designs[kind]
     if (sideOf(kind)) {
-      if (px > 10) {
-        if (kind === 'collector') tip.set(0, 0, -0.499)
-        else if (kind === 'oculus') tip.set(0, 0, -0.46)
-        else if (kind === 'destroyer') tip.set(0, -0.034, -0.051)
-        else tip.set(0, -0.017, -0.156)
-        tip.applyMatrix4(matrix)
-        this.fx.light(
-          tip,
-          size * 0.33,
-          kind === 'collector' || kind === 'harbinger' ? 0xffbb37 : 0xff392a,
-          0.42,
-        )
+      if (px > 10 && design.light) {
+        tip.fromArray(design.light).applyMatrix4(matrix)
+        this.fx.light(tip, size * (kind === 'oculus' ? 0.47 : 0.26), design.glow, 0.56)
       }
-    } else if (px > 38 && engines.length) {
+    } else if (px > 32 && engines.length) {
       for (const [x, y, z, r] of engines) {
         tip.set(x, y, z + 0.001).applyMatrix4(matrix)
-        trail.set(x, y, z + r * (2 + 9 * drive)).applyMatrix4(matrix)
-        this.fx.light(tip, r * size * 7.5, 0x329aff, 0.64)
-        this.fx.light(tip, r * size * 2.7, 0xa6ffff, 0.96)
-        this.fx.line(tip, trail, size * r * 2.6, kind === 'phantom' ? 0xff914a : 0x3283ff, 0.58, 1)
-        this.fx.line(tip, trail, size * r * 1.45, 0x96edff, 0.82, 1)
+        trail.set(x, y, z + r * (2 + 10 * drive)).applyMatrix4(matrix)
+        this.fx.light(tip, r * size * 8, design.glow, 0.64)
+        this.fx.light(tip, r * size * 2.9, 0xa6ffff, 0.96)
+        this.fx.line(tip, trail, size * r * 2.8, design.glow, 0.63, 1)
+        this.fx.line(tip, trail, size * r * 1.43, 0xc7f6ff, 0.84, 1)
       }
     } else if (px > 1.8) {
       tip.set(0, 0, 0.47).applyMatrix4(matrix)
-      this.fx.light(tip, size * 0.25, 0x76caff, 0.92)
+      this.fx.light(tip, size * 0.25, design.glow, 0.92)
     }
   }
   ship(s: Ship, at: Vec, hero: boolean, attitude: T.Quaternion) {
@@ -198,7 +217,7 @@ export class Fleet {
       s.kind,
       at,
       attitude,
-      s.spec.length,
+      drawingLength(s.kind),
       s.id,
       s.hull / s.spec.hull,
       Math.min(1, Math.hypot(s.vx, s.vy, s.vz) / s.spec.speed),

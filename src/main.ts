@@ -960,7 +960,7 @@ function paintFrame(now: number) {
         stage.beforeStep(sim)
         s.step(keys, firing && performance.now() >= fireAfter)
         acc -= DT
-        stage.fx.add(sim.events, sim.time)
+        stage.fx.add(sim.events, sim.time, sim)
         for (const e of sim.events) events.push(e)
         if (performance.now() - t > 23) break
       }
