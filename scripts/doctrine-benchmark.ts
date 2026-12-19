@@ -1,8 +1,9 @@
 /**
  * Reproduce Fleet builder's three presets. Measures simulation wall time only.
- * node --import tsx/esm scripts/doctrine-benchmark.ts [ticks] [startingDistanceKm] [strict_lore|canon_me3]
+ * node --import tsx/esm scripts/doctrine-benchmark.ts [ticks] [startingDistanceKm] [strict_lore|canon_me3] [perSide]
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cpus, availableParallelism } from 'node:os';
 import { buildCustomBattle } from '../src/scenarios';
 import { BattleSimulation } from '../src/simulation/battle';
@@ -21,7 +22,10 @@ const setup: FleetSetup = {
 };
 const round = (ms: number) => Number(ms.toFixed(2));
 const results = [];
-for (const n of battleSizes) {
+const requested = process.argv[5];
+const sizes = battleSizes.filter(n => !requested || String(n) === requested);
+assert(sizes.length, 'Use a valid fleet size');
+for (const n of sizes) {
   const preset = fleetPreset(setup, n, rulesId);
   const before = performance.now();
   const sim = new BattleSimulation(buildCustomBattle(preset));
@@ -40,10 +44,17 @@ for (const n of battleSizes) {
   const wallMs = performance.now() - start;
   assert.equal(sim.tick, samples.length);
   assert(sim.ships.every(s => Number.isFinite(s.pos.x + s.pos.y + s.pos.z)));
+  // Compare simulation changes independently of JS property insertion order.
+  // Canonicalisation and hashing happen after the last timed tick.
+  const stateSha256 = createHash('sha256').update(JSON.stringify([
+    sim.ships, sim.events, sim.projectiles, sim.missiles, [...sim.fleets], sim.rng.getState(),
+  ], (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+    : value)).digest('hex');
   samples.sort((a, b) => a - b);
   const quantile = (q: number) => round(samples[Math.ceil(q * samples.length) - 1]);
   results.push({
-    deployed, setupMs, ticks: sim.tick, simulatedSeconds: round(sim.time), wallMs: round(wallMs),
+    stateSha256, deployed, setupMs, ticks: sim.tick, simulatedSeconds: round(sim.time), wallMs: round(wallMs),
     meanMs: round(wallMs / sim.tick), p50Ms: quantile(0.5), p95Ms: quantile(0.95), worstMs: quantile(1),
     over50ms: samples.filter(ms => ms > 50).length, aliveAtEnd: counts(),
     fired: sim.events.filter(e => e.type === 'weapon_fired').length, events: sim.events.length,
