@@ -53,14 +53,18 @@ const atlas = new Map([
   ['src/rendering/ships/humanLine.ts', '3be344105f4faf060384b9f32744c48b707b775e458104d75301874190202cf3'],
   ['src/rendering/ships/oculus.ts', '318802b4535a88ce4668692ca0d0c670387c9f6ce86b41fc09060c7018fcb60b'],
   ['src/rendering/ships/quarian.ts', '37fbdd46aff5254c2419b24aa8a865a97b370ea3a2cc77527130ebc98b8c45ed'],
-  ['src/rendering/ships/reaper.ts', 'add06b6d4e2d4c733a35625db70f8c74eb934fabfcea1f31eed6006e9be4f456'],
+  ['src/rendering/ships/reaper.ts', '098540e365e1cf4582724b4e5a4818ba21f6db6b9cdd0a07cbabd5759de85c52'],
   ['src/rendering/ships/reaperAuxiliary.ts', '015d088f057da3a0bbf247960050a69f45480725ba308cb22231fba9e40810a2'],
   ['src/rendering/ships/salarian.ts', 'a17c5130b9dc7393003013684f7665c292eb6b82707b7c2c3d8c66a16cfcb989'],
   ['src/rendering/ships/turian.ts', '2132a82146faf515bc4454286ea53e07d851188a25b59a1463b1df8964323dde'],
   ['tests/alliance-hulls.test.ts', '8364c2af5cb4b4068e7c8c6684f91a2c2f401ce5e82c7696b56f03895b9fa7e5'],
+  ['tests/apex-dual-omaha.test.ts', '6c0c9e1f98a5d51ec4b5b865ae20376eb3cdaeb91f8e2861988866a5c758a243'],
   ['tests/breakup.test.ts', '5f6894a3dd7ccf7d52c8341d3f4ab1a83b58e7c0cdfd0e5e410ef4c2d0d96783'],
   ['tests/capital-hulls.test.ts', 'a3b46e50798d6e816e96995b1376514adea0cc8238a3ee95e3b4ac11c027b86a'],
+  ['tests/hyper-dreadnought.test.ts', '80484a6ae509ba5a582ff414d23886a1e1b830781caf15954165033df36148ed'],
   ['tests/instanced-template-batch.test.ts', '422ab521e044b1cb349ca015bc71994f285f56f8e2133012ca27795b328ef428'],
+  ['tests/new-ships-20261207.test.ts', '39be361b3541ab45bf8c3255f23bcc701c9b57609197defe31d9bf07ca047c5d'],
+  ['tests/visual-models.test.ts', 'c40c1a7f46647e18067ec5e3a976fd7c567db8313f5510922d23fab7958e2e77'],
 ])
 let checkedRevisions = 0
 let failures = 0
