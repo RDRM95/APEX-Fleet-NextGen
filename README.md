@@ -4,8 +4,10 @@
 
 | Edition | What you get | How to play |
 | --- | --- | --- |
+| **[Reaper War Remastered](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip)** · `remaster-live` | The full Codex-based game. 96 ship classes, Strict Lore fleet presets up to 2,048 per side, Galactic Campaign and Orbital Atlas. | Extract the ZIP and open **PLAY_APEX_FLEET.cmd** with Node.js installed. This launcher updates the remaster. |
 | **[NextGen 1.1](https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/refs/heads/main/windows/APEX-Fleet-NextGen-Windows.zip)** · `main` | The original cinematic first pass with all 16 ship designs updated to Codex hulls, the first-pass audio and large battles. | Extract the ZIP. Open **APEX Fleet.html**. The browser tab says **NextGen 1.1**. |
-| **[Reaper War Remastered](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip)** · `remaster-live` | The separate 96-class game with the Galactic Campaign, Orbital Atlas, Collector Base and Dark Space. | Extract the ZIP and open **PLAY_APEX_FLEET.cmd** with Node.js installed. This launcher updates the remaster. |
+
+**For the large Codex battles**, relaunch **PLAY_APEX_FLEET.cmd** and choose **Fleet builder → Strict Lore → 2,048 vs 2,048**. The 96 entries are ship classes. [Build 5 screenshots, upgrade instructions and one-minute performance results](docs/remaster/build-5.md) show what to expect on a large battlefield.
 
 **You can keep both games.** Use separate folders. The [remaster source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster) is for development. The older graphics-startup fix is included in NextGen 1.1. Use the links above to get the playable editions.
 
