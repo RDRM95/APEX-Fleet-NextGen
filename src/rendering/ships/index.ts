@@ -154,7 +154,7 @@ export function getShipTemplate(classId: string): BuiltShip {
     t = cls?.role === 'fighter' && cls.faction !== 'reaper' ? builder() : fitToLength(builder());
     // Armour is laid in plates (plating.ts). A Reaper's carapace is not plating, nor is a Covenant hull's smooth
     // shell: they keep their own surfaces.
-    if (cls?.faction !== 'reaper' && cls?.faction !== 'covenant') plateHull(t.group);
+    if (cls?.faction !== 'reaper' && cls?.faction !== 'covenant' && cls?.faction !== 'sangheili') plateHull(t.group);
     // No vertex is left without a normal (see healNormals): instances, wrecks and damaged copies share these geometries.
     t.group.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && mesh.geometry) healNormals(mesh.geometry); });
     templates.set(classId, t);

@@ -27,7 +27,7 @@ export const PASSAGES: readonly Passage[] = [
   { key: 'hierarchy', faction: 'turian', name: 'Palaven Guard', at: 0, x: -19, z: -41, formation: 'defensive_screen',
     line: 'We still owe you for Palaven.', counts: { turian_dreadnought: 2, turian_cruiser: 5, turian_frigate: 8 } },
   { key: 'harvest', faction: 'reaper', name: 'Harvest vanguard', at: 0, x: 0, z: 48, formation: 'capital_column',
-    line: 'The first wave has crossed the lunar perimeter.', counts: { reaper_capital: 13, reaper_destroyer: 34 } },
+    line: 'The first wave has crossed the lunar perimeter.', counts: { reaper_capital: 9, reaper_destroyer: 26 } },
   { key: 'stg', faction: 'salarian', name: 'STG Relay Watch', at: 6, x: 23, z: -39, formation: 'dispersed',
     line: 'One distress call. Multiple replies. All of them from Earth.',
     counts: { salarian_cruiser: 3, salarian_frigate: 7 } },
@@ -43,7 +43,7 @@ export const PASSAGES: readonly Passage[] = [
     line: 'Alliance, your left flank is covered. Argue about the paint later.',
     counts: { cerberus_omaha: 1, cerberus_cruiser: 5, cerberus_frigate: 7 } },
   { key: 'echo', faction: 'unsc', name: 'UNSC Home Guard', at: 40, x: -23, z: -28, formation: 'line_abreast',
-    line: 'We have the same moon. Our charts say it’s five centuries later.',
+    line: 'We have the same moon. Our clocks are four centuries apart.',
     counts: { unsc_marathon: 2, unsc_halberd: 3, unsc_paris: 6 } },
   { key: 'swords', faction: 'sangheili', name: 'Swords of Sanghelios', at: 48, x: 25, z: -19, formation: 'strike_wedge',
     line: 'Our allies crossed first. Our oath crosses with them.',
@@ -53,7 +53,7 @@ export const PASSAGES: readonly Passage[] = [
     counts: { sf_odyssia: 1, sf_wayfarer: 3, sf_kestrel: 6 } },
   { key: 'breach', faction: 'reaper', name: 'Second harvest wave', at: 64, x: -11, z: 37, formation: 'capital_column',
     line: 'New Reaper contacts above the pole. The whole horizon just went dark.',
-    counts: { harbinger: 1, reaper_capital: 13, reaper_destroyer: 35 } },
+    counts: { harbinger: 1, reaper_capital: 7, reaper_destroyer: 24 } },
   { key: 'terra', faction: 'imperium', name: 'Battlefleet Terra', at: 72, x: -20, z: -36, formation: 'capital_column',
     line: 'In our sky we call her Terra. She is ours to defend as well.',
     counts: { imperium_lunar: 2 } },
@@ -66,7 +66,12 @@ export const PASSAGES: readonly Passage[] = [
 ];
 const singletons = new Set(['alliance_titan', 'cerberus_omaha', 'destiny_ascension', 'harbinger']);
 
-export function operationFleets(size: OperationSize): FleetSpec[] {
+const lastStandWaves: Record<string, Record<string, number>> = {
+  harvest: { reaper_capital: 13, reaper_destroyer: 34 },
+  breach: { harbinger: 1, reaper_capital: 13, reaper_destroyer: 35 },
+};
+
+export function operationFleets(size: OperationSize, lastStand = false): FleetSpec[] {
   const multiple = OPERATIONS[size];
   return PASSAGES.map(({ key, faction, name, at, x, z, formation, counts }) => {
     const allied = faction !== 'reaper';
@@ -75,7 +80,7 @@ export function operationFleets(size: OperationSize): FleetSpec[] {
       id: 'convergence-' + key, name, faction, side: allied ? 'A' : 'B',
       position: { x, y: 0, z }, heading: { x: -x / reach, y: 0, z: -z / reach },
       formation, playerControlled: allied, arrivalTime: at,
-      ships: Object.entries(counts).map(([classId, base]) => ({
+      ships: Object.entries((lastStand && lastStandWaves[key]) || counts).map(([classId, base]) => ({
         classId, count: singletons.has(classId) ? 1 : base * multiple,
       })),
     };
@@ -98,6 +103,11 @@ export const convergence: ScenarioDef = {
         { id: 'armada', label: 'Armada', description: 'Four times the line ships. Flagships remain unique.' },
         { id: 'galaxy', label: 'Galactic', description: 'Fourteen times the line ships. Heavy simulation load.' },
       ] },
+    { id: 'operation_threat', kind: 'au', label: 'Reaper strength', description: 'Change the number of Reapers in both waves.', default: 'standard',
+      choices: [
+        { id: 'standard', label: 'Standard', description: 'Hold the line for the incoming coalition.' },
+        { id: 'last_stand', label: 'Last stand', description: 'Face two full harvest fleets with the same coalition.' },
+      ] },
     { id: 'operation_view', kind: 'au', label: 'Opening camera', description: 'Switch cameras during combat.', default: 'cinematic',
       choices: [
         { id: 'cinematic', label: 'Director', description: 'Follow each arrival, then return to the action.' },
@@ -105,9 +115,11 @@ export const convergence: ScenarioDef = {
       ] },
   ],
   build(rules, seed, worldState) {
+    if (rules.strictLore || rules.category === 'canon') throw new Error('Convergence requires an alternate universe timeline.');
     const size = worldState.operation_size;
-    const fleets = operationFleets(size === 'galaxy' || size === 'armada' ? size : 'vanguard');
-    return { id: [CONVERGENCE, rules.id, seed, size].join('-'), scenarioId: CONVERGENCE, name,
+    const lastStand = worldState.operation_threat === 'last_stand';
+    const fleets = operationFleets(size === 'galaxy' || size === 'armada' ? size : 'vanguard', lastStand);
+    return { id: [CONVERGENCE, rules.id, seed, size, lastStand ? 'last' : 'standard'].join('-'), scenarioId: CONVERGENCE, name,
       alternateHistory: true, rules, seed, worldState, environment: 'earth_orbit', fleets,
       perspectiveSide: 'A', maxDuration, objective };
   },
