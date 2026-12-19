@@ -6,9 +6,16 @@ import { KM } from './geometry';
 import { DETAIL_MESH_NAMES, type LodLevel } from './lod';
 import { getShipTemplate } from './ships';
 import { finishHull } from './finish';
+import { fleetSurface } from './fleetScale';
 
 interface Part { mesh: THREE.InstancedMesh; detail: boolean; }
-interface Batch { capacity: number; parts: Part[]; trail?: THREE.InstancedMesh; }
+interface Batch {
+  capacity: number;
+  parts: Part[];
+  streams: Part[];
+  distant?: THREE.InstancedMesh | null;
+  trail?: THREE.InstancedMesh;
+}
 const IDENTITY = new THREE.Vector3(1, 1, 1);
 
 /** GPU batches reuse the same original hull geometry/materials as close-up ships.
@@ -17,6 +24,7 @@ const IDENTITY = new THREE.Vector3(1, 1, 1);
  */
 export class InstancedFleet {
   readonly group = new THREE.Group();
+  private readonly fleetMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private batches = new Map<string, Batch>();
   private measuredShips?: readonly ShipState[];
   private measuredShipCount = -1;
@@ -101,7 +109,15 @@ export class InstancedFleet {
         for (const geometry of group.geometries) addPart(geometry, group.material, group.detail, group.name);
       }
     }
-    return { capacity, parts };
+    // Hull layers always share transforms. Detail layers have their own
+    // shorter prefix when some ships are reduced. Upload each prefix once.
+    const streams: Part[] = [];
+    for (const part of parts) {
+      const stream = streams.find(candidate => candidate.detail === part.detail);
+      if (stream) part.mesh.instanceMatrix = stream.mesh.instanceMatrix;
+      else streams.push(part);
+    }
+    return { capacity, parts, streams };
   }
 
   /** Battle time of the frame being filled, for hull rolls (see attitude.ts). */
@@ -126,6 +142,7 @@ export class InstancedFleet {
             part.mesh.geometry.dispose();
             part.mesh.dispose();
           }
+          if (batch?.distant) this.disposeSurface(batch.distant);
           if(batch?.trail){this.group.remove(batch.trail);batch.trail.geometry.dispose();(batch.trail.material as THREE.Material).dispose();batch.trail.dispose();}
           batch = this.createBatch(classId, Math.max(64, 2 ** Math.ceil(Math.log2(count))));
           this.batches.set(classId, batch);
@@ -134,10 +151,14 @@ export class InstancedFleet {
       this.measuredShips = ships;
       this.measuredShipCount = ships.length;
     }
-    for (const batch of this.batches.values()) {for (const part of batch.parts) part.mesh.count = 0;if(batch.trail)batch.trail.count=0;}
+    for (const batch of this.batches.values()) {
+      for (const part of batch.streams) part.mesh.count = 0;
+      if (batch.distant) batch.distant.count = 0;
+      if (batch.trail) batch.trail.count = 0;
+    }
   }
 
-  add(ship: ShipState, alpha: number, lod: LodLevel): void {
+  add(ship: ShipState, alpha: number, lod: LodLevel, distant = false): void {
     let batch = this.batches.get(ship.classId);
     if (!batch) throw new Error('Missing instance batch for ' + ship.classId);
 
@@ -163,7 +184,27 @@ export class InstancedFleet {
     const offset=attitudeOffset(ship,this.seconds,bank);
     if(offset)this.quat.multiply(offset);
     this.matrix.compose(this.pos, this.quat, IDENTITY);
-    for (const part of batch.parts) {
+    if (distant) {
+      if (batch.distant === undefined) {
+        const geometry = fleetSurface(batch.parts.map(p => p.mesh), getShipTemplate(ship.classId).lengthUnits);
+        if (geometry) {
+          const mesh = new THREE.InstancedMesh(geometry, this.fleetMaterial, batch.capacity);
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.name = 'fleet-range-' + ship.classId;
+          mesh.frustumCulled = false;
+          mesh.count = 0;
+          this.group.add(mesh);
+          batch.distant = mesh;
+        } else batch.distant = null;
+      }
+      if (batch.distant) {
+        const index = batch.distant.count++;
+        if (index >= batch.capacity) throw new Error('Distant batch capacity exceeded for ' + ship.classId);
+        batch.distant.setMatrixAt(index, this.matrix);
+        return;
+      }
+    }
+    for (const part of batch.streams) {
       if (lod === 'reduced' && part.detail) continue;
       const n = part.mesh.count++;
       if (n >= batch.capacity) throw new Error('Instancing capacity exceeded for ' + ship.classId);
@@ -179,18 +220,31 @@ export class InstancedFleet {
     }
   }
 
+  private upload(mesh: THREE.InstancedMesh): void {
+    if (!mesh.count) return;
+    const matrices = mesh.instanceMatrix;
+    matrices.clearUpdateRanges();
+    matrices.addUpdateRange(0, mesh.count * matrices.itemSize);
+    matrices.needsUpdate = true;
+  }
+
+  private disposeSurface(mesh: THREE.InstancedMesh): void {
+    this.group.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.dispose();
+  }
+
   end(): void {
     for (const batch of this.batches.values()) {
+      for (const stream of batch.streams) this.upload(stream.mesh);
       for (const part of batch.parts) {
-        if (part.mesh.count > 0) {
-          // Only the visible prefix has been rewritten. Capacity includes
-          // unlaunched, destroyed, culled and individually rendered hulls.
-          const matrices = part.mesh.instanceMatrix;
-          matrices.clearUpdateRanges();
-          matrices.addUpdateRange(0, part.mesh.count * matrices.itemSize);
-          matrices.needsUpdate = true;
-        }
+        const stream = batch.streams[0].detail === part.detail ? batch.streams[0] : batch.streams[1];
+        part.mesh.count = stream.mesh.count;
         part.mesh.visible = part.mesh.count > 0;
+      }
+      if (batch.distant) {
+        batch.distant.visible = batch.distant.count > 0;
+        this.upload(batch.distant);
       }
       if(batch.trail){
         batch.trail.visible=this.trailsEnabled&&batch.trail.count>0;
@@ -200,7 +254,9 @@ export class InstancedFleet {
   }
 
   dispose(): void {
+    this.fleetMaterial.dispose();
     for (const batch of this.batches.values()) {
+      if (batch.distant) this.disposeSurface(batch.distant);
       for (const part of batch.parts) {
         this.group.remove(part.mesh);
         part.mesh.geometry.dispose();

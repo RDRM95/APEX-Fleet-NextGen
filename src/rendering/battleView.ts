@@ -15,6 +15,7 @@ import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
 import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
+import { fleetThreshold, inspectSelection } from './fleetScale';
 import { createRefit } from './refit';
 import { finishHull } from './finish';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
@@ -125,6 +126,7 @@ export class BattleView {
   private readonly plumeClock = { seconds: 0 };
   readonly instances = new InstancedFleet();
   private readonly MAX_HERO_VISUALS = 96;
+  fleetRangeCount = 0;
   private readonly frustum = new THREE.Frustum();
   private readonly frustumMatrix = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
@@ -256,8 +258,8 @@ export class BattleView {
     this.scene.add(this.fillLight, this.fillLight.target);
     this.scene.add(this.effects.group, this.instances.group, this.emitterLights.group);
     const farGeom = new THREE.BufferGeometry();
-    farGeom.setAttribute('position', new THREE.BufferAttribute(this.farPositions, 3));
-    farGeom.setAttribute('color', new THREE.BufferAttribute(this.farColours, 3));
+    farGeom.setAttribute('position', new THREE.BufferAttribute(this.farPositions, 3).setUsage(THREE.DynamicDrawUsage));
+    farGeom.setAttribute('color', new THREE.BufferAttribute(this.farColours, 3).setUsage(THREE.DynamicDrawUsage));
     farGeom.setDrawRange(0, 0);
     this.farPoints = new THREE.Points(farGeom, new THREE.PointsMaterial({ size: 2.2, vertexColors: true, map: this.glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
     this.farPoints.frustumCulled = false;
@@ -321,8 +323,8 @@ export class BattleView {
     while (next < required) next *= 2;
     const positions = new Float32Array(next * 3);
     const colours = new Float32Array(next * 3);
-    positions.set(this.farPositions);
-    colours.set(this.farColours);
+    // The next loop refills the entire visible prefix. Release the smaller GPU buffers.
+    this.farPoints.geometry.dispose();
     this.farPositions = positions;
     this.farColours = colours;
     this.farPoints.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
@@ -422,21 +424,30 @@ export class BattleView {
     this.alpha = alpha;
     this.plumeClock.seconds += dt;
     this.surfaceCasts = 0;
+    if (this.eventQueue.length) this.processEvents();
+    // Cull against this frame's lens and position, even on the first frame of a cut.
+    this.cine.age += dt;
+    this.updateCamera(dt);
     this.warmDamageShaders();
-    this.processEvents();
     const sim = this.sim;
     const cam = this.rig.camera.position;
     const lodOn = this.settings.lod !== false;
     const reach = detailReach(this.settings.quality);
     // Every battle is batched: a hull is drawn as its own detailed model only near the camera or when it is
-    // selected, followed or in a cinematic shot; the rest are copies in one draw call per part of each class.
+    // individually inspected, followed or in a cinematic shot. Others share per-class GPU batches.
     // Battles under 150 ships used to draw every hull as its own model wherever it was: the Battle of Earth
     // (71 hulls) took 356 draw calls where the Final Battle (278) took 134.
     let far = 0;
     let articulatedHeroes = 0;
     let refitCount = 0;
     let nearVisuals = 0;
-    this.lodCounts = { full: 0, reduced: 0, point: 0 };
+    this.lodCounts.full = this.lodCounts.reduced = this.lodCounts.point = 0;
+    this.fleetRangeCount = 0;
+    const inspect = inspectSelection(this.selectedIds.size);
+    const lead = !inspect && this.selectedIds.size ? this.selectedIds.values().next().value : undefined;
+    const cutoff = fleetThreshold(sim.ships.length, this.settings.quality, lodOn);
+    const focal = this.renderer.domElement.height * .5 * this.rig.camera.projectionMatrix.elements[5];
+    const rangeSquared = cutoff > 0 && focal > 0 ? (focal / cutoff) ** 2 : Infinity;
     this.instances.begin(sim.ships, sim.time);
     this.emitterLights.begin();
     this.ensureFarCapacity(sim.ships.length);
@@ -460,15 +471,16 @@ export class BattleView {
       const pz = (ship.prevPos.z + (ship.pos.z - ship.prevPos.z) * alpha) * KM;
       const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z;
       const distanceSquared = dx * dx + dy * dy + dz * dz;
-      const priority = this.selectedIds.has(ship.id) || this.followId === ship.id ||
+      const priority = this.followId === ship.id || this.gunneryLockedShipId === ship.id ||
+        (inspect ? this.selectedIds.has(ship.id) : lead === ship.id) ||
         this.cine.fromId === ship.id || this.cine.toId === ship.id ||
         (this.cine.members?.includes(ship.id) ?? false);
       const level = priority ? 'full' : lodLevelSquared(distanceSquared, lengthUnits, ship.role, lodOn, reach);
-      this.lodCounts[level]++;
       this.sphere.center.set(px, py, pz);
       this.sphere.radius = lengthUnits * .8 + 2;
       const onScreen = this.frustum.intersectsSphere(this.sphere);
       if (level === 'point') {
+        this.lodCounts.point++;
         if (previous) previous.built.group.visible = false;
         if (onScreen) {
           this.farPositions[far * 3] = px;
@@ -490,6 +502,7 @@ export class BattleView {
         continue;
       }
       if (!onScreen && !priority) {
+        this.lodCounts[level]++;
         if (previous) previous.built.group.visible = false;
         continue;
       }
@@ -498,9 +511,15 @@ export class BattleView {
         (distanceSquared <= nearbyRange * nearbyRange && nearVisuals < this.MAX_HERO_VISUALS);
       if (!hero) {
         if (previous) previous.built.group.visible = false;
-        this.instances.add(ship, alpha, level);
+        // The compact mesh is reserved for small, non-inspected hulls.
+        // No simulation object is removed, and picks still use the actual hull dimensions.
+        const distant = distanceSquared > lengthUnits * lengthUnits * rangeSquared;
+        if (distant) this.fleetRangeCount++;
+        this.lodCounts[distant ? 'reduced' : level]++;
+        this.instances.add(ship, alpha, level, distant);
         continue;
       }
+      this.lodCounts[level]++;
       const v = previous ?? this.ensureVisual(ship);
       this.placeVisual(v, alpha);
       this.applyLod(v, level);
@@ -567,8 +586,12 @@ export class BattleView {
     this.emitterLights.end();
     const farGeom = this.farPoints.geometry;
     farGeom.setDrawRange(0, far);
-    (farGeom.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (farGeom.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    if (far) for (const name of ['position','color']) {
+      const attribute = farGeom.attributes[name] as THREE.BufferAttribute;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0,far*3);
+      attribute.needsUpdate = true;
+    }
     this.farPoints.visible = far > 0;
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
@@ -583,7 +606,7 @@ export class BattleView {
           // Eyes and narrow forward projectors use their model muzzle;
           // turreted lance decks use the actual visible-hull hardpoint.
           let start: THREE.Vector3;
-          if (v) start = weaponBeamOrigin(v.built.group, v.built.muzzle, w, ship.faction === 'reaper');
+          if (v?.built.group.visible) start = weaponBeamOrigin(v.built.group, v.built.muzzle, w, ship.faction === 'reaper');
           else start = new THREE.Vector3(w.beamStart.x * KM, w.beamStart.y * KM, w.beamStart.z * KM);
           const t = w.beamTargetId ? sim.getShip(w.beamTargetId) : undefined;
           // The simulation's beamEnd already tracks the selected rotating hull contact.
@@ -625,9 +648,6 @@ export class BattleView {
     }
     this.renderer.toneMappingExposure = TONE_EXPOSURE * (1 - this.exposureDip);
 
-    // Camera.
-    this.cine.age += dt;
-    this.updateCamera(dt);
     // A cut can put the eye directly behind a newly launched torpedo. Size
     // its light against this frame's eye or it can cover the entire canopy.
     this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
@@ -1262,10 +1282,9 @@ export class BattleView {
 
   private updateCamera(dt: number): void {
     const sim = this.sim;
-    const fleetCentre = this.sideCentre(sim.config.perspectiveSide);
     let subject: CameraSubject | undefined;
     if (this.rig.mode === 'follow' || this.rig.mode === 'cockpit' || this.rig.mode === 'chase') {
-      const id = this.followId ?? [...this.selectedIds][0];
+      const id = this.followId ?? this.selectedIds.values().next().value;
       const ship = id ? sim.getShip(id) : undefined;
       subject = this.subjectFor(ship && ship.alive ? ship : undefined);
       if (!subject) {
@@ -1300,7 +1319,9 @@ export class BattleView {
         if (weapon) {
           // The fixed barrel shares the hull's interpolated 3D pose. Target
           // changes affect HUD telemetry only, never the optical direction.
-          gunnery = gunneryFrame(ship, weapon, this.alpha, this.visuals.get(ship.id)?.built);
+          const sight = this.ensureVisual(ship);
+          this.placeVisual(sight, this.alpha);
+          gunnery = gunneryFrame(ship, weapon, this.alpha, sight.built);
         }
       }
     }
@@ -1334,7 +1355,7 @@ export class BattleView {
     if (this.rig.mode === 'projectile') {
       let p = this.projectileTrack ? sim.projectiles.find((x) => x.id === this.projectileTrack!.id) : undefined;
       if (!p) {
-        p = [...sim.projectiles].sort((a, b) => b.weapon.damage - a.weapon.damage)[0];
+        for (const shot of sim.projectiles) if (!p || shot.weapon.damage > p.weapon.damage) p = shot;
         if (p) this.projectileTrack = { id: p.id };
       }
       if (p) {
@@ -1365,6 +1386,13 @@ export class BattleView {
       }
       this.rig.freeReach = Number.isFinite(nearest) ? Math.sqrt(nearest) : 600;
     }
+    // CameraRig consults fleetCentre only when its subject disappears. Avoid
+    // walking a second fleet of thousands on every frame of an intact shot.
+    const mode = this.rig.mode;
+    const fallback = mode === 'cinematic' ? !cinematic : mode === 'projectile' ? !projectile :
+      mode === 'gunnery' ? !gunnery :
+      (mode === 'cockpit' || mode === 'chase' || mode === 'follow' || mode === 'reaper') && !subject;
+    const fleetCentre = fallback ? this.sideCentre(sim.config.perspectiveSide) : this.rig.focus;
     this.rig.update(dt, { subject, cinematic, projectile, gunnery, fleetCentre });
     this.syncInterior(dt, subject);
   }
