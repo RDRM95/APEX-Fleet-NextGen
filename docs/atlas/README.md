@@ -1,0 +1,87 @@
+# Atlas shipyard
+
+[Download the Windows build](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) · [Play and update](../PLAYER.md) · [All 108 classes](roster.md) · [Silhouette audit](../orbital/fleet-audit.md)
+
+Open **Shipyard**, search for **Harbinger**, then select **Expand**. Choose **Travel**, **Combat** or **Charge**. View it head-on to see the four limbs open independently, the smaller lower appendages fan apart and the shutters retract. Switch to **Solar rim** to pick out the raised plates. **Static** restores the exact catalogue pose. Reduced motion shows each pose immediately.
+
+[![An expanded Shipyard view of Sovereign in Charge](shipyard.webp)](shipyard.webp)
+
+## Reaper fleet
+
+Each link opens a 2,880 × 3,392 comparison from the game renderer. The left column is [Convergence Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/62e77b768de9783358755e110c4484f3d6a2386a). Both columns use the same camera angles, lighting, neutral pose and close fittings appropriate to each build. Within each row the scale is identical.
+
+| Ship | Look for |
+|---|---|
+| [Sovereign class](reaper_capital.webp) | A long split spear, blue chevrons, dark recessed gills, two pairs of long claws and a forked central palp. The rear pair of jointed appendages ends in crescents. |
+| [Harbinger](harbinger.webp) | Broad brow, gold optics, four main limbs and three pairs of smaller folded appendages on the belly. |
+| [Destroyer](reaper_destroyer.webp) | An open notch in the curved crest, broad insect-like joints and five grasping appendages below the face. |
+| [Oculus](reaper_oculus.webp) | A recessed red lens, secondary sensors, overlapping ribs and equatorial vanes. |
+| [Troop transport](reaper_transport.webp) | Five bays along an arched hull, with the loading space below the spine. |
+| [Processor](reaper_processor.webp) | A broad enclosed body above four braced handling arms and a ventral intake. |
+| [Ascendant](reaper_ascendant.webp) | Six independent swept vanes and dark red armour on a 30 km alternate-timeline capital. |
+| [Collector cruiser](collector_cruiser.webp) | A forked, mineral-coloured shell, illuminated green flank ports and a circular aft assembly. |
+
+[![The four-limbed Harbinger, before and after](harbinger.webp)](harbinger.webp)
+
+### Reading the references
+
+The supplied atlas was checked against its master file list. Its ten ZIPs contained 412 indexed entries. These models are original procedural drawings. No private reference images, extracted commercial models or atlas archives are distributed here.
+
+- The Sovereign drawings use ME-048 and ME-051, including front, dorsal and underside views. The four-limb Harbinger profile follows ME-049 and legacy image 035. The varied silhouettes in ME-050 informed the separate AU crown.
+- The destroyer follows ME-052 and legacy images 024, 025, 028 and 034. The owner's accompanying notes specify four legs and five smaller front appendages. The hard edges and hinge placements are interpretations.
+- The Oculus, transport and processor use the role notes and the available views in ME-054 through ME-059. The transport and processor have no confirmed complete exterior in those references. Their forms are original adaptations. The Collector cruiser uses the legacy Collector images.
+- The shipyard dimensions are the simulator's values. Harbinger's 2,400 m size and the design of the Ascendant belong to this game. The atlas does not establish either as a canonical measurement.
+
+## Other fleets
+
+| Ship | Look for |
+|---|---|
+| [Systems Alliance Titan](alliance_titan.webp) | Five linked forebodies, recessed gallery belts, protected inner keels and ten drives. The 5.2 km hull belongs to the alternate timeline. |
+| [Alliance dreadnought](alliance_dreadnought.webp) | The original line-ship silhouette, with recessed panels on the bridge, canted keels and upper deck. |
+| [Geth dreadnought](geth_dreadnought.webp) | Dark shells framing the luminous machine structure. |
+| [Destiny Ascension](destiny_ascension.webp) | A visible passage through the centre of the asari fan. |
+| [UNSC Infinity](unsc_infinity.webp) | A stepped industrial hull with a segmented superstructure. |
+| [Covenant CAS](covenant_cas.webp) | Curved shell inlays and contrasting ventral surfaces. |
+
+[![Five linked forebodies on the new Titan](alliance_titan.webp)](alliance_titan.webp)
+
+The [inventory](roster.md) distinguishes changes in a base hull from fittings that appear only near the camera. On Aegis, Valkyrie, Titan and the two Omaha variants, the drive and emitter graphics follow the new physical sockets. The project keeps the Build 8 simulation, scenario definitions and catalogue data. The redesign also separates AU ships' luminous panels from their opaque hull metal.
+
+## Rendering and checks
+
+Moving Reapers use rigid joints. The static versions reuse the very same plate geometry baked at its rest transforms. At close range a surface shader follows each curved plate with an inset groove and bevel. The instanced renderer skips that relief. Full ships also share static buffers for identical vertices. This optimisation checks every component, including colour, UVs and normals, before reusing a vertex. It preserves the order and weighting of the source triangles used to form distant silhouettes. When fighters launch and fill a batch, only transform capacity grows.
+
+### Measured rendering cost
+
+Two fixed cameras viewed a 2,208-ship deployment at tick zero. The wide view included 1,296 Alliance ships, 192 Sovereign-class capitals and 720 destroyers, all drawn using the fleet models. The close view followed the first capital. Both builds used seed 42 in deep space at 60 km separation with Ultra detail, level of detail enabled and bloom disabled.
+
+| Whole scene | Build 8 draw calls | Atlas draw calls | Build 8 triangles | Atlas triangles |
+|---|---:|---:|---:|---:|
+| Wide | 9 | 9 | 2,450,652 | 2,509,164 |
+| Close | 154 | 143 | 46,783 | 47,286 |
+
+The wide view submits 2.39% more triangles. The close view submits 1.08% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The full 1,920 × 1,080 run and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
+
+**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,447,792 bytes, down from 39,930,744 bytes for the same Atlas geometry before vertex reuse. That saves 43.78% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
+
+### Reproducing the comparisons
+
+Run from a source checkout with Node 24, Git and Chromium. Set `CHROMIUM_EXECUTABLE_PATH` if needed. The gallery script checks the baseline revision and rejects blank, clipped or unchanged comparisons. Its scratch cache lives under `e2e-screenshots/atlas`.
+
+```sh
+npm ci
+git worktree add --detach ../convergence 62e77b768de9783358755e110c4484f3d6a2386a
+node scripts/atlas-gallery.mjs
+node scripts/atlas-gallery.mjs alliance_titan alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas
+node scripts/atlas-roster.mjs
+node --import tsx/esm scripts/fleet-audit.ts
+node scripts/atlas-workload.mjs
+node scripts/atlas-workload.mjs --uhd --scissor
+node --import tsx/esm scripts/atlas-storage.mjs --all
+```
+
+The gallery shows model differences. The [geometric audit](../orbital/fleet-audit.md) checks how far the close fittings extend beyond their own base hulls. The [parity check](../REMASTER_PARITY.md) covers the original tracked files and the explicit revisions. These checks address separate questions.
+
+### Known test result
+
+`tests/combat-engagement.test.ts` at line 256 measures 31.224 cruiser shots per hull-minute for seed 1 and requires more than 32. The same isolated case failed with the identical value on the unmodified Build 8 worktree. The combat model and its threshold are unchanged.

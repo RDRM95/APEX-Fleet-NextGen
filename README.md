@@ -15,9 +15,9 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 ## Shipyard
 
-The first row below shows the two-kilometre Sovereign class under matched lighting. Select the image for the full comparison. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
+Sovereign in the **Charge** pose, captured directly in the expanded Shipyard. Select the image for a matched four-angle comparison with Build 8. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
 
-[![Sovereign-class ship in Build 8 and Atlas, in four views](docs/atlas/reaper_capital.webp)](docs/atlas/reaper_capital.webp)
+[![Sovereign-class ship in Charge pose](docs/atlas/shipyard.webp)](docs/atlas/reaper_capital.webp)
 
 ## The defence of Sol
 
