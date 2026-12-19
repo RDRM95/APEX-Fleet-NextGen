@@ -4,11 +4,11 @@ The first NextGen build offered 16 ship designs, two timelines and three battle 
 
 ## Fleet scale and canon behaviour
 
-Of the original 260 tracked files, 251 still match byte for byte after normalising line endings. This includes every original test and all ship builders and data. The [checker](../scripts/parity.mjs) also requires nine precise revisions.
+Of the original 260 tracked files, 250 still match byte for byte after normalising line endings. This includes every original test and all ship builders and data. The [checker](../scripts/parity.mjs) also requires ten precise revisions.
 
 - [ai.ts](../src/simulation/ai.ts) retains the [Reaper role preferences](../src/simulation/reaperDoctrine.ts) from Build 5 and reuses exact range and station calculations.
 - [battle.ts](../src/simulation/battle.ts), [fireControl.ts](../src/simulation/fireControl.ts), [separation.ts](../src/simulation/separation.ts), [projectileBroadphase.ts](../src/simulation/projectileBroadphase.ts) and [weaponTargetField.ts](../src/simulation/weaponTargetField.ts) reuse positions, geometry and spatial indices. New [missile contacts](../src/simulation/missileField.ts) retain launch order.
-- [simWorkerCore.ts](../src/simulation/simWorkerCore.ts), [snapshot.ts](../src/simulation/snapshot.ts) and [remoteBattle.ts](../src/simulation/remoteBattle.ts) exchange reusable arrays with double precision. The drawing thread can request the next update before unpacking the current one.
+- [simWorkerCore.ts](../src/simulation/simWorkerCore.ts), [snapshot.ts](../src/simulation/snapshot.ts) and [remoteBattle.ts](../src/simulation/remoteBattle.ts) exchange reusable arrays with double precision. For deployments of at least 256 ships, [simWorker.ts](../src/simulation/simWorker.ts) uses [a fixed-step clock](../src/simulation/tickStream.ts) to progress independently of display submissions. Smaller battles request their next update before unpacking the current one.
 
 The historical manifest is unchanged. Any other edits to these files also fail the check. New modules and new tests are outside that original manifest.
 

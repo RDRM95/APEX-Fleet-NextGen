@@ -1,4 +1,4 @@
-# Armada performance in Build 6
+# Armada performance
 
 The two fleets deploy **2,048 individual ships each**. The engine still runs 20 fixed steps per simulated second. A real-time minute requires 1,200 steps. Rendering can draw several frames between steps, or fall behind during a busy engagement.
 
@@ -9,7 +9,15 @@ The two fleets deploy **2,048 individual ships each**. The engine still runs 20 
 3. Read **simulation pace**, **average FPS** and **p95 frame time** together. At 1×, a 60-second measurement should advance about 60 simulated seconds. A longer frame time means a less responsive picture. Check the reported renderer and drawing-buffer size before comparing machines.
 4. For a playable battle, open **Fleet builder**, choose **Strict Lore** and **2,048 vs 2,048**, then **Launch**. Use 24 km, deep space, 3D and seed 42 to match the benchmark.
 
-## Browser worker throughput
+## Build 7 game clock
+
+Large battles with a dedicated worker now start their fixed-step clock after deployment. With 256 or more vessels at launch, the worker keeps stepping even if the display is waiting for a frame. It holds at most one unanswered snapshot. The next update carries all intervening combat events. Pause and hidden tabs stop the clock. Slow machines can still fall behind, and the game bounds the time spent catching up after a stall.
+
+In the [rendered Build 7 test](software-stream.json), the visible battle advanced **52.30 seconds in 61.33 wall seconds**. That is 0.853× at 0.3 FPS with Ultra graphics and software WebGL sharing two CPUs. The [timing tests](../../../tests/tick-stream.test.ts) also compare a ten-second display stall with an uninterrupted simulation. Native graphics performance requires measurement on a GPU.
+
+![Armada report on the two-CPU software renderer](armada.jpg)
+
+## Browser worker throughput in Build 6
 
 The same Chromium 156 installation ran the published Build 5 package and the production Build 6 worker on a two-CPU Linux environment. Each run measured a 60-second battle at 24 km with a separate update and main-thread mirror apply for every tick. This test bypasses frame pacing, rendering, HUD and sound. Deployment is timed separately. These are single-run measurements.
 
@@ -24,7 +32,9 @@ The same Chromium 156 installation ran the published Build 5 package and the pro
 
 Both runs ended with 1,650 Alliance and 1,912 Reaper vessels active, 26,111 firing events and 42,143 total events. The payload total counts typed-array views across the whole run. The game recycles the backing buffers. The longest measured Build 6 interval was 306.3 ms, so there can still be hitches.
 
-## Full game
+A [two-minute run](build-6-worker-120.json) of the packaged worker took 69.46 seconds for 2,400 individual responses, with a 45.5 ms 95th percentile. That run used the same production worker before the documentation commit. The worker script always uses explicit requests without display pacing so results remain comparable across versions.
+
+## Full game in Build 6
 
 The cloud browser uses **SwiftShader**, a software renderer sharing two CPUs with the simulation. At 1280 × 720, Ultra, with bloom on its normal automatic setting, this machine could not play the full scene at real time. These development measurements isolate the clock change. They are not hardware GPU results.
 

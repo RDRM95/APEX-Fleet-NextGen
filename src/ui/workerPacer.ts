@@ -1,7 +1,6 @@
 /**
- * Share one monotonic clock between the frame loop and worker callbacks. If
- * rendering takes longer than a tick, the next request need not wait for a
- * frame. The simulation still receives seconds and steps at its fixed rate.
+ * Accumulate interpolation time between the latest worker sample and each
+ * display frame. The worker maintains the independent simulation clock.
  */
 export class WorkerPacer {
   private last?: number;

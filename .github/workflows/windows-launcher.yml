@@ -32,7 +32,7 @@ jobs:
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
           tests/spatial-refresh.test.ts tests/active-beams.test.ts tests/separation-ranges.test.ts
-          tests/worker-transport.test.ts tests/worker-pacer.test.ts tests/snapshot-mirror.test.ts tests/remote-battle.test.ts
+          tests/worker-transport.test.ts tests/worker-pacer.test.ts tests/tick-stream.test.ts tests/snapshot-mirror.test.ts tests/remote-battle.test.ts
           tests/benchmark-armada.test.ts tests/benchmark.test.ts tests/fire-control.test.ts
       - run: npm run build
       - name: Measure 1,200 production worker snapshots in Edge

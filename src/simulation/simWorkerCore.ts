@@ -33,7 +33,15 @@ export class SimWorkerCore {
   private encoder?: SnapshotEncoder;
   private watchShipId?: string;
 
-  handle(message: ToWorker): FromWorker | undefined {
+  get finished(): boolean { return this.sim?.finished ?? true; }
+
+  stepOnce(): boolean {
+    if (!this.sim || this.sim.finished) return false;
+    this.sim.step();
+    return true;
+  }
+
+  handle(message: ToWorker, deferSnapshot = false): FromWorker | undefined {
     if (message.type === 'start') {
       this.sim = new BattleSimulation(message.config);
       this.encoder = new SnapshotEncoder(this.sim);
@@ -54,6 +62,7 @@ export class SimWorkerCore {
       case 'orderShipsAttack': sim.orderShipsAttack(message.shipIds, message.targetId); break;
       case 'orderShips': sim.orderShips(message.shipIds, message.order); break;
     }
+    if (deferSnapshot) return;
     return {
       type: 'snapshot', snapshot: encoder.encode(message.type === 'advance' ? message.recycle : undefined), advanced,
       fleetBattery: [...sim.fleets.keys()].map(id => sim.fleetBatteryStatus(id)),

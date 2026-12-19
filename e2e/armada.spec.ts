@@ -27,10 +27,18 @@ test('command 2,048 ships against 2,048 in a live worker battle', async ({ page 
   await expect(page.locator('[data-action=deployment-count]')).toContainText('4,096 vessels · 5 ship classes');
   await page.screenshot({ path: 'e2e-screenshots/armada/builder.jpg', quality: 93 });
   await page.locator('[data-action=launch-custom]').click();
-  await page.waitForFunction(() => (window.reaperwar.battle?.sim.tick ?? 0) >= 2, null, { timeout: 150_000 });
+  // Pause as soon as a second tick is visible. Waiting for a software
+  // rendering frame before pausing can leave a live battle running for
+  // seconds and correctly remove casualties from the last fleet page.
+  await page.waitForFunction(() => {
+    const b = window.reaperwar.battle;
+    if (!b || b.sim.tick < 2) return false;
+    if (!b.paused) b.togglePause();
+    return true;
+  }, null, { polling: 10, timeout: 150_000 });
   const start = await page.evaluate(() => {
     const b = window.reaperwar.battle!;
-    b.paused = true;
+    if (!b.paused) throw Error('The deployment pause was lost');
     b.hud.refresh();
     // Freeze after a real worker snapshot. Avoid spending software WebGL
     // frames during UI assertions, then explicitly render the selection.
