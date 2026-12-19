@@ -2,11 +2,13 @@ name: Verify Windows download
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, verify/codex-hulls]
     paths:
       - .github/workflows/verify-windows.yml
+      - windows/**
+      - scripts/verify-player.mjs
 
-# Check the existing, immutable public release. Never run or publish game code.
+# First scan the exact commit and all three archived files without executing them.
 permissions: {}
 jobs:
   scan-release:
@@ -41,14 +43,14 @@ jobs:
           if (!$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate -or $status.AntivirusSignatureAge -gt 1) {
             throw 'Current security intelligence could not be confirmed. No verdict.'
           }
-      - name: Check the exact published v1.0.0 archive without executing it
+      - name: Check the exact Windows archive without executing it
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $folder = New-Item -Type Directory -Path (Join-Path $env:USERPROFILE 'Downloads\apex-verify') -Force
           $file = Join-Path $folder.FullName 'APEX-Fleet-NextGen-Windows.zip'
-          $expected = '081efedadd9647e8928fd52e30c62a7df26f7e41f7a71eadbc0340aa85fd02dc'
-          $url = 'https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/refs/tags/v1.0.0/windows/APEX-Fleet-NextGen-Windows.zip'
+          $expected = '480da5a60dca74f47b41f5a6078b31842040b5a24023feb71d4f90e77d0f0a6f'
+          $url = 'https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/${{ github.sha }}/windows/APEX-Fleet-NextGen-Windows.zip'
           $scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           if (!(Test-Path -LiteralPath $scanner)) { throw 'Scanner missing. No verdict.' }
           $start = Get-Date
@@ -60,8 +62,8 @@ jobs:
             Write-Host "Verified SHA-256 $expected"
             # Include the exact members in the same scan. Never execute a member.
             $expectedMembers = @{
-              'APEX Fleet.html' = '3f659d92fb176503b2a52a9319ae3fe2c94b319097028e9b323e6e460fb9c544'
-              'Read me.txt' = '81554f8d4789bddab25bbc7efbd4f29512105e6b64e53d4e3f76162f1d259bc3'
+              'APEX Fleet.html' = '7dcefcd826ddca4a86e50eb5f619bcafbeecbd427a35122ba68cb915e17ac4ac'
+              'Read me.txt' = 'ca43f6fa32178ab9dd346ae58083f69f22a7c60f6dedd915a082723dfd707ead'
               'Play.cmd' = '811c1c79f5a9b2ae2d04bba6db274d9f76a1074100c6e57d69a5ace5eaaa8887'
             }
             $members = Join-Path $folder.FullName 'members'
@@ -96,3 +98,32 @@ jobs:
             if ($hits.Count -gt 0) { throw 'Defender recorded a detection during this check.' }
           }
           Write-Host 'The hosted runner recorded no detection in this scan. This does not resolve reports from other devices.'
+
+  offline-play:
+    needs: scan-release
+    runs-on: windows-2025
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - name: Launch the extracted HTML in Edge and exercise Shipyard and battle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'windows/APEX-Fleet-NextGen-Windows.zip'
+          $expected = (Get-Content windows/SHA256SUMS.txt).Split(' ')[0]
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected ZIP' }
+          $folder = Join-Path $env:RUNNER_TEMP 'APEX Fleet 1.1'
+          Expand-Archive -LiteralPath $file -DestinationPath $folder
+          $env:GAME_HTML = Join-Path $folder 'APEX Fleet.html'
+          $env:CHROMIUM_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node scripts/verify-player.mjs

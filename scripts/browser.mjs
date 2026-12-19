@@ -46,7 +46,7 @@ export async function openGame(width, height, { stepped = false, software = true
       }
     })
   }
-  const file = 'dist/index.html'
+  const file = process.env.GAME_HTML || 'dist/index.html'
   const url = process.env.TEST_FILE === '1' ? pathToFileURL(file).href : 'http://127.0.0.1:3107/'
   const html = await readFile(file, 'utf8')
   await p.route('**/*', (r) => {
