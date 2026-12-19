@@ -1,6 +1,6 @@
 /**
  * Reproduce Fleet builder's three presets. Measures simulation wall time only.
- * node --import tsx/esm scripts/doctrine-benchmark.ts [ticks] [startingDistanceKm]
+ * node --import tsx/esm scripts/doctrine-benchmark.ts [ticks] [startingDistanceKm] [strict_lore|canon_me3]
  */
 import assert from 'node:assert/strict';
 import { cpus, availableParallelism } from 'node:os';
@@ -11,8 +11,10 @@ import { battleSizes, fleetPreset, type FleetSetup } from '../src/ui/screens/fle
 const ticks = Number(process.argv[2] ?? 200);
 const startingDistanceKm = Number(process.argv[3] ?? 76);
 assert(Number.isSafeInteger(ticks) && ticks > 0 && Number.isFinite(startingDistanceKm) && startingDistanceKm >= 10);
+const rulesId = process.argv[4] ?? 'strict_lore';
+assert(rulesId === 'strict_lore' || rulesId === 'canon_me3');
 const setup: FleetSetup = {
-  seed: 42, environment: 'deep_space', rulesId: 'canon_me3', theatreLayout: 'three_dimensional',
+  seed: 42, environment: 'deep_space', rulesId, theatreLayout: 'three_dimensional',
   startingDistanceKm, maxDuration: Math.max(420, ticks / 20 + 1),
   sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: {} },
   sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: {} },
@@ -20,7 +22,7 @@ const setup: FleetSetup = {
 const round = (ms: number) => Number(ms.toFixed(2));
 const results = [];
 for (const n of battleSizes) {
-  const preset = fleetPreset(setup, n);
+  const preset = fleetPreset(setup, n, rulesId);
   const before = performance.now();
   const sim = new BattleSimulation(buildCustomBattle(preset));
   const setupMs = round(performance.now() - before);
