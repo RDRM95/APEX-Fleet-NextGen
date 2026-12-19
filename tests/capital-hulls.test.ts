@@ -5,14 +5,9 @@ import { buildQuarianHeavy } from '@/rendering/ships/quarian';
 import type { BuiltShip } from '@/rendering/ships/types';
 
 /**
- * The geth cruiser and dreadnought and the quarian heavy cruiser were the last hulls built from boxes: a tapered box
- * under a chain of square plates, and a tapered box with boxes on it. The owner asked for them to be redesigned.
- * Each keeps what made it its faction's (the geth head, optic and segments; the quarian spinal gun and bolted-on
- * modules) on a rounded hull. What the simulation and the effects read off each model is unchanged.
- *
- * The geth dreadnought was rebuilt again on 3 Dec 2026 from the owner's reference atlas, which shows a different
- * ship from the ringed tube it had been, and the cruiser on 4 Dec, which the references show as the same design
- * at half the size. Their case is after the quarian's.
+ * Geometry contracts cover the Geth carapaces and Quarian heavy cruiser,
+ * including all simulation and effects attachment positions. The two Geth
+ * capitals carry their widest plating at different longitudinal stations.
  */
 const meshes = (ship: BuiltShip) => ship.group.children.filter((c): c is THREE.Mesh<THREE.BufferGeometry> => (c as THREE.Mesh).isMesh);
 const points = (mesh: THREE.Mesh<THREE.BufferGeometry>) => (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry).getAttribute('position');
@@ -110,11 +105,24 @@ describe('geth and quarian capital hulls', () => {
     }
   });
 
-  it('the two geth capitals are one design, told apart by size, by colour and by how finely they are drawn', () => {
+  it('the geth capitals share a beam but carry their widest plates at opposite ends', () => {
     const cruiser = buildGethCruiser(), dreadnought = buildGethDreadnought();
     const size = (ship: BuiltShip) => new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3()).divideScalar(ship.lengthUnits);
     expect(size(cruiser).x).toBeCloseTo(size(dreadnought).x, 2);
     expect(size(cruiser).y).toBeCloseTo(size(dreadnought).y, 1);
+    // Compare the fitted pale shell forward and aft, without relying on
+    // material colour, polygon count or how the camera happens to turn.
+    const shoulder = (ship: BuiltShip, forward: boolean) => {
+      const p = part(ship, 'hull');
+      let half = 0;
+      for (let i = 0; i < p.count; i++) {
+        const z = ((forward ? 1 : -1) * p.getZ(i)) / ship.lengthUnits;
+        if (z > 0.1 && z < 0.28) half = Math.max(half, Math.abs(p.getX(i)) / ship.lengthUnits);
+      }
+      return half;
+    };
+    expect(shoulder(cruiser, false)).toBeGreaterThan(shoulder(cruiser, true) + 0.018);
+    expect(shoulder(dreadnought, true)).toBeGreaterThan(shoulder(dreadnought, false) + 0.018);
     const count = (ship: BuiltShip) => meshes(ship).reduce((n, m) => n + points(m).count / 3, 0);
     expect(count(cruiser)).toBeLessThan(count(dreadnought) * 0.65);
     const colour = (ship: BuiltShip) => ((ship.group.getObjectByName('hull') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHSL({ h: 0, s: 0, l: 0 }).l;

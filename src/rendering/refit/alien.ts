@@ -640,10 +640,10 @@ export function alienRefit(id: string, ship: BuiltShip, k: RefitKit): boolean {
       turian(d, true);
       break;
     case 'asari_frigate':
-      asari(d, 1.2, 0.46, 0, 0.5, 48);
+      asari(d, 1.2, 0.32, 0, 0.54, 48);
       break;
     case 'asari_cruiser':
-      asari(d, 1, 0.5, 0.3, 0.72, 90);
+      asari(d, 1, 0.51, 0.25, 0.76, 90);
       break;
     case 'asari_dreadnought':
       asari(d, 1.15, 0.66, 0.8, 0.6, 132);

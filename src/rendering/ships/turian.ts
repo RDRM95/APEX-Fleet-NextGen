@@ -104,6 +104,24 @@ function turianLine(L: number, fit: TurianFit = {}): BuiltShip {
   const [fx, fy, fz] = span(0.36);
   both('accent', at(wingPanel(0.2 * 0.6, 0.15, 0.05, 0.3 * 0.6, 0.0175, -0.075 * 0.6), fx, fy, fz - 0.04));
   both('hullDark', at(wingPanel(0.05, 0.3, 0.26, 0.075, 0.018, -0.019), root - 0.002, -0.008, 0.012));
+  // The replica in ME-025 shows stepped plates over the side channel and
+  // a flight of folded feathers above the red field. Keep the channel
+  // exposed along the bow and the ends of the two drive tubes uncovered.
+  both(
+    'hull',
+    slab([
+      { z: 0.375, x: 0.012 * k, w: 0.004, top: 0.007, y: -0.014 * k },
+      { z: 0.155, x: 0.022 * k, w: 0.007, top: 0.012, y: -0.013 * k },
+      { z: 0.079, x: 0.034 * k, w: 0.005, top: 0.009, y: -0.01 * k },
+      { z: 0.045, x: 0.034 * k, w: 0.003, top: 0.004, y: -0.008 * k },
+    ]),
+  );
+  both('hull', at(wingPanel(0.08, 0.167, 0.054, 0.123, 0.014, 0.022), root, 0.018 * k, -0.09));
+  both('hull', at(wingPanel(0.096, 0.165, 0.053, 0.126, 0.013, 0.019), root + 0.021, 0.015 * k, -0.174));
+  both('hullDark', at(wingPanel(0.091, 0.041, 0.019, 0.122, 0.014, 0.019), root + 0.021, 0.016 * k, -0.228));
+  both('hull', at(wingPanel(0.085, 0.128, 0.02, 0.14, 0.017, 0.003), root - 0.001, 0.006 * k, -0.267));
+  // Faceted top shrouds over each nacelle taper away just ahead of its lip.
+  both('hull', at(wingPanel(0.034 * k, 0.162, 0.101, 0.049, 0.019, -0.003), 0.025 * k, 0.034 * k, -0.286));
   // The lesser wings above them, raised, and the canted fins.
   both('hull', at(wingPanel(0.13, 0.2, 0.05, 0.2, 0.01, 0.04), root - 0.002, 0.022 * k, -0.12));
   both('hullDark', at(wingPanel(0.13 * 0.5, 0.07, 0.03, 0.1, 0.012, 0.02), root - 0.002 + 0.065, 0.022 * k + 0.02, -0.26));
@@ -112,11 +130,56 @@ function turianLine(L: number, fit: TurianFit = {}): BuiltShip {
     both('accent', at(wingPanel(0.05, 0.07, 0.035, 0.075, 0.011, 0.0275), root - 0.006 + 0.045, 0.03 * k + 0.0248, -0.345));
   }
   both('hull', at(finPanel(0.085, 0.17, 0.05, 0.13, 0.008, 0.55), 0.018 * k, 0.03 * k, -0.2));
+  if (fit.bays) {
+    // A broad, stepped wing root and twin outboard bay roofs frame the
+    // recessed flight strips without crossing the launch trajectory.
+    both('hull', at(wingPanel(0.064, 0.316, 0.11, 0.16, 0.026, 0.006), flank, -0.031, 0.089));
+    both('hull', at(wingPanel(0.034, 0.271, 0.122, 0.105, 0.017, 0.013), flank + 0.057, 0.002, 0.038));
+    for (let i = 0; i < 5; i++) {
+      both('hull', at(wingPanel(0.047, 0.024, 0.012, 0.016, 0.008, 0.022), flank, 0.001, -0.239 + i * 0.069));
+    }
+  } else if (fit.lesser === 2) {
+    // The heavy hull has a pair of armoured shoulders and a lower raked
+    // wing layer. On Imperator each shoulder continues into a long fin.
+    both(
+      'hull',
+      slab([
+        { z: 0.188, x: 0.02 * k, w: 0.008, top: 0.011, y: -0.01 },
+        { z: 0.093, x: 0.038 * k, w: 0.018, top: 0.019, y: -0.007 },
+        { z: -0.017, x: 0.058 * k, w: 0.028, top: 0.025, y: -0.006 },
+        { z: -0.163, x: 0.065 * k, w: 0.021, top: 0.021, y: -0.008 },
+        { z: -0.248, x: 0.049 * k, w: 0.016, top: 0.016, y: -0.009 },
+      ]),
+    );
+    both('hullDark', at(wingPanel(0.075, 0.12, 0.067, 0.069, 0.013, -0.01), flank, -0.006, 0.026));
+    both('hull', at(wingPanel(0.147, 0.23, 0.034, 0.232, 0.011, -0.026), root, -0.023, -0.115));
+    if (fit.siege) {
+      both('hull', at(finPanel(0.086, 0.24, 0.037, 0.189, 0.012, 0.61), 0.072, 0.005, -0.04));
+      both('accent', at(finPanel(0.032, 0.085, 0.012, 0.071, 0.013, 0.61), 0.1, 0.043, -0.167));
+    }
+  }
   // A keel fin; on the heavier ships a dorsal fin on the centre line, lit along its top.
   const keel = fit.ventral ?? 0.05;
   add('hullDark', at(finPanel(keel, 0.2 + keel, 0.06 + keel * 0.3, 0.1 + keel * 0.6, 0.008, 0, true), 0, -0.03 * k, -0.08));
   if (fit.dorsal) {
     add('hullDark', at(finPanel(fit.dorsal, 0.2 + fit.dorsal, 0.05 + fit.dorsal * 0.3, 0.08 + fit.dorsal * 0.8, 0.009), 0, back + 0.004, -0.06));
+    // Split the dark silhouette with a pale inner plate and inset stripe.
+    const height = fit.dorsal,
+      sweep = 0.08 + height * 0.8;
+    const edge = -0.06 - sweep * 0.12 - 0.016;
+    add(
+      'hull',
+      at(
+        finPanel(height * 0.73, 0.122 + height * 0.47, 0.042 + height * 0.15, sweep * 0.73, 0.013),
+        0,
+        back + 0.004 + height * 0.12,
+        edge,
+      ),
+    );
+    add(
+      'accent',
+      at(finPanel(height * 0.7, 0.018, 0.008, sweep * 0.7, 0.014), 0, back + 0.004 + height * 0.14, edge - 0.013),
+    );
     add('windows', at(new THREE.BoxGeometry(0.004, 0.003, 0.04 + fit.dorsal * 0.25), 0, back + 0.004 + fit.dorsal, -0.06 - (0.08 + fit.dorsal * 0.8) - (0.05 + fit.dorsal * 0.3) / 2));
   }
   for (const z of fit.turrets ?? []) turret({ add }, 0, z > 0.11 ? 0.014 * k + 0.012 * siege : back + 0.02, z, 0.012);

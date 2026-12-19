@@ -16,23 +16,81 @@ const GLOW = 0xffe0a0;
 function modules(parts: Parts, n: number, x: number, y: number, z0: number, dz: number, size: number): void {
   for (let i = 0; i < n; i++) {
     const s = size * (0.8 + ((i * 0.37) % 1) * 0.4);
-    parts.hullDark.push(at(new THREE.BoxGeometry(s, s * 0.8, s * 1.3), x + ((i % 2) - 0.5) * size * 0.3, y, z0 + i * dz));
-    parts.windows.push(at(new THREE.BoxGeometry(s * 0.6, s * 0.08, s * 0.08), x, y + s * 0.45, z0 + i * dz));
+    const shift = ((i % 2) - 0.5) * size * 0.3;
+    const centre = x + shift,
+      z = z0 + i * dz;
+    // Extend the inboard foot of each module into the body. The original
+    // rigid boxes could hang clear of the skin as the cargo hull tapered.
+    const outer = Math.abs(centre) + s * 0.5;
+    const inner = Math.max(0, Math.abs(centre) - size * 1.14);
+    const bay = taperedBox(outer - inner, s * 0.8, s * 1.66, 0.88, 1, { frontHeight: 1 });
+    parts.hullDark.push(at(bay, Math.sign(x) * (inner + outer) * 0.5, y, z));
+    parts.windows.push(at(new THREE.BoxGeometry(s * 0.6, s * 0.08, s * 0.15), centre, y + s * 0.4, z + s * 0.25));
   }
 }
-
-/** Liveship: ~2.2 km hull with agricultural domes along the dorsal spine. */
+/**
+ * ME-037. A civilian agricultural vessel with ribbed light wells, an
+ * occupied wheel around each end of the farm and unequal cargo sidings.
+ * Keep the four engine cradles and unarmed nose of the existing liveship.
+ */
 export function buildQuarianLiveship(): BuiltShip {
   const L = 22;
   const parts = newParts();
-  parts.hull.push(zCylinder(1.6, 1.9, L * 0.8, 14).translate(0, 0, -L * 0.05));
-  parts.hull.push(at(taperedBox(3.2, 2.2, L * 0.2, 0.6, 1, { frontHeight: 0.6 }), 0, 0, L * 0.38));
+  parts.hull.push(
+    loft(
+      [
+        { z: -9.85, w: 1.67, top: 1.26 },
+        { z: -8.25, w: 2.04, top: 1.51 },
+        { z: -6.1, w: 1.9, top: 1.57 },
+        { z: 6.62, w: 1.88, top: 1.55 },
+        { z: 8.08, w: 1.83, top: 1.44 },
+        { z: 9.26, w: 1.42, top: 1.21 },
+        { z: 10.56, w: 0.66, top: 0.53, y: -0.25 },
+      ],
+      { sides: 16, power: 3 },
+    ),
+  );
   for (let i = 0; i < 6; i++) {
-    const dome = new THREE.SphereGeometry(1.3, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.translate(0, 1.7, -L * 0.35 + i * 3.0);
-    parts.windows.push(dome);
-    parts.accent.push(at(zCylinder(1.45, 1.45, 0.3, 14), 0, 1.7, -L * 0.35 + i * 3.0));
+    const z = -7.7 + i * 3;
+    // Opaque interlocking shells surround narrow sun-facing strips, so
+    // the agricultural decks don't read as six oversized engine lights.
+    parts.hullDark.push(at(new THREE.BoxGeometry(2.62, 0.37, 2.49), 0, 1.52, z));
+    parts.hull.push(at(new THREE.SphereGeometry(1.23, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), 0, 1.68, z));
+    for (const shift of [-0.52, 0.52]) {
+      const r = Math.sqrt(1.23 * 1.23 - shift * shift);
+      parts.accent.push(new THREE.TorusGeometry(r, 0.124, 4, 12, Math.PI).scale(1, 0.8, 1).translate(0, 1.68, z + shift));
+      parts.windows.push(
+        new THREE.TorusGeometry(r + 0.095, 0.042, 3, 10, Math.PI).scale(1, 0.8, 1).translate(0, 1.68, z + shift),
+      );
+    }
+    for (const side of [-1, 1]) {
+      const x = side * 1.91;
+      parts.accent.push(at(new THREE.BoxGeometry(0.18, 0.38, 2.52), x, 0.26, z));
+      parts.windows.push(at(new THREE.BoxGeometry(0.12, 0.065, 2.26), x * 1.034, 0.275, z));
+    }
   }
+  // Two transverse habitats. Radial trunks attach to the sheltered faces
+  // of the rim, leaving the space between the wheel and farms open.
+  for (const z of [-6.2, 5.8]) {
+    const r = z < 0 ? 3.23 : 3.86;
+    parts.hullDark.push(at(new THREE.TorusGeometry(r - 0.17, 0.24, 6, 32).scale(1, 1, 2.2), 0, 0, z));
+    parts.hull.push(at(new THREE.TorusGeometry(r, 0.36, 8, 32).scale(1, 1, 1.65), 0, 0, z));
+    parts.accent.push(at(new THREE.TorusGeometry(r, 0.084, 4, 32), 0, 0, z + 0.56));
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      const mount = (g: THREE.BufferGeometry, distance: number, offset = 0) =>
+        g.translate(0, distance, z + offset).rotateZ(a);
+      if (i % 2 === 0) parts.hull.push(mount(new THREE.BoxGeometry(0.29, r - 1.1, 0.51), (r + 1.1) * 0.5));
+      parts.hullDark.push(mount(new THREE.BoxGeometry(0.32, 0.16, 0.92), r + 0.295));
+      parts.windows.push(mount(new THREE.BoxGeometry(0.51, 0.07, 0.05), r, 0.64));
+    }
+  }
+  for (const side of [-1, 1]) {
+    parts.hull.push(at(zCylinder(0.175, 0.175, 15.7, 8), side * 0.95, -1.26, -0.2));
+    parts.hullDark.push(at(zCylinder(0.12, 0.125, 14.65, 8), side * 1.5, -1.07, 0.12));
+  }
+  parts.hullDark.push(at(new THREE.BoxGeometry(1.4, 0.36, 0.88), 0, 1.22, 8.82));
+  parts.windows.push(at(new THREE.BoxGeometry(1.18, 0.102, 0.14), 0, 1.24, 9.24));
   modules(parts, 8, 2.1, -0.4, -L * 0.36, 2.2, 0.9);
   modules(parts, 8, -2.1, -0.4, -L * 0.33, 2.2, 0.9);
   parts.hullDark.push(at(taperedBox(0.4, 1.6, 4.0, 0.6, 1), 0, -2.4, -2));
@@ -69,7 +127,7 @@ export function buildQuarianHeavy(): BuiltShip {
   modules(parts, 5, 0.86, 0.12, -L * 0.3, 1.05, 0.44);
   modules(parts, 5, -0.86, 0.02, -L * 0.28, 1.05, 0.44);
   // Stub wings with sensor pods.
-  const wing = at(wingPanel(0.9, 1.3, 0.8, 0.25, 0.1, -0.04), 0.7, -0.2, 0.9);
+  const wing = at(wingPanel(0.9, 1.89, 0.8, 0.44, 0.16, -0.04), 0.7, -0.2, 0.9);
   parts.hull.push(wing, mirrorX(wing));
   for (const side of [-1, 1]) parts.hullDark.push(at(zCylinder(0.09, 0.13, 1.1, 8), side * 1.6, -0.24, 0.2));
   // Bridge blister to port of the centre line, with one lit band.
@@ -108,6 +166,21 @@ export function buildQuarianCruiser(): BuiltShip {
     const a = (i + 0.5) / 12 * Math.PI * 2;
     add('accent', new THREE.BoxGeometry(0.02, 0.05, 0.07).rotateZ(a - Math.PI / 2).translate(Math.cos(a) * (R + 0.034), Math.sin(a) * (R + 0.034) * 1.12, ringZ));
     add('windows', new THREE.BoxGeometry(0.004, 0.012, 0.004).rotateZ(a - Math.PI / 2).translate(Math.cos(a + 0.26) * R, Math.sin(a + 0.26) * R * 1.12, ringZ + 0.064));
+  }
+  // Interlocking outer leaves over the wheel and a continuous annular
+  // gallery on each face, broken up by the heavier docking collars.
+  for (const face of [-1, 1]) {
+    add('hullDark', new THREE.TorusGeometry(R, 0.011, 4, 32).scale(1, 1.12, 0.64).translate(0, 0, ringZ + face * 0.061));
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      const sector = (r: number, thickness: number, angle: number, d: number) =>
+        new THREE.TorusGeometry(r, thickness, 3, 3, angle)
+          .rotateZ(a - angle / 2)
+          .scale(1, 1.12, 1.55)
+          .translate(0, 0, ringZ + face * d);
+      add('hull', sector(R + 0.022, 0.015, 0.395, 0.036));
+      add('windows', sector(R, 0.003, 0.294, 0.069));
+    }
   }
   // The after hull, from the drives to the ring, and the narrower spine that passes through the ring.
   add('hull', slab([
@@ -190,6 +263,19 @@ export function buildQuarianFrigate(): BuiltShip {
     add('accent', new THREE.BoxGeometry(0.018, 0.04, 0.06).rotateZ(a - Math.PI / 2).translate(Math.cos(a) * (R + 0.026), 0.02 + Math.sin(a) * (R + 0.026), ringZ));
   }
   for (const side of [-1, 1]) add('hullDark', at(new THREE.BoxGeometry(0.03, 0.05, 0.06), side * R, 0.0, ringZ));
+  // Side docking frames tie the half ring into the central hull.
+  for (const side of [-1, 1]) {
+    add(
+      'hull',
+      slab([
+        { z: -0.22, x: side * 0.108, y: 0.013, w: 0.026, top: 0.016 },
+        { z: -0.088, x: side * 0.15, y: 0.003, w: 0.06, top: 0.029 },
+        { z: -0.027, x: side * 0.15, y: 0.003, w: 0.06, top: 0.029 },
+        { z: 0.08, x: side * 0.101, y: 0.02, w: 0.023, top: 0.011 },
+      ]),
+    );
+    add('windows', at(new THREE.BoxGeometry(0.012, 0.009, 0.037), side * 0.211, 0.005, ringZ));
+  }
   // The bridge: a block on the back forward of the ring, its glass lit; an antenna on one side only.
   add('hull', at(new THREE.BoxGeometry(0.07, 0.04, 0.1), 0, 0.095, 0.16));
   add('windows', at(new THREE.BoxGeometry(0.072, 0.008, 0.02), 0, 0.104, 0.205));

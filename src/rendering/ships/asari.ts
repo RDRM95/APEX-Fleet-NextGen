@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at, latheBody, taperedBox, taperedTube, zCylinder } from '../geometry';
+import { at, taperedTube, zCylinder } from '../geometry';
 import { assemble, newParts, type Parts } from './alliance';
 import { buildFighter, type FighterSpec } from './fighterKit';
 import { loft, loftSurface, loftWidth, type LoftStation } from './loft';
@@ -7,36 +7,15 @@ import type { BuiltShip } from './types';
 
 /**
  * Asari Republics hull family. Design language: graceful, curved, advanced: smooth hulls carrying great swept
- * surfaces, violet illumination. The Destiny Ascension's swept surface is the family's mark; the cruiser and
- * dreadnought carry it at their own scale. Original procedural models.
+ * surfaces, violet illumination. The Destiny Ascension alone carries the open command ring.
+ * The escorts share its sweeping fins. Original procedural models.
  */
 
 const GLOW = 0xd0a8ff;
 
-function curvedBody(parts: Parts, L: number, R: number, squash = 0.8): void {
-  const body = latheBody(
-    [
-      { z: -L * 0.5, r: R * 0.25 },
-      { z: -L * 0.35, r: R * 0.6 },
-      { z: -L * 0.1, r: R },
-      { z: L * 0.15, r: R * 0.9 },
-      { z: L * 0.35, r: R * 0.55 },
-      { z: L * 0.48, r: R * 0.18 },
-      { z: L * 0.5, r: 0.01 },
-    ],
-    24,
-    squash,
-  );
-  parts.hull.push(body);
-  // Engine ring at the stern.
-  parts.engine.push(at(zCylinder(R * 0.3, R * 0.22, R * 0.1, 16), 0, 0, -L * 0.5 - 0.02));
-  parts.hullDark.push(at(zCylinder(R * 0.36, R * 0.3, R * 0.4, 16, true), 0, 0, -L * 0.5 + R * 0.15));
-}
-
 /**
- * The Destiny Ascension's swept surface in plan (x across, z along), in shares of that ship's length: the root lies
- * along the centre line, the tip trails far aft. The cruiser and dreadnought carry the same surface at smaller
- * scale, so the three are one family.
+ * Secondary blades on the Republics’ smaller ships. The close-range skin
+ * in refit/alien.ts follows the two edges of this planform.
  */
 const BLADE: readonly (readonly [number, number])[] = [[0.015, 0.281], [0.0525, 0.25], [0.12, 0.169], [0.2156, -0.081], [0.3156, -0.372], [0.2563, -0.391], [0.0906, -0.319], [0.01, -0.275]];
 
@@ -76,35 +55,56 @@ interface AsariFit {
 }
 
 /**
- * The asari line. The owner's comparison sheet (a fan's, the only picture there is) draws these ships from the
- * side as a smooth lens of a hull with tall swept blades standing above and hanging below it. Each is built as a
- * lens hull carrying the Destiny Ascension's swept surface at its own scale. Plan views are reconstruction: the
- * sheet has none.
+ * The side views on the atlas's legacy comparison sheet suggest a lens
+ * hull with tall swept fins. The plan views, split keel and cheek fins
+ * are original interpretations for the smaller Republics ships.
  */
 function asariLine(L: number, fit: AsariFit): BuiltShip {
   const parts = newParts();
   const k = fit.girth;
   const lens: LoftStation[] = [
-    { z: -0.5, w: 0.018 * k, top: 0.012 * k, bottom: 0.012 * k }, { z: -0.43, w: 0.06 * k, top: 0.03 * k, bottom: 0.032 * k }, { z: -0.16, w: 0.11 * k, top: 0.046 * k, bottom: 0.052 * k },
-    { z: 0.14, w: 0.096 * k, top: 0.04 * k, bottom: 0.046 * k }, { z: 0.38, w: 0.05 * k, top: 0.022 * k, bottom: 0.028 * k }, { z: 0.485, w: 0.014 * k, top: 0.008 * k, bottom: 0.01 * k }, { z: 0.5, w: 0, top: 0, y: -0.002 },
+    { z: -0.5, w: 0.018 * k, top: 0.012 * k, bottom: 0.012 * k },
+    { z: -0.43, w: 0.06 * k, top: 0.03 * k, bottom: 0.032 * k },
+    { z: -0.16, w: 0.11 * k, top: 0.046 * k, bottom: 0.052 * k },
+    { z: 0.14, w: 0.096 * k, top: 0.04 * k, bottom: 0.046 * k },
+    { z: 0.38, w: 0.05 * k, top: 0.022 * k, bottom: 0.028 * k },
+    { z: 0.485, w: 0.014 * k, top: 0.008 * k, bottom: 0.01 * k },
+    { z: 0.5, w: 0, top: 0, y: -0.002 },
   ];
   parts.hull.push(loft(lens, { sides: 20, power: 2.2 }).scale(L, L, L));
   // Dark seams drawn fore and aft along the back and the belly, and the bridge's glass in the forward one.
-  for (const side of [-1, 1]) for (const under of [false, true]) {
-    const line: THREE.Vector3[] = [];
-    for (let i = 0; i <= 8; i++) {
-      const z = -0.4 + 0.76 * i / 8, x = side * loftWidth(lens, z) * 0.52;
-      line.push(new THREE.Vector3(x * L, (loftSurface(lens, x, z, 2.2, under) + (under ? 0.001 : -0.001)) * L, z * L));
+  for (const side of [-1, 1])
+    for (const under of [false, true]) {
+      const line: THREE.Vector3[] = [];
+      for (let i = 0; i <= 8; i++) {
+        const z = -0.4 + (0.76 * i) / 8,
+          x = side * loftWidth(lens, z) * 0.52;
+        line.push(new THREE.Vector3(x * L, (loftSurface(lens, x, z, 2.2, under) + (under ? 0.001 : -0.001)) * L, z * L));
+      }
+      parts.hullDark.push(taperedTube(new THREE.CatmullRomCurve3(line), () => 0.0032 * L, 16, 4, 1));
     }
-    parts.hullDark.push(taperedTube(new THREE.CatmullRomCurve3(line), () => 0.0032 * L, 16, 4, 1));
-  }
-  parts.windows.push(new THREE.BoxGeometry(0.05 * k * L, 0.003 * L, 0.012 * L).translate(0, (loftSurface(lens, 0, 0.3, 2.2) + 0.0005) * L, 0.3 * L));
+  parts.windows.push(
+    new THREE.BoxGeometry(0.05 * k * L, 0.003 * L, 0.012 * L).translate(
+      0,
+      (loftSurface(lens, 0, 0.3, 2.2) + 0.0005) * L,
+      0.3 * L,
+    ),
+  );
   // Ports along the rim.
-  for (const side of [-1, 1]) for (let row = 0; row < fit.rows; row++) for (let i = 0; i < 12; i++) {
-    const z = -0.38 + 0.7 * i / 11, w = loftWidth(lens, z);
-    const x = side * w * (0.985 - row * 0.05);
-    parts.windows.push(new THREE.BoxGeometry(0.0022 * L, 0.0034 * L, 0.0075 * L).translate(x * L, (loftSurface(lens, x, z, 2.2) + 0.0005) * L, z * L));
-  }
+  for (const side of [-1, 1])
+    for (let row = 0; row < fit.rows; row++)
+      for (let i = 0; i < 12; i++) {
+        const z = -0.38 + (0.7 * i) / 11,
+          w = loftWidth(lens, z);
+        const x = side * w * (0.985 - row * 0.05);
+        parts.windows.push(
+          new THREE.BoxGeometry(0.0022 * L, 0.0034 * L, 0.0075 * L).translate(
+            x * L,
+            (loftSurface(lens, x, z, 2.2) + 0.0005) * L,
+            z * L,
+          ),
+        );
+      }
   // The swept surfaces.
   for (const turn of [0, Math.PI]) sweptSurface(parts, L, fit.lateral, turn, -0.04, 0.04 * k);
   if (fit.dorsal) sweptSurface(parts, L, fit.dorsal, Math.PI / 2, -0.06, 0.012 * k);
@@ -112,112 +112,264 @@ function asariLine(L: number, fit: AsariFit): BuiltShip {
   if (fit.collar) {
     const r = 0.104 * k * L;
     parts.accent.push(new THREE.TorusGeometry(r, 0.009 * L, 6, 28).scale(1, 0.47, 1).translate(0, -0.003 * L, 0.1 * L));
-    parts.windows.push(new THREE.TorusGeometry(r * 0.97, 0.003 * L, 4, 28).scale(1, 0.47, 1).translate(0, -0.003 * L, 0.11 * L));
+    parts.windows.push(
+      new THREE.TorusGeometry(r * 0.97, 0.003 * L, 4, 28).scale(1, 0.47, 1).translate(0, -0.003 * L, 0.11 * L),
+    );
+  }
+  // Swept cheek fins give the escort a second, forward pair of surfaces.
+  // On the cruiser, a forked belly surrounds the single long ventral vane.
+  for (const side of [-1, 1]) {
+    if (!fit.dorsal) {
+      parts.hull.push(
+        loft(
+          [
+            { z: 0.295, x: side * 0.058, w: 0.007, top: 0.004 },
+            { z: 0.22, x: side * 0.081, w: 0.031, top: 0.012, y: 0.003 },
+            { z: 0.085, x: side * 0.124, w: 0.031, top: 0.009, y: 0.019 },
+            { z: -0.049, x: side * 0.183, w: 0.007, top: 0.003, y: 0.036 },
+          ],
+          { sides: 8 },
+        ).scale(L, L, L),
+      );
+      parts.accent.push(
+        loft(
+          [
+            { z: 0.25, x: side * 0.083, w: 0.005, top: 0.003, y: 0.01 },
+            { z: 0.105, x: side * 0.137, w: 0.009, top: 0.003, y: 0.022 },
+            { z: -0.031, x: side * 0.18, w: 0.002, top: 0.002, y: 0.034 },
+          ],
+          { sides: 6 },
+        ).scale(L, L, L),
+      );
+    } else if (!fit.collar) {
+      parts.hull.push(
+        loft(
+          [
+            { z: 0.132, x: side * 0.025, y: -0.031, w: 0.009, top: 0.011 },
+            { z: -0.023, x: side * 0.036, y: -0.071, w: 0.016, top: 0.049 },
+            { z: -0.15, x: side * 0.048, y: -0.126, w: 0.012, top: 0.046 },
+            { z: -0.26, x: side * 0.059, y: -0.195, w: 0.004, top: 0.009 },
+          ],
+          { sides: 8 },
+        ).scale(L, L, L),
+      );
+      parts.accent.push(
+        loft(
+          [
+            { z: 0.09, x: side * 0.027, y: -0.057, w: 0.005, top: 0.009 },
+            { z: -0.023, x: side * 0.049, y: -0.09, w: 0.005, top: 0.011 },
+            { z: -0.15, x: side * 0.057, y: -0.143, w: 0.004, top: 0.012 },
+            { z: -0.258, x: side * 0.06, y: -0.197, w: 0.002, top: 0.004 },
+          ],
+          { sides: 6 },
+        ).scale(L, L, L),
+      );
+    } else {
+      parts.hull.push(
+        loft(
+          [
+            { z: 0.313, x: side * 0.036, y: 0.015, w: 0.012, top: 0.009 },
+            { z: 0.194, x: side * 0.074, y: 0.031, w: 0.032, top: 0.021 },
+            { z: 0.124, x: side * 0.094, y: 0.02, w: 0.023, top: 0.024 },
+            { z: -0.052, x: side * 0.116, y: 0.002, w: 0.012, top: 0.008 },
+          ],
+          { sides: 10, power: 2.4 },
+        ).scale(L, L, L),
+      );
+    }
   }
   // The main gun under the bow, and the drive ring at the stern.
   parts.hullDark.push(at(zCylinder(0.01 * k * L, 0.014 * k * L, 0.2 * L, 10), 0, -0.02 * k * L, 0.39 * L));
   parts.hullDark.push(at(zCylinder(0.03 * k * L, 0.024 * k * L, 0.05 * L, 14, true), 0, 0, -0.475 * L));
   parts.engine.push(at(zCylinder(0.022 * k * L, 0.017 * k * L, 0.008 * L, 14), 0, 0, -0.495 * L));
-  return assemble(parts, 'asari', [new THREE.Vector3(0, 0, -L * 0.5)], L, new THREE.Vector3(0, -0.02 * k * L, L * 0.49), GLOW);
+  return assemble(
+    parts,
+    'asari',
+    [new THREE.Vector3(0, 0, -L * 0.5)],
+    L,
+    new THREE.Vector3(0, -0.02 * k * L, L * 0.49),
+    GLOW,
+  );
 }
 
 /** Asari cruiser, about 500 m: a lens hull with a deep blade hanging below it, a low crest above and two short swept wings. */
-export const buildAsariCruiser = (): BuiltShip => asariLine(5.0, { girth: 1, lateral: 0.5, dorsal: 0.3, ventral: 0.72, rows: 1 });
+export const buildAsariCruiser = (): BuiltShip => asariLine(5.0, { girth: 1, lateral: 0.51, dorsal: 0.25, ventral: 0.76, rows: 1 });
 
 /** Asari frigate, about 170 m: the line at its smallest. A fuller lens for its length, two swept wings and one blade below. */
-export const buildAsariFrigate = (): BuiltShip => asariLine(1.7, { girth: 1.2, lateral: 0.46, dorsal: 0, ventral: 0.5, rows: 1 });
+export const buildAsariFrigate = (): BuiltShip => asariLine(1.7, { girth: 1.2, lateral: 0.32, dorsal: 0, ventral: 0.54, rows: 1 });
 
 /** Asari dreadnought, about 900 m: a fuller hull with a collar, a tall blade above, a deep one below and broad swept wings: a cross from ahead, as the Destiny Ascension is. */
 export const buildAsariDreadnought = (): BuiltShip => asariLine(9.0, { girth: 1.15, lateral: 0.66, dorsal: 0.8, ventral: 0.6, collar: true, rows: 2 });
 
 /**
- * Destiny Ascension: broad asymmetric-looking-at-angle swept fan, not an
- * enlarged Asari cruiser with four detached claws. The original procedural
- * interpretation is guided by the user-supplied Destiny Ascension comparison
- * (fan concept), NOT by an extracted/approved game mesh. That sheet's front and side views show four swept
- * surfaces, not two: the upper and lower pair were added on 4 Dec 2026.
- * Geometry is folded into five existing materials for fleet scalability.
+ * Destiny Ascension (ME-030). The earlier solid spindle sealed the middle
+ * of the ship. Here the command decks wrap all the way round an elliptical
+ * passage between the four sails. The aft exhaust is annular too. Both rims
+ * share the original fore and aft datums, preserving the fitted model scale.
  */
 export function buildDestinyAscension(): BuiltShip {
   const L = 16;
   const parts = newParts();
-  curvedBody(parts, L * 0.78, 1.25, 0.72);
-
-  // Broad paired swept shell panels. The transverse span is intentionally
-  // prominent at normal spectator distance, matching the reference's fan.
-  for (const side of [-1, 1]) {
-    const outline = new THREE.Shape();
-    const points: Array<[number, number]> = [
-      [side * 0.24, 4.5],
-      [side * 0.84, 4.0],
-      [side * 1.92, 2.7],
-      [side * 3.45, -1.3],
-      [side * 5.05, -5.95],
-      [side * 4.10, -6.25],
-      [side * 1.45, -5.10],
-      [side * 0.16, -4.40],
-    ];
-    outline.moveTo(...points[0]);
-    for (let i = 1; i < points.length; i++) outline.lineTo(...points[i]);
-    outline.closePath();
-    // Extruded Shape lies in XY; rotate into the horizontal XZ hull plane.
-    const panel = new THREE.ExtrudeGeometry(outline, {
-      depth: 0.16, bevelEnabled: false, steps: 1, curveSegments: 3,
-    });
-    panel.rotateX(Math.PI / 2);
-    panel.translate(0, 0.18, 0);
-    parts.hull.push(panel);
-
-    // Structural leading-edge spar, thickness tapered to the outer tip.
-    const edge = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.24, 0.23, 4.5),
-      new THREE.Vector3(side * 0.84, 0.23, 4.0),
-      new THREE.Vector3(side * 1.92, 0.23, 2.7),
-      new THREE.Vector3(side * 3.45, 0.23, -1.3),
-      new THREE.Vector3(side * 5.05, 0.23, -5.95),
+  // Closed radial profile: station, transverse radius, vertical radius.
+  // Wind towards the bow along the outside, then back down the tunnel.
+  type Profile = [number, number, number];
+  function annulus(part: keyof Parts, profile: Profile[]) {
+    const points: number[] = [],
+      indices: number[] = [];
+    const n = 36;
+    for (const [z, w, h] of profile) {
+      for (let j = 0; j < n; j++) {
+        const theta = (j * 2 * Math.PI) / n;
+        points.push(w * Math.cos(theta), h * Math.sin(theta), z);
+      }
+    }
+    for (let i = 0; i < profile.length; i++) {
+      const next = (i + 1) % profile.length;
+      for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n;
+        const a = i * n + j,
+          b = i * n + k,
+          c = next * n + j,
+          d = next * n + k;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    parts[part].push(g);
+  }
+  annulus('hull', [
+    [-6, 1.52, 0.7],
+    [-4.5, 1.82, 0.87],
+    [-2.7, 2.12, 1.05],
+    [-0.15, 2.29, 1.12],
+    [2.5, 2.18, 1.05],
+    [4.7, 1.85, 0.89],
+    [6.5, 1.6, 0.73],
+    [7.21, 1.49, 0.62],
+    [7.32, 1.39, 0.56],
+    [7.25, 1.33, 0.51],
+    [6.48, 1.31, 0.48],
+    [1, 1.31, 0.52],
+    [-4.2, 1.31, 0.48],
+    [-6, 1.31, 0.48],
+  ]);
+  annulus('hullDark', [
+    [-6.3, 1.44, 0.65],
+    [-5.63, 1.57, 0.71],
+    [0.2, 1.45, 0.62],
+    [6.8, 1.37, 0.55],
+    [7.4, 1.37, 0.53],
+    [7.37, 1.26, 0.435],
+    [-6.3, 1.26, 0.435],
+  ]);
+  annulus('engine', [
+    [-6.3225, 1.41, 0.6],
+    [-6.25, 1.39, 0.59],
+    [-6.25, 1.28, 0.45],
+    [-6.3225, 1.28, 0.45],
+  ]);
+  annulus('accent', [
+    [6.78, 1.58, 0.715],
+    [7.2, 1.52, 0.65],
+    [7.39, 1.41, 0.57],
+    [7.3, 1.39, 0.51],
+    [6.72, 1.54, 0.61],
+  ]);
+  for (const z of [-3.9, 1.6, 6.95]) {
+    annulus('windows', [
+      [z, 1.255, 0.429],
+      [z + 0.05, 1.255, 0.429],
+      [z + 0.05, 1.29, 0.48],
+      [z, 1.29, 0.48],
     ]);
-    parts.accent.push(taperedTube(edge, t => 0.18 * (1 - 0.72 * t), 30, 7, 0.76));
-    for (let i = 0; i < 5; i++) {
-      const z = -3.9 + i * 1.36;
-      const x = side * (1.30 + i * 0.14);
-      parts.hullDark.push(at(taperedBox(0.28, 0.07, 0.75, 0.45, 0.95), x, 0.25, z));
+  }
+  // Cambered sails flow into the lens. The raised spine and the narrower
+  // outer leaf split at the trailing edge, leaving a notch in each tip.
+  for (const turn of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+    const lateral = turn === 0 || turn === Math.PI;
+    const stretch = lateral ? 1 : 0.635;
+    function vane(layer: keyof Parts, stations: LoftStation[], segments = 10) {
+      // Deep, continuous roots on the two upright fins. Their trailing
+      // edges retain the shorter vertical span of the comparison sheet.
+      const shaped = lateral
+        ? stations
+        : stations.map((s) => ({
+            ...s,
+            x: (s.x ?? 0) - Math.min(0.32, 0.75 - Math.abs(s.z) * 0.105),
+            top: s.top * 1.36,
+          }));
+      parts[layer].push(loft(shaped, { sides: segments, power: 2.4 }).scale(stretch, 1, 1).rotateZ(turn));
+    }
+    vane(
+      'hull',
+      [
+        { z: 6.83, x: 1.48, w: 0.038, top: 0.04 },
+        { z: 5.5, x: 1.75, w: 0.24, top: 0.13 },
+        { z: 3.4, x: 2.1, w: 0.54, top: 0.29 },
+        { z: 1.35, x: 2.49, w: 0.93, top: 0.365 },
+        { z: -0.6, x: 2.93, w: 1.3, top: 0.35 },
+        { z: -2.7, x: 3.21, w: 1.61, top: 0.27 },
+        { z: -4.18, x: 3.27, w: 1.74, top: 0.19 },
+        { z: -5.18, x: 4.1, w: 0.99, top: 0.145 },
+        { z: -6.21, x: 4.8, w: 0.27, top: 0.06 },
+      ],
+      16,
+    );
+    vane('hull', [
+      { z: 3.65, x: 1.95, w: 0.19, top: 0.18 },
+      { z: 2.4, x: 2.13, w: 0.46, top: 0.35 },
+      { z: -0.2, x: 2.38, w: 0.68, top: 0.48 },
+      { z: -2.76, x: 2.45, w: 0.78, top: 0.36 },
+      { z: -4.64, x: 2.42, w: 0.97, top: 0.21 },
+      { z: -5.55, x: 2.88, w: 0.32, top: 0.06 },
+    ]);
+    const spine: LoftStation[] = [
+      { z: 5.29, x: 1.84, w: 0.045, top: 0.125 },
+      { z: 3.21, x: 2.16, w: 0.14, top: 0.325 },
+      { z: 0.12, x: 2.65, w: 0.187, top: 0.48 },
+      { z: -2.7, x: 3.06, w: 0.145, top: 0.325 },
+      { z: -4.12, x: 3.33, w: 0.115, top: 0.189 },
+      { z: -5.82, x: 4.67, w: 0.035, top: 0.055 },
+    ];
+    vane('hullDark', spine);
+    vane(
+      'accent',
+      spine.map((s) => ({ ...s, w: s.w * 0.56, top: s.top + 0.014 })),
+      8,
+    );
+    // Inset galleries on the upper and lower skin of both great sails.
+    if (lateral) {
+      for (const face of [-1, 1])
+        for (let i = 0; i < 20; i++) {
+          const t = i / 20;
+          const z = 2.32 - 5.01 * t;
+          const x = 2.16 + 0.34 * t;
+          const y = t < 0.52 ? 0.35 + 0.248 * t : 0.48 - 0.245 * (t - 0.52);
+          parts.windows.push(at(new THREE.BoxGeometry(0.058, 0.04, 0.132), x, y * face, z).rotateZ(turn));
+        }
     }
   }
-
-  // The same swept surfaces stood on end, above and below: from ahead the ship is a cross about its collar, as the
-  // owner's reference sheet draws it (4 Dec 2026). They are shorter than the lateral pair.
-  for (const up of [1, -1]) {
-    const outline = new THREE.Shape();
-    const points: Array<[number, number]> = [[0.24, 4.5], [0.84, 4.0], [1.92, 2.7], [3.45, -1.3], [5.05, -5.95], [4.10, -6.25], [1.45, -5.10], [0.16, -4.40]];
-    outline.moveTo(...points[0]);
-    for (let i = 1; i < points.length; i++) outline.lineTo(...points[i]);
-    outline.closePath();
-    const fin = new THREE.ExtrudeGeometry(outline, { depth: 0.16, bevelEnabled: false, steps: 1, curveSegments: 3 });
-    fin.rotateX(Math.PI / 2);
-    fin.translate(0, 0.08, 0);
-    fin.scale(0.62, 1, 1);
-    fin.rotateZ(up * Math.PI / 2);
-    parts.hull.push(fin);
-    const edge = new THREE.CatmullRomCurve3([[0.24, 4.5], [0.84, 4.0], [1.92, 2.7], [3.45, -1.3], [5.05, -5.95]].map(([x, z]) => new THREE.Vector3(0, up * x * 0.62, z)));
-    parts.accent.push(taperedTube(edge, t => 0.16 * (1 - 0.72 * t), 30, 7, 0.76));
-    for (let i = 0; i < 4; i++) parts.windows.push(at(new THREE.BoxGeometry(0.2, 0.05, 0.4), 0, up * (0.95 + i * 0.1), -3.6 + i * 1.3));
+  // The flanking launch recesses sit behind the lower lip.
+  for (const side of [-1, 1]) {
+    const x = 0.824 * side;
+    parts.hull.push(
+      loft(
+        [
+          { z: -3.75, x, y: -0.62, w: 0.15, top: 0.09 },
+          { z: -1.97, x, y: -0.84, w: 0.35, top: 0.23 },
+          { z: 0.4, x, y: -0.86, w: 0.31, top: 0.255 },
+          { z: 1.146, x, y: -0.8, w: 0.245, top: 0.156 },
+        ],
+        { sides: 12 },
+      ),
+    );
+    parts.hullDark.push(at(zCylinder(0.155, 0.195, 0.14, 12).scale(1.32, 0.74, 1), x, -0.815, 1.1));
+    parts.windows.push(at(new THREE.BoxGeometry(0.235, 0.027, 0.03), x, -0.83, 1.165));
   }
-
-  // Central command hull and coaxial cannon run between the swept surfaces.
-  parts.hullDark.push(at(taperedBox(0.64, 0.42, 8.8, 0.38, 0.96), 0, 0.04, 0.55));
-  parts.hull.push(at(taperedBox(0.28, 0.24, 3.3, 0.16, 0.9), 0, 0.03, 5.75));
-  parts.hullDark.push(at(zCylinder(0.18, 0.24, 3.5, 12), 0, -0.20, 5.6));
-  // Distinct circular central collar remains visible in bow and side views.
-  const collar = new THREE.TorusGeometry(0.94, 0.15, 8, 36);
-  collar.translate(0, 0, 0.48);
-  parts.accent.push(collar);
-  const litCollar = new THREE.TorusGeometry(0.80, 0.045, 6, 36);
-  litCollar.translate(0, 0, 0.57);
-  parts.windows.push(litCollar);
-  parts.windows.push(at(new THREE.BoxGeometry(0.62, 0.06, 2.1), 0, 0.95, -1.1));
-
-  return assemble(parts, 'asari', [new THREE.Vector3(0, 0, -L * 0.39)],
-    L, new THREE.Vector3(0, -0.20, 7.5), GLOW);
+  return assemble(parts, 'asari', [new THREE.Vector3(0, 0, -L * 0.39)], L, new THREE.Vector3(0, -0.2, 7.5), GLOW);
 }
 
 /**
