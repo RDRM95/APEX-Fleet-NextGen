@@ -1,6 +1,6 @@
 # Fleet silhouette audit
 
-The catalogue contains 96 classes. Close views share 742,873 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
+The catalogue contains 96 classes. Close views share 747,697 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
 
 Each column on the right measures the area that the new fittings add outside the old silhouette, divided by the original projected area. The rasterizer tests solid triangle coverage in three orthographic views at 384 pixels. It uses a fixed scale per ship. Small details can fall between pixels. The largest single change was 2.48% on `reaper_transport`.
 
@@ -51,13 +51,13 @@ This checks fidelity to the authored models. It cannot judge resemblance to conc
 | Quarian | Heavy Fleet warship | 820 | 10764 | 0.18% | 0.23% | 1.41% |
 | Quarian | Liveship | 2200 | 10078 | 0.36% | 0.03% | 0.08% |
 | Reapers | Oculus Reaper interceptor | 16 | 360 | 0.48% | 0.48% | 0.00% |
-| Reapers | Collector cruiser | 1100 | 9828 | 0.99% | 0.94% | 1.92% |
+| Reapers | Collector cruiser | 1100 | 10884 | 1.12% | 0.94% | 2.02% |
 | Reapers | Reaper troop transport | 600 | 3762 | 0.08% | 0.35% | 2.48% |
 | Reapers | Reaper processor ship | 900 | 5581 | 0.27% | 0.33% | 0.08% |
-| Reapers | Reaper destroyer | 160 | 7072 | 0.03% | 0.00% | 0.14% |
-| Reapers | Sovereign-class Reaper capital ship | 2000 | 7727 | 0.06% | 0.00% | 0.12% |
-| Reapers | Ascendant-class extragalactic Reaper (2885 CE AU) | 30000 | 8067 | 0.06% | 0.05% | 0.21% |
-| Reapers | Harbinger | 2400 | 7941 | 0.05% | 0.03% | 0.10% |
+| Reapers | Reaper destroyer | 160 | 7612 | 0.03% | 0.00% | 0.14% |
+| Reapers | Sovereign-class Reaper capital ship | 2000 | 8267 | 0.06% | 0.00% | 0.12% |
+| Reapers | Ascendant-class extragalactic Reaper (2885 CE AU) | 30000 | 8607 | 0.06% | 0.05% | 0.21% |
+| Reapers | Harbinger | 2400 | 9009 | 0.05% | 0.03% | 0.10% |
 | UNSC | Marathon-class heavy cruiser | 1192 | 7120 | 0.49% | 0.20% | 0.02% |
 | UNSC | Infinity-class supercarrier | 5694 | 8244 | 0.49% | 0.43% | 0.19% |
 | Covenant | CCS-class battlecruiser | 1782 | 8668 | 0.01% | 0.02% | 0.19% |
@@ -68,8 +68,8 @@ This checks fidelity to the authored models. It cannot judge resemblance to conc
 | Chaos | Desolator-class battleship | 7500 | 5328 | 0.31% | 0.48% | 0.05% |
 | Skynet | Orbital Hunter-Killer (AU) | 320 | 6160 | 0.52% | 0.42% | 0.26% |
 | Skynet | Orbital Harvester capital ship (AU) | 1200 | 6016 | 0.39% | 0.73% | 0.26% |
-| Axiom Guard | Axiom — Benevolent Capital Reaper (AU) | 4200 | 7727 | 0.06% | 0.00% | 0.12% |
-| Axiom Guard | Axiom Guard sentinel (AU) | 280 | 7072 | 0.03% | 0.00% | 0.14% |
+| Axiom Guard | Axiom — Benevolent Capital Reaper (AU) | 4200 | 8267 | 0.06% | 0.00% | 0.12% |
+| Axiom Guard | Axiom Guard sentinel (AU) | 280 | 7612 | 0.03% | 0.00% | 0.14% |
 | The Exiles | Exile ancestral war-ark (AU) | 2600 | 5132 | 0.02% | 0.39% | 0.18% |
 | The Exiles | Exile hegemon intercept cruiser (AU) | 730 | 3736 | 0.00% | 0.39% | 0.21% |
 | Compact | Terminus Compact siege dreadnought (AU) | 1120 | 5992 | 0.12% | 0.08% | 0.11% |
