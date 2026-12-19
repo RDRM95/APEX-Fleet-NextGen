@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { hullSection } from './helpers/hullSection';
 import { SHIP_CLASSES } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
 import { getShipTemplate, hasModel } from '@/rendering/ships';
@@ -24,8 +25,15 @@ describe('APEX dual Omaha fidelity and canon isolation', () => {
     expect(c.engineNodes.length).toBeGreaterThanOrEqual(4);
     expect(c.muzzle?.z).toBeGreaterThan(8);
     const dimensions = new THREE.Box3().setFromObject(c.group).getSize(new THREE.Vector3());
-    expect(dimensions.z / dimensions.x).toBeGreaterThan(2.4);
-    // The Omaha is the line dreadnought's layered hull scaled up (5 Dec 2026), deeper than the gunship box it replaced.
+    // The black outboard fairings increase total span, while the light
+    // armour keeps the original length-to-beam constraint.
+    const armour = new THREE.Box3().setFromObject(c.group.getObjectByName('hull')!).getSize(new THREE.Vector3());
+    expect(dimensions.z / armour.x).toBeGreaterThan(2.4);
+    expect(dimensions.x / c.lengthUnits).toBeCloseTo(0.44, 2);
+    const shoulder = hullSection(c, -0.27, 'hullDark');
+    expect(shoulder.beam).toBeGreaterThan(armour.x / c.lengthUnits);
+    expect(shoulder.beam).toBeGreaterThan(hullSection(a, -0.27).beam * 1.1);
+    expect(hullSection(c, 0.30).beam).toBeLessThan(hullSection(a, 0.30).beam * 0.85);
     expect(dimensions.z / dimensions.y).toBeGreaterThan(4.6);
   });
 

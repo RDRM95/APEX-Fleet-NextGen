@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { hullSection } from './helpers/hullSection';
 import { getShipTemplate, instantiateShip } from '@/rendering/ships';
 import { buildAllianceAegis, buildAllianceDreadnought, buildAllianceOmaha } from '@/rendering/ships/humanLine';
 import { buildHarbinger, buildReaperCapital, buildReaperDestroyer } from '@/rendering/ships/reaper';
@@ -29,9 +30,17 @@ describe('original hull silhouettes and impact shells', () => {
     expect(omaha.engineNodes).toHaveLength(6);
     for (const ship of [ordinary, omaha]) {
       const size = bounds(ship.group);
-      expect(size.z / size.x).toBeGreaterThan(3);
-      // Both are the references' hull, an upper hull over two keels; the Omaha is that hull scaled up, deeper in the
-      // keels and carrying a citadel.
+      // Both hulls have a narrow spinal bow. Omaha flares aft into a
+      // broader pair of engine housings than the four-drive line hull.
+      const bow = hullSection(ship, 0.30);
+      expect(size.z / (bow.beam * ship.lengthUnits)).toBeGreaterThan(3);
+      if (ship === ordinary) expect(size.z / size.x).toBeGreaterThan(3);
+      else {
+        const beam = size.x / ship.lengthUnits;
+        expect(beam).toBeCloseTo(0.38, 2);
+        expect(beam).toBeGreaterThan(1.3 * bounds(ordinary.group).x / ordinary.lengthUnits);
+        expect(bow.beam).toBeLessThan(0.8 * beam);
+      }
       expect(size.z / size.y).toBeGreaterThan(ship === omaha ? 4.6 : 5.5);
       expect(ship.muzzle!.z).toBeGreaterThan(ship.lengthUnits * 0.4);
       expect(ship.engineNodes.every(p => p.z < 0)).toBe(true);

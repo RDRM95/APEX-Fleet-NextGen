@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { hullSection } from './helpers/hullSection';
 import { SHIP_CLASSES } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
 import { getShipTemplate, hasModel } from '@/rendering/ships';
@@ -61,10 +62,18 @@ describe('the catalogue', () => {
   });
 
   it('the two hulls are different ships: one layered and slab-sided, one tall and winged', () => {
-    // Each is its navy's reference design scaled up (5 Dec 2026): the Titan the line dreadnought, the Imperator the turian cruiser.
-    const [titan, imperator] = HYPER.map(id => { const b = getShipTemplate(id); return new THREE.Box3().setFromObject(b.group).getSize(new THREE.Vector3()).divideScalar(b.lengthUnits); });
-    expect(imperator.x).toBeGreaterThan(titan.x * 1.6);
-    expect(imperator.y).toBeGreaterThan(titan.y * 1.5);
+    const [titan, imperator] = HYPER.map(id => getShipTemplate(id));
+    // The five-keel Titan is broad through the shoulders and well forward.
+    // The Imperator's great wings and vertical fins peak together aft.
+    const tAft = hullSection(titan, -0.30), iAft = hullSection(imperator, -0.30);
+    const tFore = hullSection(titan, 0.20), iFore = hullSection(imperator, 0.20);
+    expect(tAft.beam).toBeGreaterThan(0.50);
+    expect(tFore.beam).toBeGreaterThan(tAft.beam * 0.85);
+    expect(tFore.beam).toBeGreaterThan(iFore.beam * 6);
+    expect(iAft.beam).toBeGreaterThan(0.45);
+    expect(iAft.beam).toBeGreaterThan(iFore.beam * 6);
+    expect(iAft.height).toBeGreaterThan(tAft.height * 1.5);
+    expect(iAft.height / iAft.beam).toBeGreaterThan(1.6 * tAft.height / tAft.beam);
   });
 
   it('the KRONOS Lance is the heaviest round in the catalogue: a magazine gun that the refit leaves alone, with a blast', () => {

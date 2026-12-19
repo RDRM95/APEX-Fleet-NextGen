@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { hullSection } from './helpers/hullSection';
 import { SHIP_CLASSES, SHIP_CLASS_LIST } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
 import { buildFighter } from '@/rendering/ships/fighterKit';
@@ -70,19 +71,21 @@ describe('the new classes', () => {
     expect(praetor.armour.value).toBeGreaterThan(line.armour.value);
     // Broader for its length than the dreadnought of its line: the flight decks stand out from the beam.
     const own = getShipTemplate('turian_praetor'), dn = getShipTemplate('turian_dreadnought');
-    const beamAt = (t: ReturnType<typeof getShipTemplate>, share: number): number => {
-      let widest = 0;
-      t.group.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || m.name !== 'hull') return;
-        const p = m.geometry.getAttribute('position');
-        // Forward of the wings, where only the beam and the decks are.
-        for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) / t.lengthUnits - share) < 0.03) widest = Math.max(widest, Math.abs(p.getX(i)) / t.lengthUnits);
-      });
-      return widest;
-    };
-    // (Measured at a station of the decks: a slab has vertices only at its stations.)
-    expect(beamAt(own, 0.1)).toBeGreaterThan(beamAt(dn, 0.1) * 2);
+    // The dreadnought now carries swept shoulder plates. Cut the actual
+    // forward decks ahead of their roots and check both sides separately.
+    for (const station of [0.12, 0.15]) {
+      const carrier = hullSection(own, station, 'hull');
+      const lineShip = hullSection(dn, station, 'hull');
+      for (const side of ['port', 'starboard'] as const) {
+        expect(carrier[side]).toBeGreaterThan(0.10);
+        expect(carrier[side]).toBeGreaterThan(2 * lineShip[side]);
+      }
+    }
+    // The two launch mouths are outboard of the central beam.
+    const openings = new THREE.Box3().setFromObject(own.group.getObjectByName('windows')!);
+    expect(openings.max.z).toBeGreaterThan(0.17 * own.lengthUnits);
+    expect(openings.min.x).toBeLessThan(-0.11 * own.lengthUnits);
+    expect(openings.max.x).toBeGreaterThan(0.11 * own.lengthUnits);
   });
 
   it('the Phantom is hard to hit and hits hard for its size: the strongest countermeasures of any, three times a frigate’s tubes, a frigate’s hull', () => {
