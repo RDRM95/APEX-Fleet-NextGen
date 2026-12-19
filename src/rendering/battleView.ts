@@ -4,7 +4,7 @@ import { cinematicWing, planShot, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
 import { SIM_DT } from '@/simulation/battle';
-import type { BattleEvent, ShipState } from '@/simulation/types';
+import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
 import { EffectsSystem, type BeamLook } from './effects';
@@ -116,6 +116,48 @@ const SURFACE_CASTS_A_FRAME = 4;
 /** A blow counts as what killed a hull if it fell this many seconds or fewer before the hull died. */
 const FATAL_BLOW_SECONDS = 1.2;
 
+/**
+ * Which mounts are firing is fixed for a simulation tick. A same-tick worker
+ * reply updates orders in place and cannot start or end a beam. Keep live
+ * references in ship/mount order so muzzle positions, contact effects and
+ * camera-specific intensity can still be evaluated every display frame.
+ */
+export class ActiveBeamIndex {
+  private source?: readonly ShipState[];
+  private count = 0;
+  private tick = -1;
+  readonly ships: ShipState[] = [];
+  readonly mounts: WeaponState[] = [];
+  firstReaper?: ShipState;
+
+  clear(): void {
+    this.source = undefined;
+    this.firstReaper = undefined;
+    this.ships.length = this.mounts.length = 0;
+  }
+
+  refresh(ships: readonly ShipState[], tick: number): void {
+    if (this.source === ships && this.count === ships.length && this.tick === tick) return;
+    this.source = ships;
+    this.count = ships.length;
+    this.tick = tick;
+    this.firstReaper = undefined;
+    let n = 0;
+    for (const ship of ships) {
+      if (!ship.alive) continue;
+      for (const mount of ship.weapons) {
+        if (!(mount.beamRemaining > 0)) continue;
+        // The projectile camera can follow the emitter before the endpoints exist.
+        if (!this.firstReaper && mount.def.kind === 'reaper_beam') this.firstReaper = ship;
+        if (!mount.beamStart || !mount.beamEnd) continue;
+        this.ships[n] = ship;
+        this.mounts[n++] = mount;
+      }
+    }
+    this.ships.length = this.mounts.length = n;
+  }
+}
+
 export class BattleView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -153,6 +195,8 @@ export class BattleView {
   private shotNumber = 0;
   private cineShot = 0;
   private projectileTrack?: { id: number };
+  private readonly activeBeams = new ActiveBeamIndex();
+  private readonly beamDraw: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[] = [];
   private nextBeamShieldAt = new Map<string, number>();
   private nextBeamWoundAt = new Map<string, number>();
   /** Blasts of the last moments (render units): a hull that dies inside one was shattered by it. */
@@ -282,6 +326,8 @@ export class BattleView {
     this.visuals.clear();
     this.instances.dispose();
     this.effects.clear();
+    this.activeBeams.clear();
+    this.beamDraw.length = 0;
     this.nextBeamShieldAt.clear();
     this.nextBeamWoundAt.clear();
     this.blasts = [];
@@ -441,6 +487,7 @@ export class BattleView {
     this.plumeClock.seconds += dt;
     this.surfaceCasts = 0;
     if (this.eventQueue.length) this.processEvents();
+    this.activeBeams.refresh(this.sim.ships, this.sim.tick);
     // Cull against this frame's lens and position, even on the first frame of a cut.
     this.cine.age += dt;
     this.updateCamera(dt);
@@ -611,48 +658,51 @@ export class BattleView {
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
-    const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[] = [];
-    for (const ship of sim.ships) {
-      if (!ship.alive) continue;
-      for (const w of ship.weapons) {
-        if (w.beamRemaining > 0 && w.beamStart && w.beamEnd) {
-          const kind: BeamLook = w.def.kind === 'thanix' ? 'thanix' : w.def.id === 'collector_particle_beam' ? 'collector' : 'reaper_beam';
-          const v = this.visuals.get(ship.id);
-          // Eyes and narrow forward projectors use their model muzzle;
-          // turreted lance decks use the actual visible-hull hardpoint.
-          let start: THREE.Vector3;
-          if (v?.built.group.visible) start = weaponBeamOrigin(v.built.group, v.built.muzzle, w, ship.faction === 'reaper');
-          else start = new THREE.Vector3(w.beamStart.x * KM, w.beamStart.y * KM, w.beamStart.z * KM);
-          const t = w.beamTargetId ? sim.getShip(w.beamTargetId) : undefined;
-          // The simulation's beamEnd already tracks the selected rotating hull contact.
-          // Do not silently force hits back to the centre of the target.
-          const end = new THREE.Vector3(w.beamEnd.x * KM, w.beamEnd.y * KM, w.beamEnd.z * KM);
-          if (w.beamHit && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
-            const victim = this.visuals.get(t.id);
-            if (victim && !victim.removed) {
-              this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25);
-              this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
-            }
-          }
-          if (w.beamHit && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
-            // A beam on bare plating cuts it: a wound where it rests, widening while it stays, and a line of them where it is walked.
-            const victim = this.visuals.get(t.id);
-            if (victim && !victim.removed && victim.built.group.visible) {
-              this.nextBeamWoundAt.set(t.id, sim.time + 0.35);
-              // A beam bores in along its own line.
-              this.woundAt(victim, end, w.def.damage * 0.35, 1, this.tmpD.copy(end).sub(start), 2.6);
-              this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
-            }
-          }
-          const intensity = w.def.id === 'oculus_beam' ? 0.055 :
-            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : kind === 'collector' ? 1.0 : 0.9;
-          // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
-          // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
-          const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
-          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity });
+    const beams = this.beamDraw;
+    let used = 0;
+    for (let i = 0; i < this.activeBeams.mounts.length; i++) {
+      const ship = this.activeBeams.ships[i], w = this.activeBeams.mounts[i];
+      const origin = w.beamStart, contact = w.beamEnd;
+      if (!origin || !contact || !ship.alive || !(w.beamRemaining > 0)) continue;
+      const kind: BeamLook = w.def.kind === 'thanix' ? 'thanix' : w.def.id === 'collector_particle_beam' ? 'collector' : 'reaper_beam';
+      const v = this.visuals.get(ship.id);
+      // Eyes and narrow forward projectors use their model muzzle;
+      // turreted lance decks use the actual visible-hull hardpoint.
+      const beam = beams[used++] ??= { start: new THREE.Vector3(), end: new THREE.Vector3(), kind, intensity: 0 };
+      let start: THREE.Vector3;
+      if (v?.built.group.visible) start = weaponBeamOrigin(v.built.group, v.built.muzzle, w, ship.faction === 'reaper');
+      else start = beam.start.set(origin.x * KM, origin.y * KM, origin.z * KM);
+      const t = w.beamTargetId ? sim.getShip(w.beamTargetId) : undefined;
+      // The simulation's beamEnd already tracks the selected rotating hull contact.
+      // Do not silently force hits back to the centre of the target.
+      const end = beam.end.set(contact.x * KM, contact.y * KM, contact.z * KM);
+      if (w.beamHit && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
+        const victim = this.visuals.get(t.id);
+        if (victim && !victim.removed) {
+          this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25);
+          this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
         }
       }
+      if (w.beamHit && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
+        // A beam on bare plating cuts it: a wound where it rests, widening while it stays, and a line of them where it is walked.
+        const victim = this.visuals.get(t.id);
+        if (victim && !victim.removed && victim.built.group.visible) {
+          this.nextBeamWoundAt.set(t.id, sim.time + 0.35);
+          // A beam bores in along its own line.
+          this.woundAt(victim, end, w.def.damage * 0.35, 1, this.tmpD.copy(end).sub(start), 2.6);
+          this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
+        }
+      }
+      const intensity = w.def.id === 'oculus_beam' ? 0.055 :
+        kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : kind === 'collector' ? 1.0 : 0.9;
+      // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
+      // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
+      const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
+      beam.start = start;
+      beam.kind = kind;
+      beam.intensity = own ? intensity * OWN_BEAM_IN_SIGHT : intensity;
     }
+    beams.length = used;
     this.effects.setBeams(beams);
     this.effects.setPointDefence(sim.flashes, KM);
     this.effects.update(dt);
@@ -1381,9 +1431,8 @@ export class BattleView {
           size: 2,
         };
       } else {
-        // Between shots: hover near the biggest active beam or the fleet.
-        const beamShip = sim.ships.find((s) => s.alive && s.weapons.some((w) => w.beamRemaining > 0 && w.def.kind === 'reaper_beam'));
-        subject = this.subjectFor(beamShip);
+        // Between shots: hover near the first active Reaper beam or the fleet.
+        subject = this.subjectFor(this.activeBeams.firstReaper);
         if (subject) {
           projectile = { position: subject.position.clone().addScaledVector(subject.heading, subject.size * 0.6), velocity: subject.heading.clone().multiplyScalar(50), heading: subject.heading, size: 2 };
         }
@@ -1524,6 +1573,8 @@ export class BattleView {
     this.bloom?.dispose();
     this.interior?.dispose();
     this.effects.dispose();
+    this.activeBeams.clear();
+    this.beamDraw.length = 0;
     for (const material of this.plumeMaterials.values()) material.dispose();
     this.plumeMaterials.clear();
     this.endPrewarm(false);
