@@ -4,6 +4,7 @@ import { instantiateShip } from '@/rendering/ships';
 import { createRefit } from '@/rendering/refit';
 import { finishHull } from '@/rendering/finish';
 import type { ShipClassDef } from '@/data/types';
+import { shipyardPose, type YardPose } from './shipyardPose';
 
 export const lighting = {
   dock: { label: 'Dock light', key: 0xffefda, edge: 0x79bfff, fill: 0xbcd5ff, power: 2.45, rim: 3.6, sky: 0.34 },
@@ -12,6 +13,23 @@ export const lighting = {
   white: { label: 'Inspection', key: 0xffffff, edge: 0xffffff, fill: 0xffffff, power: 2.6, rim: 1.8, sky: 0.92 },
 };
 export type Lighting = keyof typeof lighting;
+
+// Fixed views can reuse both projected silhouettes for all servo frames.
+// Keep the envelope at its widest so limb movement never pumps the zoom.
+function project(points: Float32Array, matrix: THREE.Matrix4) {
+  const m = matrix.elements;
+  let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i] * m[0] + points[i + 1] * m[1] + points[i + 2] * m[2];
+    const y = points[i] * m[4] + points[i + 1] * m[5] + points[i + 2] * m[6];
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    bottom = Math.min(bottom, y);
+    top = Math.max(top, y);
+  }
+  return { left, right, top, bottom };
+}
+type Bounds = ReturnType<typeof project>;
 
 // Battle templates share geometry, materials and a plating shader. Take a
 // private copy for this context. No disposal or scaling reaches the original.
@@ -27,10 +45,15 @@ export class ShipyardScene {
   private materials = new Map<THREE.Material, THREE.Material>();
   private parts: THREE.BufferGeometry[] = [];
   private points = new Float32Array(0);
+  private frame?: { yaw: number; tilt: number; base: Bounds; expanded?: Bounds };
   private metres = 0;
   private refit?: THREE.Group;
   private compareBase = false;
   private halos?: THREE.SpriteMaterial;
+  private pose?: ReturnType<typeof shipyardPose>;
+  private chargeLight?: THREE.PointLight;
+  private chargeHalo?: THREE.Sprite;
+  private chargeTint = 0;
   private readonly haloMap: THREE.CanvasTexture;
 
   constructor(
@@ -120,8 +143,14 @@ export class ShipyardScene {
   };
 
   private releaseHull(): void {
+    this.frame = undefined;
     this.halos?.dispose();
     this.halos = undefined;
+    this.pose = undefined;
+    this.chargeLight?.dispose();
+    this.chargeLight = undefined;
+    this.chargeHalo?.material.dispose();
+    this.chargeHalo = undefined;
     this.refit = undefined;
     this.rig.clear();
     for (const part of this.parts) part.dispose();
@@ -171,6 +200,8 @@ export class ShipyardScene {
     });
     finishHull(group);
     this.points = Float32Array.from(vertices);
+    this.pose = shipyardPose(group, ship);
+    this.chargeTint = built.glowColor;
     if (ship.faction !== 'reaper' && built.engineNodes.length) {
       this.halos = new THREE.SpriteMaterial({
         map: this.haloMap,
@@ -192,6 +223,37 @@ export class ShipyardScene {
       });
     }
     this.refit.visible = !this.compareBase;
+  }
+
+  get articulated() { return !!this.pose; }
+
+  setPose(mode: YardPose) { this.pose?.set(mode); }
+
+  advancePose(seconds: number, reduced: boolean): boolean {
+    if (!this.pose) return false;
+    const moving = this.pose.advance(seconds, reduced);
+    const charge = this.pose.charge;
+    // Only create local lighting on the first charge. No material shared
+    // with the hull library or a second ship can acquire this glow.
+    if (charge > 0 && !this.chargeHalo) {
+      const eye = this.pose.rig.emitter!;
+      const radius = Math.abs(eye.position.y) / .85;
+      this.chargeLight = new THREE.PointLight(this.chargeTint, 0, .31, 2);
+      this.chargeLight.position.z = radius * .62;
+      this.chargeHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.haloMap, color: this.chargeTint, transparent: true, toneMapped: false,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      this.chargeHalo.position.z = radius * .26;
+      this.chargeHalo.scale.setScalar(radius * 2.6);
+      eye.add(this.chargeLight, this.chargeHalo);
+    }
+    if (this.chargeHalo && this.chargeLight) {
+      this.chargeLight.visible = this.chargeHalo.visible = charge > 0;
+      this.chargeLight.intensity = charge * .016;
+      this.chargeHalo.material.opacity = charge * .92;
+    }
+    return moving;
   }
 
   setOriginal(original: boolean) {
@@ -217,19 +279,18 @@ export class ShipyardScene {
     c.rotation.set(-tilt, yaw, 0, 'YXZ');
     c.position.set(0, 0, 3).applyQuaternion(c.quaternion);
     c.updateMatrixWorld();
-    const m = c.matrixWorld.elements;
-    let left = Infinity,
-      right = -Infinity,
-      top = -Infinity,
-      bottom = Infinity;
-    const p = this.points;
-    for (let i = 0; i < p.length; i += 3) {
-      const x = p[i] * m[0] + p[i + 1] * m[1] + p[i + 2] * m[2];
-      const y = p[i] * m[4] + p[i + 1] * m[5] + p[i + 2] * m[6];
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      bottom = Math.min(bottom, y);
-      top = Math.max(top, y);
+    if (!this.frame || this.frame.yaw !== yaw || this.frame.tilt !== tilt) {
+      this.frame = { yaw, tilt, base: project(this.points, c.matrixWorld) };
+    }
+    let { left, right, top, bottom } = this.frame.base;
+    const envelope = this.pose?.envelope;
+    const framing = this.pose?.framing ?? 0;
+    if (envelope && framing > 0) {
+      const moving = this.frame.expanded ??= project(envelope, c.matrixWorld);
+      left = THREE.MathUtils.lerp(left, Math.min(left, moving.left), framing);
+      right = THREE.MathUtils.lerp(right, Math.max(right, moving.right), framing);
+      top = THREE.MathUtils.lerp(top, Math.max(top, moving.top), framing);
+      bottom = THREE.MathUtils.lerp(bottom, Math.min(bottom, moving.bottom), framing);
     }
     const aspect = width / height;
     const span = Math.max((right - left) / (aspect * 0.86), (top - bottom) / 0.84) / zoom;

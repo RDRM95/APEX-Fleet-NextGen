@@ -1,7 +1,16 @@
 import type { ShipClassDef } from '@/data/types';
 import { el, fmtNum } from './dom';
 import { ShipyardScene, lighting, type Lighting } from './shipyardScene';
+import type { YardPose } from './shipyardPose';
 import './shipyard.css';
+
+const poseLabels: Record<YardPose, [name: string, detail: string]> = {
+  static: ['Static', 'Original model pose'],
+  travel: ['Travel', 'Limbs swept forward'],
+  combat: ['Combat', 'Arms spread, claws curled'],
+  charge: ['Charge', 'Shutters open, aperture lit'],
+};
+let poseGroup = 0;
 
 const views = {
   quarter: ['Quarter', 2.24, 0.39],
@@ -31,6 +40,7 @@ export function createShipyard() {
   const dialog = el('dialog', { class: 'yard-dialog', 'aria-label': 'Expanded ship view' });
   const host = el('div', { class: 'yard-host' }, [element, dialog]);
 
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let current: ShipClassDef;
   let scene: ShipyardScene | undefined;
   let yaw = 0,
@@ -61,9 +71,12 @@ export function createShipyard() {
   function draw(time: number) {
     frame = 0;
     if (!scene || disposed || !visible || document.hidden) return;
-    if (spinning) yaw += Math.min(0.05, (time - previous) / 1000) * 0.3;
+    const seconds = Math.max(0, Math.min(.1, (time - previous) / 1000));
+    if (spinning) yaw += Math.min(.05, seconds) * .3;
     previous = time;
+    let moving = false;
     try {
+      moving = scene.advancePose(seconds, reducedMotion.matches);
       const metresPerPixel = scene.draw(yaw, tilt, zoom);
       if (metresPerPixel > 0) {
         const target = metresPerPixel * Math.min(110, canvas.clientWidth * 0.19);
@@ -77,7 +90,7 @@ export function createShipyard() {
     } catch {
       unavailable('The 3D view could not be drawn. Catalogue data remains available below.');
     }
-    if (spinning) schedule();
+    if (spinning || moving) schedule();
   }
 
   function markView() {
@@ -112,6 +125,7 @@ export function createShipyard() {
     markView();
   }
   function reset() {
+    selectPose('static');
     light.value = 'dock';
     scene?.setLight('dock');
     preset('quarter');
@@ -162,6 +176,30 @@ export function createShipyard() {
     scene?.setLight(light.value as Lighting);
     schedule();
   });
+  // Native radio controls provide a single tab stop, arrow navigation and
+  // checked state. Each embedded or expanded yard owns an independent group.
+  const poseName = 'yard-pose-' + ++poseGroup;
+  const description = el('span', { class: 'yard-pose-detail', 'aria-live': 'polite' });
+  const poses = (Object.keys(poseLabels) as YardPose[]).map(id => {
+    const [name, detail] = poseLabels[id];
+    const input = el('input', { name: poseName, type: 'radio', value: id, 'data-yard-pose': id,
+      onchange: () => selectPose(id) });
+    const label = el('label', { title: detail }, [input, el('span', {}, name)]);
+    return { id, input, label };
+  });
+  const poseBar = el('div', { class: 'yard-poses', role: 'radiogroup', 'aria-label': 'Ship pose', hidden: true }, [
+    el('span', { class: 'yard-pose-title' }, 'Pose'),
+    el('div', { class: 'yard-pose-options' }, poses.map(p => p.label)),
+    description,
+  ]);
+  function selectPose(id: YardPose) {
+    for (const pose of poses) pose.input.checked = pose.id === id;
+    element.dataset.pose = id;
+    description.textContent = poseLabels[id][1];
+    scene?.setPose(id);
+    previous = performance.now();
+    schedule();
+  }
   const expand = action('expand', 'Expand', 'Expand ship view', () => {
     if (dialog.open) {
       dialog.close();
@@ -191,6 +229,7 @@ export function createShipyard() {
       message,
       el('div', { class: 'yard-legend' }, [el('span', {}, 'Drag to orbit · Scroll to zoom'), scale]),
     ]),
+    poseBar,
     el('div', { class: 'yard-controls' }, [
       el('div', { class: 'yard-views', role: 'group', 'aria-label': 'Viewing angle' }, buttons),
       el('div', { class: 'yard-magnify' }, [minus, zoomReadout, plus]),
@@ -280,6 +319,8 @@ export function createShipyard() {
     if (!scene) return;
     try {
       scene.select(ship);
+      poseBar.hidden = !scene.articulated;
+      selectPose('static');
       scene.setOriginal(model.value === 'base');
       element.dataset.state = 'loading';
       preset('quarter');
@@ -303,6 +344,7 @@ export function createShipyard() {
     resize?.disconnect();
     visibility?.disconnect();
     document.removeEventListener('visibilitychange', schedule);
+    reducedMotion.removeEventListener('change', schedule);
     window.removeEventListener('resize', schedule);
     if (frame) cancelAnimationFrame(frame);
     scene?.dispose();
@@ -326,6 +368,7 @@ export function createShipyard() {
     resize?.observe(canvas);
     visibility?.observe(canvas);
     document.addEventListener('visibilitychange', schedule);
+    reducedMotion.addEventListener('change', schedule);
     window.addEventListener('resize', schedule);
     try {
       const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
