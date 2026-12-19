@@ -1,16 +1,16 @@
-name: Convergence Windows launcher
+name: Atlas Windows launcher
 on:
   push:
-    branches: ['feature/convergence']
+    branches: ['feature/atlas-overhaul']
 permissions:
   contents: read
 concurrency:
-  group: convergence-live
+  group: atlas-live
   cancel-in-progress: true
 
 jobs:
   launch:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/convergence'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/atlas-overhaul'
     name: Build and play the ZIP in Edge
     runs-on: windows-2025
     timeout-minutes: 15
@@ -29,6 +29,8 @@ jobs:
         run: npm test -- tests/locations.test.ts tests/fighter-aperture.test.ts tests/orbital-atlas.test.ts tests/collectorBase.test.ts tests/refit-contours.test.ts
       - name: Check large fleets, Reaper behaviour, clearance, hull shading and selection
         run: npm test -- tests/canon-harvest.test.ts tests/fleet-size.test.ts tests/fleet-scale.test.ts tests/separation-reuse.test.ts tests/reaper-finish.test.ts tests/reaper-capital-barrier.test.ts tests/sovereign-engagement.test.ts tests/codex-destroyers.test.ts
+      - name: Check Atlas Reaper carapaces, stances and auxiliary vessels
+        run: npm test -- --testTimeout=120000 tests/reaper-carapace.test.ts tests/reaper-stance.test.ts tests/reaper-auxiliaries.test.ts
       - name: Check spatial reuse, target locks, beam visuals, worker transport and timing
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
@@ -60,12 +62,12 @@ jobs:
           MEASURE_ARMADA: ${{ contains(github.event.head_commit.message, '[measure]') }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Convergence)'
-          $zip = Join-Path $env:RUNNER_TEMP 'convergence.zip'
+          $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Atlas)'
+          $zip = Join-Path $env:RUNNER_TEMP 'atlas.zip'
           Compress-Archive -Path windows-build/* -DestinationPath $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $game
           $cmd = Join-Path $game 'PLAY_APEX_FLEET.cmd'
-          $url = 'http://127.0.0.1:5192/?profile=local-gpu'
+          $url = 'http://127.0.0.1:5194/?profile=local-gpu'
           $out = Join-Path $env:RUNNER_TEMP 'apex.log'
           $err = Join-Path $env:RUNNER_TEMP 'apex.err'
           $process = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""{0}" --bundled"' -f $cmd) -WorkingDirectory $env:RUNNER_TEMP -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
@@ -75,7 +77,7 @@ jobs:
             while ((Get-Date) -lt $limit -and !$process.HasExited) {
               try {
                 $page = Invoke-WebRequest -Uri $url -TimeoutSec 3
-                $ready = ($page.Headers['X-APEX-Source'] -contains $env:GITHUB_SHA) -and ($page.Headers['X-APEX-Channel'] -contains 'convergence-live')
+                $ready = ($page.Headers['X-APEX-Source'] -contains $env:GITHUB_SHA) -and ($page.Headers['X-APEX-Channel'] -contains 'atlas-live')
               } catch { $ready = $false }
               if ($ready) { break }
               Start-Sleep -Seconds 1
@@ -101,8 +103,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.repository == 'RDRM95/APEX-Fleet-NextGen' && github.ref == 'refs/heads/feature/convergence'
-    name: Publish only the tested game to convergence-live
+    if: github.repository == 'RDRM95/APEX-Fleet-NextGen' && github.ref == 'refs/heads/feature/atlas-overhaul'
+    name: Publish only the tested game to atlas-live
     needs: launch
     outputs:
       previous: ${{ steps.push.outputs.previous }}
@@ -121,13 +123,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git ls-remote --exit-code origin refs/heads/feature/convergence | cut -f1)" = "$GITHUB_SHA"
-          jq -e --arg source "$GITHUB_SHA" '.channel == "convergence-live" and .source == $source' "$RUNNER_TEMP/player/game.json"
+          test "$(git ls-remote --exit-code origin refs/heads/feature/atlas-overhaul | cut -f1)" = "$GITHUB_SHA"
+          jq -e --arg source "$GITHUB_SHA" '.channel == "atlas-live" and .source == $source' "$RUNNER_TEMP/player/game.json"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           parent=()
-          if [[ -n "$(git ls-remote origin refs/heads/convergence-live)" ]]; then
-            git fetch --depth=1 origin refs/heads/convergence-live
+          if [[ -n "$(git ls-remote origin refs/heads/atlas-live)" ]]; then
+            git fetch --depth=1 origin refs/heads/atlas-live
             echo "previous=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
             parent=(-p FETCH_HEAD)
           fi
@@ -139,8 +141,8 @@ jobs:
           git cat-file -e "$tree:game/index.html"
           git cat-file -e "$tree:.gitattributes"
           git ls-tree --name-only "$tree"
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet Convergence build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
-          git push origin "$commit:refs/heads/convergence-live"
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet Atlas build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/atlas-live"
 
   upgrade:
     name: Upgrade the previous public ZIP on Windows
@@ -174,7 +176,7 @@ jobs:
             game = await start('normal');
             if (game.manifest.source === process.env.GITHUB_SHA) break;
           }
-          assert.equal(game.manifest.channel, 'convergence-live');
+          assert.equal(game.manifest.channel, 'atlas-live');
           assert.equal(game.manifest.source, process.env.GITHUB_SHA);
           assert.deepEqual((await start('offline')).files, game.files);
           assert.deepEqual((await start('previous')).files, before.files);

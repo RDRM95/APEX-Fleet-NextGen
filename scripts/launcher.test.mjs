@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { loadGame, serve } from './launcher.mjs';
 
 const repo = 'RDRM95/APEX-Fleet-NextGen';
-const refURL = `https://api.github.com/repos/${repo}/git/ref/heads/convergence-live`;
+const refURL = `https://api.github.com/repos/${repo}/git/ref/heads/atlas-live`;
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function release(sequence, script = sequence) {
@@ -18,7 +18,7 @@ function release(sequence, script = sequence) {
     ['assets/ui.css', Buffer.from('body { background: #030917; }')],
   ]);
   const manifest = {
-    format: 1, channel: 'convergence-live', source: digest('source-' + sequence).slice(0, 40), sequence,
+    format: 1, channel: 'atlas-live', source: digest('source-' + sequence).slice(0, 40), sequence,
     files: [...files].map(([path, data]) => ({ path, bytes: data.length, sha256: digest(data) })),
   };
   // The commit publishing the compiled files is distinct from the source commit.
@@ -60,7 +60,7 @@ async function start(root, { mode = 'normal', live, failPath, corruptPath } = {}
 }
 
 function expectRelease({ game }, expected) {
-  assert.equal(game.manifest.channel, 'convergence-live');
+  assert.equal(game.manifest.channel, 'atlas-live');
   assert.equal(game.manifest.sequence, expected.manifest.sequence);
   assert.equal(game.manifest.source, expected.manifest.source);
   assert.deepEqual(game.files, expected.files);
@@ -130,9 +130,9 @@ for (const fault of ['failPath', 'corruptPath']) {
 test('reject malformed manifests and unsafe Windows paths before fetching any file', async (t) => {
   const cases = {
     'unknown format': m => { m.format = 2; },
-    'wrong update channel': m => { m.channel = 'other-live'; },
+    'wrong update channel': m => { m.channel = 'convergence-live'; },
     'untagged game': m => { delete m.channel; },
-    'invalid source revision': m => { m.source = 'feature/convergence'; },
+    'invalid source revision': m => { m.source = 'feature/atlas-overhaul'; },
     'noninteger sequence': m => { m.sequence = 2.5; },
     'missing entry page': m => { m.files.shift(); },
     'missing script': m => { m.files.splice(1, 1); },
@@ -162,7 +162,7 @@ test('a corrupt cached asset falls back offline, then repairs on the next connec
   expectRelease(await start(root, { live: previous }), previous);
   expectRelease(await start(root, { live }), live);
   const key = digest(live.files.get('assets/main.js')) + '.js';
-  await writeFile(join(root, '.apex-updates', 'convergence', 'files', key), 'damaged bytes');
+  await writeFile(join(root, '.apex-updates', 'atlas', 'files', key), 'damaged bytes');
   await local(root, 'offline', previous);
   expectRelease(await start(root, { live }), live);
   await local(root, 'offline', live);
@@ -197,7 +197,7 @@ test('source-only installation downloads a verified game once and then works off
   await local(root, 'offline', live);
 });
 
-test('Convergence ignores valid newer builds in the parent cache and preserves its files', async t => {
+test('Atlas ignores valid newer builds in the parent cache and preserves its files', async t => {
   const root = await starter(t);
   const live = release(2);
   expectRelease(await start(root, { live }), live);
@@ -222,7 +222,33 @@ test('Convergence ignores valid newer builds in the parent cache and preserves i
   await local(root, 'previous', live);
 });
 
-test('the local server accepts the dedicated Convergence save origin and advertises the verified channel', async t => {
+test('Atlas never touches Convergence updates or falls back to a bundled copy from another edition', async t => {
+  const root = await starter(t);
+  const other = release(20);
+  other.manifest.channel = 'convergence-live';
+  const sibling = join(root, '.apex-updates', 'convergence');
+  const untouched = JSON.stringify({ manifest: other.manifest, commit: other.sha });
+  await mkdir(join(sibling, 'files'), { recursive: true });
+  // The other edition's checksums are valid, so the channel alone must keep it out.
+  for (const [path, bytes] of other.files) {
+    const ext = path.slice(path.lastIndexOf('.'));
+    await writeFile(join(sibling, 'files', digest(bytes) + ext), bytes);
+    await writeFile(join(root, 'game', path), bytes);
+  }
+  await writeFile(join(sibling, 'current.json'), untouched);
+  await writeFile(join(root, 'game.json'), JSON.stringify(other.manifest));
+  await assert.rejects(start(root, { mode: 'bundled' }), /No verified local game/);
+  await assert.rejects(start(root, { mode: 'offline' }), /No verified local game/);
+
+  const live = release(2);
+  expectRelease(await start(root, { live }), live);
+  await local(root, 'offline', live);
+  const cached = JSON.parse(await readFile(join(root, '.apex-updates', 'atlas', 'current.json'), 'utf8'));
+  assert.equal(cached.manifest.channel, 'atlas-live');
+  assert.equal(await readFile(join(sibling, 'current.json'), 'utf8'), untouched);
+});
+
+test('the local server accepts the dedicated Atlas save origin and advertises the verified channel', async t => {
   const game = release(1);
   const server = serve(() => game);
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -233,9 +259,9 @@ test('the local server accepts the dedicated Convergence save origin and adverti
       res.on('end', () => resolve(res));
     }).on('error', reject);
   });
-  const page = await request('127.0.0.1:5192');
+  const page = await request('127.0.0.1:5194');
   assert.equal(page.statusCode, 200);
   assert.equal(page.headers['x-apex-source'], game.manifest.source);
-  assert.equal(page.headers['x-apex-channel'], 'convergence-live');
-  assert.equal((await request('127.0.0.1:5186')).statusCode, 403);
+  assert.equal(page.headers['x-apex-channel'], 'atlas-live');
+  for (const port of [5186, 5192]) assert.equal((await request('127.0.0.1:' + port)).statusCode, 403);
 });

@@ -16,7 +16,7 @@
     "perf": "node scripts/perf.mjs",
     "check:parity": "node scripts/parity.mjs",
     "check:remaster": "node scripts/remaster-check.mjs",
-    "play": "vite --host 127.0.0.1 --port 5192 --strictPort --open /?profile=local-gpu",
+    "play": "vite --host 127.0.0.1 --port 5194 --strictPort --open /?profile=local-gpu",
     "art:portraits": "node scripts/ship-portraits.mjs",
     "art:gallery": "node scripts/refit-gallery.mjs",
     "art:operations": "node scripts/operations-art.mjs"

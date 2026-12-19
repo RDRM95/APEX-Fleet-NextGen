@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const repo = 'RDRM95/APEX-Fleet-NextGen';
-export const channel = 'convergence-live';
+export const channel = 'atlas-live';
 const ref = 'https://api.github.com/repos/' + repo + '/git/ref/heads/' + channel;
-const cacheRoot = root => join(root, '.apex-updates', 'convergence');
+const cacheRoot = root => join(root, '.apex-updates', 'atlas');
 const sha = /^[a-f0-9]{40}$/;
 const MiB = 1024 * 1024;
 const mime = new Map(Object.entries({
@@ -56,7 +56,7 @@ function verify(file, data) {
 
 async function request(fetchImpl, url, limit, signal) {
   const response = await fetchImpl(url, {
-    headers: { 'User-Agent': 'APEX-Fleet-Convergence-Launcher/1' },
+    headers: { 'User-Agent': 'APEX-Fleet-Atlas-Launcher/1' },
     redirect: 'error', cache: 'no-store', signal,
   });
   if (!response.ok) {
@@ -184,7 +184,7 @@ export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.f
     }
   }
   if (mode === 'normal') {
-    log('Checking GitHub for APEX Fleet Convergence updates...');
+    log('Checking GitHub for APEX Fleet Atlas updates...');
     try {
       const next = await checkGitHub(fetchImpl, current, log);
       if (next !== current) {
@@ -197,12 +197,12 @@ export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.f
       if (current) log('Starting the last verified local build.');
     }
   }
-  if (!current) throw Error('No verified local game. Connect to GitHub or extract the complete convergence-live ZIP.');
+  if (!current) throw Error('No verified local game. Connect to GitHub or extract the complete atlas-live ZIP.');
   return current;
 }
 
 const host = '127.0.0.1';
-const port = 5192;
+const port = 5194;
 const address = 'http://' + host + ':' + port + '/?profile=local-gpu';
 export function serve(getGame) {
   return createServer((req, res) => {
@@ -244,7 +244,7 @@ async function main() {
     // Reserve our save origin before updating, so two launchers never race.
     await new Promise((ready, reject) => server.once('error', reject).listen(port, host, ready));
     game = await loadGame({ root, mode });
-    console.log('APEX Fleet Convergence build ' + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
+    console.log('APEX Fleet Atlas build ' + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
     console.log('Local GPU ready at ' + address);
     console.log('Keep this window open while playing. Close it to stop the game server.');
     if (process.platform === 'win32' && process.env.BROWSER !== 'none') {
@@ -253,7 +253,7 @@ async function main() {
     }
   } catch (error) {
     server.close();
-    if (error.code === 'EADDRINUSE') throw Error('Port 5192 is busy. Close the other Convergence window before relaunching.');
+    if (error.code === 'EADDRINUSE') throw Error('Port 5194 is busy. Close the other Atlas window before relaunching.');
     throw error;
   }
 }

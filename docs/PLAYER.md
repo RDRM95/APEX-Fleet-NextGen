@@ -1,13 +1,17 @@
-# APEX Fleet · Convergence
+# APEX Fleet · Atlas
 
 ## Play on Windows
 
-1. [Download the Convergence ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) and choose **Extract All**. Use a new, writable folder so your existing APEX installation stays separate.
+1. [Download the Atlas ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) and choose **Extract All**. Use a new, writable folder so your existing APEX installation stays separate.
 2. Install [Node.js 24 LTS](https://nodejs.org/) if needed. Use a recent browser with WebGL 2 and graphics acceleration enabled.
-3. Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, visit [the local GPU game](http://127.0.0.1:5192/?profile=local-gpu).
+3. Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, visit [the local GPU game](http://127.0.0.1:5194/?profile=local-gpu).
 4. Close the launcher window when finished. Leave the files together. You can make a Windows shortcut to the launcher.
 
 Keep Windows security protections enabled. If Defender flags a download, leave it quarantined and check **Windows Security → Protection history**.
+
+## Inspect a ship
+
+Open **Shipyard** and search for a ship or role. Select a model, then choose **Expand**. Drag to orbit, scroll to zoom or use **Spin** for a slow turn. Switch the lighting to inspect the hull from different angles. **Base hull** hides the close-range fittings. Choose **Remaster** to restore them.
 
 ## Defend Earth
 
@@ -27,9 +31,9 @@ Open **Atlas** beside Shipyard to explore the planets, moons and stations. Drag 
 
 ## Updates and saves
 
-Each launch checks [the tested Convergence build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/convergence-live) and downloads changed game files. The tab title displays **Convergence** and the build number. The launcher prints the source revision. If an update fails, the last verified local build remains playable. The ZIP includes a complete offline copy.
+Each launch checks [the tested Atlas build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/atlas-live) and downloads changed game files. The tab title displays **Atlas** and the build number. The launcher prints the source revision. If an update fails, the last verified local build remains playable. The ZIP includes a complete offline copy.
 
-Convergence stores updates in `.apex-updates/convergence` inside its own folder. It never rewrites the launcher. Its local address uses port **5192**, so your browser keeps these saves and settings separate from other APEX editions. Use the same browser profile and local address each time. For a backup, use **Settings → Export save data** before trying an older build.
+Atlas stores updates in `.apex-updates/atlas` inside its own folder. It never rewrites the launcher. Its local address uses port **5194**, so your browser keeps these saves and settings separate from other APEX editions. Use the same browser profile and local address each time. For a backup, use **Settings → Export save data** before trying an older build.
 
 For offline play or recovery, open a terminal in the extracted folder and run one of these commands.
 
@@ -41,6 +45,6 @@ For offline play or recovery, open a terminal in the extracted folder and run on
 
 These options apply to one launch. Double-click as usual to resume updates.
 
-[Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/convergence) · [Convergence Windows builds](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml?query=branch%3Afeature%2Fconvergence)
+[Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul) · [Atlas Windows builds](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml?query=branch%3Afeature%2Fatlas-overhaul)
 
 Unofficial, non-commercial fan project. The fictional settings belong to their respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](licenses/orbital-maps.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.
