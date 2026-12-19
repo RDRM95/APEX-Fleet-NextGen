@@ -2,7 +2,7 @@
  * Throughput of the browser's production Worker and RemoteBattle snapshot mirror.
  *   npm run build
  *   node scripts/worker-pace.mjs dist 1200
- *   node scripts/worker-pace.mjs http://127.0.0.1:5186/ 1200
+ *   node scripts/worker-pace.mjs http://127.0.0.1:5192/ 1200
  *
  * This is an upper bound on simulation pace. There is no frame loop, HUD work,
  * drawing, sound or wall-clock pacing during the measurement. Every 50 ms of

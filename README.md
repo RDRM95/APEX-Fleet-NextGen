@@ -1,24 +1,53 @@
-# APEX Fleet · Reaper War Remastered
+# APEX Fleet · Convergence
 
-Play the original Reaper War simulator with a rebuilt presentation. This development branch starts from [the complete game at edd9068](https://github.com/RDRM95/reaperwarCodexBuild/tree/edd906838759c17e68e02791430a5a91085547ba). NextGen’s first visual pass stays on [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main).
+**Every Earth Answers** is a new playable crossover operation for Reaper War Remastered. A damaged relay carries the Alliance distress call into other universes. The Alliance and turians are already fighting when the first reply reaches Earth.
 
-![Battle of Earth operations menu](docs/orbital/operations.jpg)
+[![The arrival schedule and 3D inspection of an Imperial Meridian](docs/convergence/briefing.webp)](docs/convergence/briefing.webp)
 
 ## Play on Windows
 
-1. [Download the ready-to-play Windows ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip). Choose **Extract All** into a new, writable folder. This includes the tested game and its launcher. Use [Node.js 24 LTS](https://nodejs.org/en/download) and a browser with WebGL 2 and graphics acceleration.
-2. Double-click **PLAY_APEX_FLEET.cmd**. Leave the window open while playing. If a browser tab does not open, visit [the local GPU game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished.
-3. Double-click the same file each time you play. It checks for the latest tested remaster and downloads only changed game files. If GitHub is unavailable, it opens a verified local copy. You can make a desktop shortcut. Keep Windows security protections enabled.
+1. [Download Convergence for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
+2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5192/?profile=local-gpu).
+3. Choose **Convergence → Launch battle**. For a first run, leave **Vanguard**, **Standard** and **Director** selected. Choose **Return to command** to take control of the fleet. Press **Space** to pause and **T** for theatre mode.
 
-**Upgrading from the original launcher** takes one new ZIP. Extract it separately. Use the same browser profile and address to retain remaster saves. The game works offline even on first use with the ready-to-play ZIP. Git and npm installs are unnecessary for players.
+Keep the whole extracted folder. The launcher checks this edition’s own update channel each time, with a verified local copy for offline play. It uses port 5192 for independent saves and settings. The existing remaster launcher stays on its own channel. [Player guide, security and recovery options](docs/PLAYER.md)
 
-[Offline and recovery options](docs/PLAYER.md) include `--offline`, `--previous` and `--bundled`. The launcher listens only on this PC. The Local GPU profile selects Ultra rendering and a simulation worker on first use. The browser chooses the graphics adapter. Lower quality in Settings if needed. Use **Ctrl+Alt+Up / Down** for interface size and **Ctrl+Alt+0** to reset it.
+## The defence of Sol
 
-**Saves** belong to a browser profile and site address. To bring an original Reaper War save across, choose **Settings → Export save data** there first. Keep that backup. In the remaster use **Settings → Import save data** in a fresh profile or after exporting your existing remaster data. The two builds use separate local addresses. The first NextGen visual pass has a different save format.
+Thirteen allied navies face two Reaper waves. The salarians, asari, quarians, geth and an independent Cerberus join the defence. The UNSC arrives with the Swords of Sanghelios close behind. Starfleet covers the evacuation lanes. Harbinger leads a second assault, and Battlefleet Terra, the Galactic Empire and Super Earth answer in the final stretch.
+
+[![The Imperial Expedition arrives above Earth](docs/convergence/imperial-arrival.webp)](docs/convergence/imperial-arrival.webp)
+
+[See the second Reaper wave in the same battle](docs/convergence/second-wave.webp)
+
+Select a row in **Fleet arrivals** to examine ships before battle. Each new fleet enters the simulation at its scheduled time, or earlier if its side collapses. Director follows real arrivals. Tactical keeps the map open. The ships remain under your command after the score and transmissions end. Destroy the opposing fleet or finish eight minutes with a greater proportion of your starting strength. A difference below eight percentage points is a draw.
+
+| Battle size | Allied ships | Reapers on Standard | Reapers on Last stand |
+| --- | ---: | ---: | ---: |
+| Vanguard | 177 | 67 | 96 |
+| Armada | 699 | 265 | 381 |
+| Galactic | 2,439 | 925 | 1,331 |
+
+Counts include scheduled reinforcements and exclude launched fighters. Four unique flagships stay at one each. **Galactic** can tax the simulation, especially with Oculus swarms. Use the simulation rate alongside the frame counter when comparing sizes.
+
+## Four new fleets
+
+| Navy | Classes | Fleet behaviour |
+| --- | --- | --- |
+| Swords of Sanghelios | Dawn, Vigil, Talon | Shielded groups close quickly and spread across the approach. |
+| Starfleet | Odyssia, Wayfarer, Kestrel | Fast shield recovery and broad coverage help screen damaged ships. |
+| Galactic Empire | Meridian, Palisade, Sabre | A temporary truce brings a slow, heavily armoured line to Sol. |
+| Super Earth | Bastion, Vanguard, Picket | The Helldiver relief fleet brings numerous unshielded ships into close combat. |
+
+[![Shipyard renders of the twelve original classes](docs/convergence/roster.webp)](docs/convergence/roster.webp)
+
+**Fleet builder → Convergence AU · vs Reapers** offers each expedition separately and all four together. You can change the counts, opponents, map and formations. The original hulls and cross-universe balance estimates belong to this fan-made alternate timeline. Strict Lore and the strategic campaign keep their existing rosters.
+
+This source branch, [feature/convergence](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/convergence), starts at [remaster Build 7](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/48423c83e3b5465db3aea90d394e113cdc17d7c9). The [hull variety review](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/hull-variety-2026-12-19) and [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main) remain independent.
 
 ## Deploy 2,048 ships per side
 
-**Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch** fields 4,096 individual vessels. For an immediate firefight, set the starting distance to 24 km. Choose **1,024 vs 1,024** or **128 vs 128** for lighter settings. The 96 Shipyard entries count different classes. You can keep editing the numbers.
+**Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch** fields 4,096 individual vessels. For an immediate firefight, set the starting distance to 24 km. Choose **1,024 vs 1,024** or **128 vs 128** for lighter settings. The 108 Shipyard entries count different classes. You can keep editing the numbers.
 
 **Measure your PC** with **Settings → Benchmark → Armada (4,096 ships)**. It spends a minute at 1× in a 24 km engagement with your current graphics and simulation thread. Keep the tab in front. Check both the simulation rate and frame rate. The [Armada measurements](docs/armada/pace/README.md) explain how to read them.
 
@@ -28,8 +57,6 @@ Click a fleet name to select it, **Show ships** to page through individual hulls
 
 [Reaper roles, graphics comparisons, performance measurements and 48 combat trials](docs/armada/README.md)
 
-**Which branch?** Play this version through [remaster-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live). This branch, `remaster`, holds its source. [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main) is the separate NextGen 1.1 cinematic edition with 16 classes.
-
 ## Explore the Orbital Atlas
 
 Open **Atlas** from the main menu. Drag to orbit and use the wheel to zoom. Switch from Earth to Luna, Palaven to Menae or Nanus, the Charon Relay to Pluto, or the Citadel to its Presidium. Choose **Plan battle** to take the selected location into Fleet builder.
@@ -38,7 +65,7 @@ Try **Collector Base → Plan battle → Load Omega 4 fleets** for an encounter 
 
 [![View back towards the Milky Way](docs/orbital/dark_space.jpg)](docs/orbital/README.md)
 
-[Atlas and cockpit gallery](docs/orbital/README.md) · [96 ship silhouette measurements](docs/orbital/fleet-audit.md) · [Earth and Moon map sources](docs/orbital/globes.md)
+[Atlas and cockpit gallery](docs/orbital/README.md) · [108 ship silhouette measurements](docs/orbital/fleet-audit.md) · [Earth and Moon map sources](docs/orbital/globes.md)
 
 ## Inspect your ships
 
@@ -50,7 +77,7 @@ Open **Shipyard**, pick a faction or search for a name, then choose **Expand**. 
 
 ## Play a battle
 
-- **Operations** opens on Earth, Palaven or Thessia. Choose **All 62** to browse the full roster of battles. **Quick Battle** opens the original mission setup with world-state choices, timeline, theatre, seed and force counts. The instant estimate and real-time battle are separate modes.
+- **Operations** opens on Earth, Palaven or Thessia. Choose **All 63** to browse the full roster of battles. **Quick Battle** opens the original mission setup with world-state choices, timeline, theatre, seed and force counts. The instant estimate and real-time battle are separate modes.
 - **Fleet builder** opens Custom Battle. Add factions on either side, adjust counts, formation, arrival times and reinforcements, and save the setup. The Multiverse roster is available under compatible settings. Strict Lore retains the original restrictions.
 - **Galactic campaign** keeps the original weekly simulation, connected systems, fleet movements, research, events, combat and saved campaigns. The post-war and AU civilisation routes remain separate.
 - **Alternate timelines** includes the original rules editor. **Canon vs AU comparison** resolves the same engagement under different rules.
@@ -73,9 +100,9 @@ For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your
 
 ## Development and checks
 
-For local source changes use `npm ci` then `npm run play`. The double-click launcher follows the tested [remaster-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) channel. Starting it from the source ZIP requires GitHub access on first use.
+For local source changes use `npm ci` then `npm run play`. The double-click launcher follows the tested [convergence-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/convergence-live) channel. Starting it from the source ZIP requires GitHub access on first use.
 
-Every push to `remaster` runs the [Windows workflow](.github/workflows/windows-launcher.yml). It builds the game, tests the extracted player package with Edge, and publishes the same files to `remaster-live` only after the checks pass. The launcher resolves that public branch to a commit, verifies file sizes and SHA-256 hashes against its manifest, then switches its local cache. This trusts the GitHub repository and its publishing workflow. Only browser assets are updated. The launcher does not run downloaded install scripts or replace itself.
+Every push to `feature/convergence` runs the [Windows workflow](.github/workflows/windows-launcher.yml). It builds the game, tests the extracted player package with Edge, and publishes the same files to `convergence-live` only after the checks pass. The launcher resolves that public branch to a commit, verifies file sizes and SHA-256 hashes against its manifest, then switches its local cache. This trusts the GitHub repository and its publishing workflow. Only browser assets are updated. The launcher does not run downloaded install scripts or replace itself.
 
 ```console
 node --test scripts/launcher.test.mjs
@@ -86,10 +113,12 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+Run `npx playwright test e2e/convergence.spec.ts` for the mission and `node scripts/convergence-gallery.mjs` to render its recognition guide.
+
 For a visual smoke test start `npm run preview` after building, then use `npm run check:remaster` in another terminal. Screenshots land in `e2e-screenshots/remaster`. Append `-- --menu-only` or `-- --battle-only --worker` to isolate either route. Reproduce the comparison stills, catalogue atlas and eight 4K mission backgrounds with `npm run art:gallery`, `npm run art:portraits` and `npm run art:operations`.
 
 [Source fidelity](docs/REMASTER_PARITY.md) · [Verification and limitations](docs/orbital/README.md) · [AU worlds](docs/AU_WORLDS_AND_CIVILIZATIONS.md) · [Lore](LORE_REFERENCE.md) · [Original build notes](https://github.com/RDRM95/reaperwarCodexBuild/blob/edd906838759c17e68e02791430a5a91085547ba/README.md)
 
-Historical design and QA documents imported from the original describe that project at the dates indicated. Use this page for remaster installation.
+Historical design and QA documents imported from the original describe that project at the dates indicated. Use this page for Convergence installation.
 
 Unofficial, non-commercial fan project. Mass Effect belongs to its respective rights holders. Ships, scene artwork and sound in this branch use procedural models, rendering and synthesis. Barlow, Barlow Condensed and IBM Plex Mono are bundled through Fontsource under their open font licences.
