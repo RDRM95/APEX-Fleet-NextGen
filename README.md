@@ -19,6 +19,10 @@ Sovereign in the **Charge** pose, captured directly in the expanded Shipyard. Se
 
 [![Sovereign-class ship in Charge pose](docs/atlas/shipyard.webp)](docs/atlas/reaper_capital.webp)
 
+[![Sovereign in combat over Earth at 3840 × 2160](docs/atlas/sovereign-earth-4k.jpg)](docs/atlas/sovereign-earth-4k.jpg)
+
+[Earth orbit in 4K](docs/atlas/sovereign-earth-4k.jpg) · [Alliance Titan in combat](docs/atlas/titan-earth.jpg) · [Camera and battle settings](docs/atlas/README.md#above-earth)
+
 ## The defence of Sol
 
 **Every Earth Answers** is the Convergence crossover operation. A damaged relay carries the Alliance distress call into other universes. The Alliance and turians are already fighting when the first reply reaches Earth.

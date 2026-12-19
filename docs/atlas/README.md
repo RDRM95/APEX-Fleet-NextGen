@@ -32,10 +32,24 @@ The supplied atlas was checked against its master file list. Its ten ZIPs contai
 - The Oculus, transport and processor use the role notes and the available views in ME-054 through ME-059. The transport and processor have no confirmed complete exterior in those references. Their forms are original adaptations. The Collector cruiser uses the legacy Collector images.
 - The shipyard dimensions are the simulator's values. Harbinger's 2,400 m size and the design of the Ascendant belong to this game. The atlas does not establish either as a canonical measurement.
 
+## Above Earth
+
+[![A Sovereign-class capital in action above Earth, with Luna in the background](sovereign-earth-4k.jpg)](sovereign-earth-4k.jpg)
+
+At eight seconds, the aperture is open. The second Reaper is flying above the horizon. Open the image at its full **3,840 × 2,160** resolution to inspect the overlapping plates and the light on the inner arms. The Alliance fleet here consists of a Titan and four dreadnoughts against three Sovereign-class ships and five destroyers. [Seven seconds later, the camera looks down toward Earth.](sovereign-orbit-4k.jpg)
+
+[![Alliance Titan and its ten drives above Earth during combat](titan-earth.jpg)](titan-earth.jpg)
+
+The Titan at 18 seconds in a second engagement, with four cruisers against three capitals and six destroyers. The rear view shows the engine banks, the gap between the hulls and the raised bridge. This frame is **1,600 × 900**.
+
+These are unretouched renders from the [Atlas Build 10 source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/891896ee2011eb1a31d7376ef0d0f88bad5bce35). Both battles used Multiverse Crossover, Earth orbit, line abreast, seed 11 and a 20 km opening distance. The simulator advanced in fixed steps, with the interface hidden and the camera following the lead ship. Chromium ran Ultra with software WebGL and bloom off. Each frame used the full drawing buffer. These captures show image quality only.
+
 ## Other fleets
 
 | Ship | Look for |
 |---|---|
+| [Axiom Ancient](axiom_ancient.webp) | Silver-blue enamel, engraved arm guards and a ridge of pale turquoise lights. |
+| [Axiom Guard sentinel](axiom_warden.webp) | A short divided crest, a pair of hooked rib banks and a cool sensor cluster. |
 | [Systems Alliance Titan](alliance_titan.webp) | Five linked forebodies, recessed gallery belts, protected inner keels and ten drives. The 5.2 km hull belongs to the alternate timeline. |
 | [Alliance dreadnought](alliance_dreadnought.webp) | The original line-ship silhouette, with recessed panels on the bridge, canted keels and upper deck. |
 | [Geth dreadnought](geth_dreadnought.webp) | Dark shells framing the luminous machine structure. |
@@ -72,7 +86,7 @@ Run from a source checkout with Node 24, Git and Chromium. Set `CHROMIUM_EXECUTA
 npm ci
 git worktree add --detach ../convergence 62e77b768de9783358755e110c4484f3d6a2386a
 node scripts/atlas-gallery.mjs
-node scripts/atlas-gallery.mjs alliance_titan alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas
+node scripts/atlas-gallery.mjs alliance_titan alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas axiom_ancient axiom_warden
 node scripts/atlas-roster.mjs
 node --import tsx/esm scripts/fleet-audit.ts
 node scripts/atlas-workload.mjs
@@ -92,6 +106,17 @@ Run `npm run build` first. Both commands below run the production simulation wor
 | `node scripts/worker-pace.mjs dist 120 --four-fleets` | Prime APEX, 5,694 Alliance and 3,551 Cerberus against 1,601 and 1,505 Reapers | 6 s |
 
 The second case reproduces the four reported fleet totals. The original class breakdown and arrival times were unavailable. It uses a synthetic mix with 5,000 fighters and all four groups deployed at once. The live counts change as ships are destroyed and small craft launch. Both cases check the fleet counts, unique ship IDs, per-tick snapshot timing and final positions. For a rendered measurement on your GPU, use the in-game benchmark.
+
+### Windows measurements
+
+[Atlas Build 10 on GitHub Actions](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/50536511394/job/155934525797) used Edge 159 on an AMD EPYC 9V74 host. Each row records one run. The two workloads use different fleets and rules. They do not isolate the cost of a single class or the effect of adding fighters.
+
+| Simulation worker, drawing paused | Simulated | Wall time | Pace | 95th percentile per snapshot |
+|---|---:|---:|---:|---:|
+| 4,096 ships | 60 s | 28.55 s | 2.10× | 28.6 ms |
+| 12,351 ships at deployment | 6 s | 11.46 s | 0.52× | 121.5 ms |
+
+The separate rendered Armada run used software WebGL (SwiftShader), 1,280 × 720, Ultra and automatic bloom. It displayed 49 frames over 60.625 seconds, averaging 0.8 fps with 39.1 simulated seconds. These rates apply to the test runner. To measure your own system, start the launcher and open [Armada on the Atlas local server](http://127.0.0.1:5194/?profile=local-gpu&benchmark=armada).
 
 ### Known test result
 
