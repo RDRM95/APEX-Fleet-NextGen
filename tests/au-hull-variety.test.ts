@@ -47,6 +47,16 @@ describe('original faction silhouettes',()=>{
   ])('%s and %s differ visibly at equal scale', (a,b)=>{
     expect(difference(silhouette(a),silhouette(b))).toBeGreaterThan(.035);
   });
+  it.each([
+    ['geth_dreadnought','geth_cruiser',.015],
+    ['geth_dreadnought','geth_frigate',.027],
+    ['geth_cruiser','geth_frigate',.020],
+    ['cerberus_cruiser','cerberus_carrier',.032],
+    ['cerberus_dreadnought','cerberus_atlas',.033],
+    ['reaper_capital','harbinger',.020],
+  ] as const)('%s and %s retain distinct class proportions', (a,b,minimum)=>{
+    expect(difference(silhouette(a),silhouette(b))).toBeGreaterThan(minimum);
+  });
   it('the original Ascendant AU model is not a scaled Harbinger',()=>{
     expect(difference(silhouette('harbinger'),silhouette('reaper_ascendant'))).toBeGreaterThan(.025);
   });

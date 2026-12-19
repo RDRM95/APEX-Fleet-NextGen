@@ -350,7 +350,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     [0.110, 0.76, 0.95, 0.95, 2.3, 2.7], [0.160, 0.70, 0.90, 0.93, 2.5, 2.7], [0.215, 0.62, 0.76, 0.84, 2.6, 2.6],
     [0.252, 0.46, 0.52, 0.66, 2.8, 2.8], [0.268, 0.22, 0.24, 0.34, 3.0, 3.0], [0.272, 0.04, 0.05, 0.06, 3.0, 3.0],
   ];
-  const S: Section[] = TABLE.map(([z, w, hTop, hBot, nTop, nBot]) => sec(zf(z), w * R * GIRTH * (harbinger && z > 0.025 ? 1 + 0.13 * Math.sin(Math.min(1, (z - .025) / .245) * Math.PI) : 1), hTop * R * CROWN, hBot * R, { nTop: Math.max(1.5, nTop - (destroyer ? 0 : .12)), nBot }));
+  const S: Section[] = TABLE.map(([z, w, hTop, hBot, nTop, nBot]) => sec(zf(z), w * R * GIRTH * (harbinger ? (z < -.025 ? 1 + .50 * Math.sin(Math.PI * smooth(-.50,-.025,z)) : 1 + .18 * Math.sin(Math.min(1, Math.max(0,(z - .025) / .245)) * Math.PI)) : 1), hTop * R * CROWN, hBot * R, { nTop: Math.max(1.5, nTop - (destroyer ? 0 : .12)), nBot }));
   /** Where the mantle is widest: the shoulders. */
   const shoulderZ = zf(destroyer ? 0.010 : 0.015);
   // Ventral cavity: the hood underside between the limb roots is recessed.
@@ -588,7 +588,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   for (let i = 0; i < n; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     const baseStation = stations[Math.floor(i / 2)];
-    const st = ascendant ? { ...baseStation, spread: baseStation.spread * 1.36, drop: baseStation.drop * .72 } : baseStation;
+    const st = ascendant ? { ...baseStation, spread: baseStation.spread * 1.36, drop: baseStation.drop * .72 } : harbinger ? { ...baseStation, spread: baseStation.spread * (i < 2 ? 1.16 : 1.04), drop: baseStation.drop * .78 } : baseStation;
     const th = side * st.th;
     const z = st.z * L;
     const s = sectionAt(S0, z);
@@ -598,7 +598,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     const joint = new THREE.Vector3().crossVectors(outward, fwd).normalize();
     const forwardPair = Math.floor(i / 2) === stations.length - 1;
     // Upper 0.42 + lower 0.46 + claw 0.125 of the reach lie along +z.
-    const reach = forwardPair ? (fwdZ - root.z) / 1.005 : armLen * (1 + 0.04 * (rnd(40 + i) - 0.5));
+    const reach = forwardPair ? (fwdZ - root.z) / 1.005 : armLen * (1 + 0.04 * (rnd(40 + i) - 0.5)) * (harbinger ? (i < 2 ? .87 : .95) : 1);
     const upperEnd = outward.clone().multiplyScalar(R * st.spread).add(new THREE.Vector3(0, -R * 0.1, reach * 0.42));
     // The lower limb angles back inboard so each knee reads as a mechanical bend.
     const lowerEnd = outward.clone().multiplyScalar(-R * st.spread * 0.38).add(new THREE.Vector3(0, -R * st.drop, reach * 0.46));

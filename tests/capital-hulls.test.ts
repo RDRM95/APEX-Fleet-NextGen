@@ -110,10 +110,10 @@ describe('geth and quarian capital hulls', () => {
     }
   });
 
-  it('the two geth capitals are one design, told apart by size, by colour and by how finely they are drawn', () => {
+  it('the two geth capitals retain their family identity with their own armour proportions, colour and mesh budgets', () => {
     const cruiser = buildGethCruiser(), dreadnought = buildGethDreadnought();
     const size = (ship: BuiltShip) => new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3()).divideScalar(ship.lengthUnits);
-    expect(size(cruiser).x).toBeCloseTo(size(dreadnought).x, 2);
+    expect(size(cruiser).x).toBeGreaterThan(size(dreadnought).x + .006);
     expect(size(cruiser).y).toBeCloseTo(size(dreadnought).y, 1);
     const count = (ship: BuiltShip) => meshes(ship).reduce((n, m) => n + points(m).count / 3, 0);
     expect(count(cruiser)).toBeLessThan(count(dreadnought) * 0.65);
@@ -130,3 +130,4 @@ describe('geth and quarian capital hulls', () => {
     expect(hull.max.x - hull.min.x).toBeGreaterThan(3);
   });
 });
+

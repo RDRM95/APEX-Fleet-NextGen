@@ -33,3 +33,9 @@ The wider catalogue remains intact. Canon-labelled and crossover classes are not
 - Neutral-lit studio renders from actual generated geometry for plan, side and quarter views.
 
 The rendered comparisons normalize each vessel to the same length to expose silhouette differences; the game retains original catalogue lengths. Final live GPU battle visual/performance verification remains a separate release check.
+
+## Second refinement pass
+
+The equal-length shape audit identified the Geth cruiser/dreadnought/frigate as the closest remaining three-class cluster. Their updated shapes keep the same broad machine-organic language but have distinctive shell structures: the dreadnought has a full high mantle, the cruiser has a split cheek and aft saddle, and the frigate has a low shell and swept forked stern. Cerberus line ships gain independent swept cruiser vanes and heavy forward dreadnought armour shoulders/ventral keel. Harbinger gains a fuller aft crown and more distinct outer-limb proportions while keeping the same rig, attack effects and catalogue length. Titan receives additional small, layered dorsal service bays to make the AU capital's human-built scale readable.
+
+The structural profile comparisons are protected by six new regression checks. Existing shape, triangle-budget, colour, marker, attachment, scale and refit tests are retained. The old Geth assertion requiring equal widths is replaced with an explicit class-proportion check, and its 3,200-triangle cruiser ceiling is retained. All alterations are cosmetic, independent procedural geometry and do not introduce imported reference imagery or models.

@@ -191,6 +191,21 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
     b.ports(flank(0.24, 0.004), flank(-0.02, 0.006), 10);
     b.ports(flank(-0.04, -0.008), flank(-0.34, -0.008), 10);
   }
+  if (livery.cerberus) for (const side of [-1,1]) {
+    // Low swept strike vanes: a detached-looking dark channel bounded by an orange seam.
+    add('hullDark',slab([
+      {z:.30,w:.006,top:.004,bottom:.006,x:side*.071,y:-.01},
+      {z:.13,w:.019,top:.014,bottom:.018,x:side*.119,y:-.015},
+      {z:-.09,w:.029,top:.014,bottom:.021,x:side*.155,y:-.025},
+      {z:-.31,w:.02,top:.008,bottom:.012,x:side*.158,y:-.031},
+      {z:-.43,w:.005,top:.004,bottom:.005,x:side*.175,y:-.032},
+    ],.32));
+    add('accent',slab([
+      {z:.17,w:.003,top:.002,bottom:.002,x:side*.11,y:.000},
+      {z:-.08,w:.005,top:.002,bottom:.002,x:side*.154,y:-.009},
+      {z:-.27,w:.003,top:.002,bottom:.002,x:side*.162,y:-.022},
+    ],.3));
+  }
   // The drives, in the outboard housings.
   const nodes: THREE.Vector3[] = [];
   for (const side of [1, -1] as const) {
@@ -387,6 +402,29 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
     }
     for (const f of lows) nodes.push(drive(b, tipPoint([side * across(-0.44, f), c.y0 - 0.008 - 0.006 * depth, -0.5], c), lowR));
   }
+  if (livery.cerberus) for (const side of [-1,1]) {
+    // Heavy forward armour shoulders and an independent ventral spine,
+    // distinct from the Alliance's open twin-keel station plan.
+    add('hullDark',slab([
+      {z:.42,w:.009,top:.009,bottom:.012,x:side*.067,y:-.012},
+      {z:.29,w:.031,top:.027,bottom:.034,x:side*.093,y:-.018},
+      {z:.12,w:.043,top:.032,bottom:.038,x:side*.123,y:-.025},
+      {z:-.07,w:.038,top:.028,bottom:.034,x:side*.145,y:-.021},
+      {z:-.24,w:.008,top:.012,bottom:.016,x:side*.153,y:-.02},
+    ],.36));
+    add('hull',slab([
+      {z:.34,w:.012,top:.008,bottom:.004,x:side*.086,y:.007},
+      {z:.18,w:.026,top:.013,bottom:.005,x:side*.116,y:.008},
+      {z:-.045,w:.025,top:.012,bottom:.005,x:side*.142,y:.009},
+      {z:-.17,w:.007,top:.005,bottom:.004,x:side*.147,y:.006},
+    ],.3));
+  }
+  if (livery.cerberus) add('hullDark',slab([
+    {z:.30,w:.013,top:.015,bottom:.019,y:-.043},
+    {z:.12,w:.027,top:.02,bottom:.038,y:-.06},
+    {z:-.18,w:.034,top:.024,bottom:.045,y:-.06},
+    {z:-.32,w:.012,top:.014,bottom:.02,y:-.045},
+  ],.32));
   fit.extra?.(b);
   const built = assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
   if (fit.name) built.group.name = fit.name;

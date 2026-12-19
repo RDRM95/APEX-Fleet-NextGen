@@ -180,6 +180,14 @@ export function buildApexCapital(variant: Variant): BuiltShip {
       add('hullDark',body([[.11,.008,.009,.011,.018,.145],[.27,.015,.009,.011,.013,.131],[.43,.009,.006,.008,-.002,.103]],side,.22));
       add('accent',body([[.14,.012,.003,.002,.016,.158],[.24,.015,.003,.002,.011,.144],[.34,.007,.002,.002,.008,.127]],side,.21));
       add('hull',body([[-.36,.028,.020,.023,.048,.172],[-.22,.063,.028,.022,.049,.191],[.05,.058,.024,.02,.040,.187],[.18,.025,.014,.012,.027,.172]],side,.45));
+      // Stepped dorsal service bays and inset armour ribs imply supercapital
+      // engineering scale while respecting the original five material batches.
+      for(const z of [-.26,-.155,-.05]){
+        add('hullDark',box(.032,.004,.055,side*.083,.087,z));
+        add('hull',box(.027,.006,.012,side*.083,.091,z-.018));
+        add('hull',box(.027,.006,.012,side*.083,.091,z+.018));
+        add('windows',box(.007,.002,.024,side*.083,.091,z));
+      }
       // Dorsal command data link and inset gantry; geometry stays merged.
       add('hullDark',box(.013,.008,.13,side*.075,.094,-.16));
       add('hull',body([[-.22,.015,.012,.003,.106,.063],[-.10,.018,.019,.008,.106,.063],[.005,.009,.007,.005,.098,.05]],side,.27));

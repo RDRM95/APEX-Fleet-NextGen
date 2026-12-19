@@ -146,7 +146,7 @@ describe('Alliance line hulls', () => {
     expect(dreadnought.engineNodes.length).toBeGreaterThan(cruiser.engineNodes.length);
   });
 
-  it('the Cerberus cruiser and dreadnought are the same hulls in Cerberus colours, with dark strakes and fins added', () => {
+  it('Cerberus retains Alliance engineering ancestry but carries distinct outer armour and fins', () => {
     const pairs = [[buildAllianceCruiser(), buildCerberusCruiser(), 5.6], [buildAllianceDreadnought(), buildCerberusDreadnought(), 9]] as const;
     for (const [alliance, cerberus, length] of pairs) {
       expect(cerberus.lengthUnits).toBe(length);
