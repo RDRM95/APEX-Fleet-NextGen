@@ -27,7 +27,7 @@ export interface SimSnapshot {
   definitions: EffectiveWeapon[];
   /** `SHIP_STRIDE` numbers for each ship, in simulation order. */
   ships: Float64Array;
-  /** `WEAPON_STRIDE` numbers for each weapon of each ship, in the same order. */
+  /** Four doubles per mount, followed by its optional payload in mask order. */
   weapons: Float64Array;
   /** `PROJECTILE_STRIDE` numbers for each projectile. */
   projectiles: Float64Array;
@@ -39,10 +39,26 @@ export interface SimSnapshot {
   events: BattleEvent[];
   /** Every fleet's state, in the simulation's order. */
   fleets: FleetState[];
+  /** Replaced only by player commands and formation changes. */
+  orders: { index: number; command?: ShipState['command']; openingSlot?: Vec3 }[];
+  /** Uncommon piercing rounds can hit several ships. */
+  piercing: { index: number; struck?: string[]; power?: number }[];
 }
 
 export const SHIP_STRIDE = 54;
-export const WEAPON_STRIDE = 18;
+export const WEAPON_STRIDE = 4;
+const HIT = 1, AMMO = 2, BURST = 4, CONTACT = 8;
+const MAX_MOUNT = WEAPON_STRIDE + 1 + 2 + 11;
+
+/** The worker can overwrite a buffer only after its recipient has consumed
+ * and transferred it back. All typed array views still have exact lengths. */
+function storage(buffer: ArrayBuffer | undefined, count: number): Float64Array {
+  return buffer && buffer.byteLength >= count * 8 ? new Float64Array(buffer, 0, count) : new Float64Array(count);
+}
+
+export function snapshotBuffers(s: SimSnapshot): ArrayBuffer[] {
+  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer] as ArrayBuffer[];
+}
 export const PROJECTILE_STRIDE = 15;
 export const MISSILE_STRIDE = 17;
 export const FLASH_STRIDE = 8;
@@ -57,6 +73,9 @@ const flag = (value: number): boolean | undefined => Number.isNaN(value) ? undef
 export class SnapshotEncoder {
   private sentShips = 0;
   private sentEvents = 0;
+  private weaponCount = 0;
+  private readonly commands: ShipState['command'][] = [];
+  private readonly openingSlots: (Vec3 | undefined)[] = [];
   private readonly shipIndex = new Map<string, number>();
   private readonly definitionIndex = new Map<EffectiveWeapon, number>();
 
@@ -69,18 +88,43 @@ export class SnapshotEncoder {
     return index;
   }
 
-  encode(): SimSnapshot {
+  /** Ships are append-only, with a fixed set of mounts for each class. */
+  private register(): void {
+    const ships = this.sim.ships;
+    for (let i = this.sentShips; i < ships.length; i++) {
+      const s = ships[i];
+      this.shipIndex.set(s.id, i);
+      this.weaponCount += s.weapons.length;
+      this.commands.push(s.command);
+      this.openingSlots.push(s.openingSlot);
+    }
+    this.sentShips = ships.length;
+  }
+
+  /** The drawing thread deployed an identical battle. No arrays cross the wire at tick zero. */
+  skipDeployment(): void {
+    this.register();
+    this.sentEvents = this.sim.events.length;
+  }
+
+  encode(recycled?: ArrayBuffer[]): SimSnapshot {
     const sim = this.sim;
     const spawned = sim.ships.slice(this.sentShips);
-    for (let i = this.sentShips; i < sim.ships.length; i++) this.shipIndex.set(sim.ships[i].id, i);
-    this.sentShips = sim.ships.length;
-
-    let weaponCount = 0;
-    for (const ship of sim.ships) weaponCount += ship.weapons.length;
-    const ships = new Float64Array(sim.ships.length * SHIP_STRIDE);
-    const weapons = new Float64Array(weaponCount * WEAPON_STRIDE);
+    this.register();
+    const orders: SimSnapshot['orders'] = [];
+    const ships = storage(recycled?.[0], sim.ships.length * SHIP_STRIDE);
+    // Most mounts have no beam contacts. Grow geometrically on an unusually
+    // busy volley instead of reserving every possible contact for every gun.
+    const initial = this.weaponCount * 5 + MAX_MOUNT;
+    let weapons = storage(recycled?.[1], Math.max(initial, (recycled?.[1]?.byteLength ?? 0) / 8));
     let o = 0, w = 0;
-    for (const s of sim.ships) {
+    for (let index = 0; index < sim.ships.length; index++) {
+      const s = sim.ships[index];
+      if (this.commands[index] !== s.command || this.openingSlots[index] !== s.openingSlot) {
+        this.commands[index] = s.command;
+        this.openingSlots[index] = s.openingSlot;
+        orders.push({ index, command: s.command, openingSlot: s.openingSlot });
+      }
       ships[o++] = s.pos.x; ships[o++] = s.pos.y; ships[o++] = s.pos.z;
       ships[o++] = s.prevPos.x; ships[o++] = s.prevPos.y; ships[o++] = s.prevPos.z;
       ships[o++] = s.vel.x; ships[o++] = s.vel.y; ships[o++] = s.vel.z;
@@ -98,14 +142,33 @@ export class SnapshotEncoder {
       ships[o++] = optional(s.rearming); ships[o++] = optional(s.rearmTimer); ships[o++] = optional(s.stationTimer); ships[o++] = s.aiTimer;
       ships[o++] = s.hangar ? s.hangar.remaining : NaN; ships[o++] = s.hangar ? s.hangar.launchTimer : NaN;
       ships[o++] = s.stats.damageDealt; ships[o++] = s.stats.damageTaken; ships[o++] = s.stats.shotsFired; ships[o++] = s.stats.hits; ships[o++] = s.stats.kills;
-      for (const weapon of s.weapons) {
-        weapons[w++] = weapon.cooldown; weapons[w++] = weapon.facing;
-        weapons[w++] = weapon.beamRemaining; weapons[w++] = this.ref(weapon.beamTargetId); weapons[w++] = Number(weapon.beamHit);
-        weapons[w++] = weapon.beamLocalHit ? weapon.beamLocalHit.x : NaN; weapons[w++] = weapon.beamLocalHit ? weapon.beamLocalHit.y : NaN; weapons[w++] = weapon.beamLocalHit ? weapon.beamLocalHit.z : NaN;
-        weapons[w++] = optional(weapon.beamGlance);
-        weapons[w++] = weapon.beamEnd ? weapon.beamEnd.x : NaN; weapons[w++] = weapon.beamEnd ? weapon.beamEnd.y : NaN; weapons[w++] = weapon.beamEnd ? weapon.beamEnd.z : NaN;
-        weapons[w++] = weapon.beamStart ? weapon.beamStart.x : NaN; weapons[w++] = weapon.beamStart ? weapon.beamStart.y : NaN; weapons[w++] = weapon.beamStart ? weapon.beamStart.z : NaN;
-        weapons[w++] = optional(weapon.ammo); weapons[w++] = optional(weapon.burstLeft); weapons[w++] = weapon.burstRecover;
+      for (let j = 0; j < s.weapons.length; j++) {
+        const weapon = s.weapons[j];
+        if (w + MAX_MOUNT > weapons.length) {
+          const grown = new Float64Array(weapons.length * 2);
+          grown.set(weapons);
+          weapons = grown;
+        }
+        // beamHit and negative remaining/recovery times can outlast an
+        // active beam. Never infer them from an effect's visibility.
+        let mask = weapon.beamHit ? HIT : 0;
+        if (weapon.ammo !== undefined) mask |= AMMO;
+        if (weapon.burstLeft !== undefined || weapon.burstRecover !== 0) mask |= BURST;
+        if (weapon.beamTargetId !== undefined || weapon.beamStart || weapon.beamEnd || weapon.beamLocalHit || weapon.beamGlance !== undefined) mask |= CONTACT;
+        weapons[w++] = weapon.cooldown;
+        weapons[w++] = weapon.facing;
+        weapons[w++] = weapon.beamRemaining;
+        weapons[w++] = mask;
+        if (mask & AMMO) weapons[w++] = weapon.ammo!;
+        if (mask & BURST) { weapons[w++] = optional(weapon.burstLeft); weapons[w++] = weapon.burstRecover; }
+        if (mask & CONTACT) {
+          weapons[w++] = this.ref(weapon.beamTargetId);
+          const hit = weapon.beamLocalHit, end = weapon.beamEnd, start = weapon.beamStart;
+          weapons[w++] = hit?.x ?? NaN; weapons[w++] = hit?.y ?? NaN; weapons[w++] = hit?.z ?? NaN;
+          weapons[w++] = optional(weapon.beamGlance);
+          weapons[w++] = end?.x ?? NaN; weapons[w++] = end?.y ?? NaN; weapons[w++] = end?.z ?? NaN;
+          weapons[w++] = start?.x ?? NaN; weapons[w++] = start?.y ?? NaN; weapons[w++] = start?.z ?? NaN;
+        }
       }
     }
 
@@ -115,16 +178,18 @@ export class SnapshotEncoder {
       if (index === undefined) { index = this.definitionIndex.size; this.definitionIndex.set(weapon, index); definitions.push(weapon); }
       return index;
     };
-    const projectiles = new Float64Array(sim.projectiles.length * PROJECTILE_STRIDE);
+    const projectiles = storage(recycled?.[2], sim.projectiles.length * PROJECTILE_STRIDE);
     o = 0;
+    const piercing: SimSnapshot['piercing'] = [];
     for (const p of sim.projectiles) {
+      if (p.struck || p.power !== undefined) piercing.push({ index: o / PROJECTILE_STRIDE, struck: p.struck, power: p.power });
       projectiles[o++] = p.id; projectiles[o++] = this.ref(p.shooterId); projectiles[o++] = p.side === 'A' ? 0 : 1; projectiles[o++] = definition(p.weapon);
       projectiles[o++] = p.pos.x; projectiles[o++] = p.pos.y; projectiles[o++] = p.pos.z;
       projectiles[o++] = p.prevPos.x; projectiles[o++] = p.prevPos.y; projectiles[o++] = p.prevPos.z;
       projectiles[o++] = p.vel.x; projectiles[o++] = p.vel.y; projectiles[o++] = p.vel.z;
       projectiles[o++] = p.ttl; projectiles[o++] = this.ref(p.intendedTargetId);
     }
-    const missiles = new Float64Array(sim.missiles.length * MISSILE_STRIDE);
+    const missiles = storage(recycled?.[3], sim.missiles.length * MISSILE_STRIDE);
     o = 0;
     for (const m of sim.missiles) {
       missiles[o++] = m.id; missiles[o++] = this.ref(m.shooterId); missiles[o++] = m.side === 'A' ? 0 : 1; missiles[o++] = definition(m.weapon);
@@ -133,7 +198,7 @@ export class SnapshotEncoder {
       missiles[o++] = m.vel.x; missiles[o++] = m.vel.y; missiles[o++] = m.vel.z;
       missiles[o++] = this.ref(m.targetId); missiles[o++] = m.hp; missiles[o++] = m.ttl; missiles[o++] = Number(m.alive);
     }
-    const flashes = new Float64Array(sim.flashes.length * FLASH_STRIDE);
+    const flashes = storage(recycled?.[4], sim.flashes.length * FLASH_STRIDE);
     o = 0;
     for (const f of sim.flashes) {
       flashes[o++] = f.from.x; flashes[o++] = f.from.y; flashes[o++] = f.from.z;
@@ -141,10 +206,10 @@ export class SnapshotEncoder {
       flashes[o++] = f.kind === 'gardian' ? 0 : 1; flashes[o++] = f.ttl;
     }
 
-    if (w !== weapons.length) throw new Error('snapshot: weapon rows do not match WEAPON_STRIDE');
+    weapons = weapons.subarray(0, w);
     const events = sim.events.slice(this.sentEvents);
     this.sentEvents = sim.events.length;
-    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, ships, weapons, projectiles, missiles, flashes, events, fleets: [...sim.fleets.values()] };
+    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, weapons, projectiles, missiles, flashes, events, fleets: [...sim.fleets.values()] };
   }
 }
 
@@ -179,6 +244,11 @@ export class SimMirror {
 
   apply(snapshot: SimSnapshot): void {
     for (const ship of snapshot.spawned) { this.ships.push(ship); this.shipById.set(ship.id, ship); }
+    for (const change of snapshot.orders) {
+      const ship = this.ships[change.index];
+      ship.command = change.command;
+      ship.openingSlot = change.openingSlot;
+    }
     this.definitions.push(...snapshot.definitions);
     this.tick = snapshot.tick; this.time = snapshot.time; this.finished = snapshot.finished; this.result = snapshot.result;
 
@@ -203,7 +273,7 @@ export class SimMirror {
       const remaining = a[o++], launchTimer = a[o++];
       if (s.hangar) { s.hangar.remaining = remaining; s.hangar.launchTimer = launchTimer; }
       s.stats.damageDealt = a[o++]; s.stats.damageTaken = a[o++]; s.stats.shotsFired = a[o++]; s.stats.hits = a[o++]; s.stats.kills = a[o++];
-      for (const weapon of s.weapons) w = this.applyWeapon(weapon, b, w);
+      for (let j = 0; j < s.weapons.length; j++) w = this.applyWeapon(s.weapons[j], b, w);
     }
 
     this.projectiles = resize(this.projectiles, snapshot.projectiles.length / PROJECTILE_STRIDE, newProjectile);
@@ -215,6 +285,12 @@ export class SimMirror {
       item.prevPos.x = p[o++]; item.prevPos.y = p[o++]; item.prevPos.z = p[o++];
       item.vel.x = p[o++]; item.vel.y = p[o++]; item.vel.z = p[o++];
       item.ttl = p[o++]; item.intendedTargetId = this.id(p[o++])!;
+      if (item.struck !== undefined || item.power !== undefined) { item.struck = undefined; item.power = undefined; }
+    }
+    for (const row of snapshot.piercing) {
+      const item = this.projectiles[row.index];
+      item.struck = row.struck;
+      item.power = row.power;
     }
     this.missiles = resize(this.missiles, snapshot.missiles.length / MISSILE_STRIDE, newMissile);
     const m = snapshot.missiles;
@@ -246,12 +322,23 @@ export class SimMirror {
 
   private applyWeapon(weapon: WeaponState, b: Float64Array, w: number): number {
     weapon.cooldown = b[w++]; weapon.facing = b[w++];
-    weapon.beamRemaining = b[w++]; weapon.beamTargetId = this.id(b[w++]); weapon.beamHit = b[w++] !== 0;
-    weapon.beamLocalHit = vector(weapon.beamLocalHit, b[w++], b[w++], b[w++]);
-    weapon.beamGlance = number(b[w++]);
-    weapon.beamEnd = vector(weapon.beamEnd, b[w++], b[w++], b[w++]);
-    weapon.beamStart = vector(weapon.beamStart, b[w++], b[w++], b[w++]);
-    weapon.ammo = number(b[w++]); weapon.burstLeft = number(b[w++]); weapon.burstRecover = b[w++];
+    weapon.beamRemaining = b[w++];
+    const mask = b[w++];
+    weapon.beamHit = !!(mask & HIT);
+    weapon.ammo = mask & AMMO ? b[w++] : undefined;
+    if (mask & BURST) { weapon.burstLeft = number(b[w++]); weapon.burstRecover = b[w++]; }
+    else { weapon.burstLeft = undefined; weapon.burstRecover = 0; }
+    if (mask & CONTACT) {
+      weapon.beamTargetId = this.id(b[w++]);
+      weapon.beamLocalHit = vector(weapon.beamLocalHit, b[w++], b[w++], b[w++]);
+      weapon.beamGlance = number(b[w++]);
+      weapon.beamEnd = vector(weapon.beamEnd, b[w++], b[w++], b[w++]);
+      weapon.beamStart = vector(weapon.beamStart, b[w++], b[w++], b[w++]);
+    } else if (weapon.beamTargetId !== undefined || weapon.beamStart || weapon.beamEnd || weapon.beamLocalHit || weapon.beamGlance !== undefined) {
+      weapon.beamTargetId = undefined;
+      weapon.beamLocalHit = weapon.beamEnd = weapon.beamStart = undefined;
+      weapon.beamGlance = undefined;
+    }
     return w;
   }
 }

@@ -1,12 +1,12 @@
 import { BattleSimulation } from './battle';
 import type { FleetBatteryStatus, PrimaryBatteryStatus } from './fireControl';
-import { SnapshotEncoder, type SimSnapshot } from './snapshot';
+import { snapshotBuffers, SnapshotEncoder, type SimSnapshot } from './snapshot';
 import type { BattleConfig, FleetOrders, ShipOrder } from './types';
 
 /** Messages from the drawing thread to the simulation worker. */
 export type ToWorker =
   | { type: 'start'; config: BattleConfig }
-  | { type: 'advance'; ticks: number; watchShipId?: string }
+  | { type: 'advance'; ticks: number; watchShipId?: string; recycle?: ArrayBuffer[] }
   | { type: 'issueOrders'; fleetId: string; patch: Partial<FleetOrders> }
   | { type: 'releasePrimaryVolley'; fleetId: string }
   | { type: 'orderShipsAttack'; shipIds: string[]; targetId: string }
@@ -37,9 +37,8 @@ export class SimWorkerCore {
     if (message.type === 'start') {
       this.sim = new BattleSimulation(message.config);
       this.encoder = new SnapshotEncoder(this.sim);
-      // The drawing thread deploys the same battle itself to have ships on its first frame, so the deployment is
-      // not sent: encoding it here only marks those ships and events as already known.
-      this.encoder.encode();
+      // Both threads deploy identically. Mark the initial rows known without sending them.
+      this.encoder.skipDeployment();
       return undefined;
     }
     const sim = this.sim, encoder = this.encoder;
@@ -56,7 +55,7 @@ export class SimWorkerCore {
       case 'orderShips': sim.orderShips(message.shipIds, message.order); break;
     }
     return {
-      type: 'snapshot', snapshot: encoder.encode(), advanced,
+      type: 'snapshot', snapshot: encoder.encode(message.type === 'advance' ? message.recycle : undefined), advanced,
       fleetBattery: [...sim.fleets.keys()].map(id => sim.fleetBatteryStatus(id)),
       primaryBattery: (this.watchShipId ? sim.primaryBatteryStatus(this.watchShipId) : undefined) ?? null,
     };
@@ -65,6 +64,5 @@ export class SimWorkerCore {
 
 /** The buffers of an answer that can be handed over instead of copied. */
 export function transferables(message: FromWorker): ArrayBuffer[] {
-  const s = message.snapshot;
-  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer] as ArrayBuffer[];
+  return snapshotBuffers(message.snapshot);
 }

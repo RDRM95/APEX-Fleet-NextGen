@@ -1,7 +1,7 @@
 import { BattleSimulation } from './battle';
 import type { FleetBatteryStatus, PrimaryBatteryStatus } from './fireControl';
 import type { FromWorker, ToWorker } from './simWorkerCore';
-import { SimMirror, SnapshotEncoder } from './snapshot';
+import { SimMirror, snapshotBuffers, SnapshotEncoder } from './snapshot';
 import type { BattleConfig, FleetOrders, ShipOrder } from './types';
 
 /**
@@ -18,11 +18,12 @@ export class RemoteBattle extends SimMirror {
   accumulator = 0;
   private readonly inbox: FromWorker[] = [];
   private pending = false;
+  private recycle?: ArrayBuffer[];
   private readonly fleetBattery = new Map<string, FleetBatteryStatus>();
   private primaryBattery: PrimaryBatteryStatus | null = null;
   private watchShipId?: string;
 
-  constructor(config: BattleConfig, private readonly post: (message: ToWorker) => void, private readonly tickSeconds: number) {
+  constructor(config: BattleConfig, private readonly post: (message: ToWorker, transfer?: ArrayBuffer[]) => void, private readonly tickSeconds: number) {
     super(config);
     // Deploy here as well, without ever stepping, so there are ships to draw on the first frame. Deployment is
     // deterministic, so these are the ships the worker has.
@@ -44,21 +45,29 @@ export class RemoteBattle extends SimMirror {
    */
   advance(seconds: number, spiralLimit: number): number {
     this.accumulator = Math.min(this.accumulator + seconds, spiralLimit + this.tickSeconds);
-    while (this.inbox.length) {
-      const next = this.inbox[0];
-      // An answer to a command applies at once. A stepped answer waits until the picture has used up the tick
-      // before it, then takes as much of the accumulated time as it covers.
+    let due = 0;
+    while (due < this.inbox.length) {
+      const next = this.inbox[due];
       if (next.advanced > 0 && this.accumulator < this.tickSeconds) break;
-      this.inbox.shift();
+      this.accumulator = Math.max(0, this.accumulator - next.advanced * this.tickSeconds);
+      due++;
+    }
+    // Give the worker a head start while we unpack the current frame. Only the previous frame's
+    // buffers may be detached here. Never request another tick while a stepped reply is waiting.
+    if (!this.pending && due === this.inbox.length && !(this.inbox[due - 1]?.snapshot.finished ?? this.finished)) {
+      this.pending = true;
+      const recycle = this.recycle;
+      this.recycle = undefined;
+      this.post({ type: 'advance', ticks: Math.max(1, Math.floor(this.accumulator / this.tickSeconds)), watchShipId: this.watchShipId, recycle }, recycle);
+    }
+    for (let i = 0; i < due; i++) {
+      const next = this.inbox[i];
       this.apply(next.snapshot);
       for (const status of next.fleetBattery) this.fleetBattery.set(status.fleetId, status);
       this.primaryBattery = next.primaryBattery;
-      this.accumulator = Math.max(0, this.accumulator - next.advanced * this.tickSeconds);
+      this.recycle = snapshotBuffers(next.snapshot);
     }
-    if (!this.pending && !this.finished && !this.inbox.some(message => message.advanced > 0)) {
-      this.pending = true;
-      this.post({ type: 'advance', ticks: Math.max(1, Math.floor(this.accumulator / this.tickSeconds)), watchShipId: this.watchShipId });
-    }
+    if (due) this.inbox.splice(0, due);
     return Math.min(1, this.accumulator / this.tickSeconds);
   }
 
