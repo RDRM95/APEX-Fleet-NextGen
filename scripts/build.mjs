@@ -20,7 +20,7 @@ const credits = {
   '@fontsource/ibm-plex-mono': 'Copyright 2017 IBM Corp. All rights reserved.',
 }
 const licenses = await Promise.all(
-  ['three', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/ibm-plex-mono'].map(
+  ['fflate', 'three', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/ibm-plex-mono'].map(
     async (pkg) =>
       [pkg, credits[pkg], await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')]
         .filter(Boolean)

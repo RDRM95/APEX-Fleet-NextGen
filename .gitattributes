@@ -3,3 +3,4 @@
 *.png binary
 *.jpg binary
 *.zip binary
+src/codex/geometry.json -diff

@@ -1,0 +1,502 @@
+{
+  "source": "b2c89f0075f669c968a61e7fabfb5968e25b1810",
+  "refit": "554f083e87fc4960afccea8492dc6ae92015a91e",
+  "results": [
+    {
+      "kind": "dreadnought",
+      "id": "alliance_dreadnought",
+      "sourceTriangles": 3232,
+      "stats": [
+        {
+          "triangles": 14164,
+          "overlap": [
+            0.9956,
+            0.9988,
+            0.9888
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9952,
+            0.9987,
+            0.9975
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.7994,
+            0.8419,
+            0.7613
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "cruiser",
+      "id": "alliance_cruiser",
+      "sourceTriangles": 2496,
+      "stats": [
+        {
+          "triangles": 8578,
+          "overlap": [
+            0.9944,
+            0.9743,
+            0.9823
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9935,
+            0.9996,
+            0.9991
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.9005,
+            0.6983,
+            0.685
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "frigate",
+      "id": "alliance_frigate",
+      "sourceTriangles": 736,
+      "stats": [
+        {
+          "triangles": 10706,
+          "overlap": [
+            0.9926,
+            0.9965,
+            1
+          ]
+        },
+        {
+          "triangles": 736,
+          "overlap": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.9132,
+            0.8472,
+            0.6792
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "carrier",
+      "id": "alliance_carrier",
+      "sourceTriangles": 2024,
+      "stats": [
+        {
+          "triangles": 14720,
+          "overlap": [
+            0.998,
+            0.9971,
+            0.9827
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9998,
+            1,
+            0.9985
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.9275,
+            0.8353,
+            0.8048
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "fighter",
+      "id": "alliance_fighter",
+      "sourceTriangles": 512,
+      "stats": [
+        {
+          "triangles": 2052,
+          "overlap": [
+            0.9969,
+            0.9957,
+            0.992
+          ]
+        },
+        {
+          "triangles": 512,
+          "overlap": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "triangles": 79,
+          "overlap": [
+            0.8136,
+            0.6735,
+            0.6038
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "agincourt",
+      "id": "alliance_agincourt",
+      "sourceTriangles": 7192,
+      "stats": [
+        {
+          "triangles": 13044,
+          "overlap": [
+            0.9978,
+            0.9965,
+            0.9891
+          ]
+        },
+        {
+          "triangles": 1491,
+          "overlap": [
+            0.969,
+            0.9838,
+            0.989
+          ]
+        },
+        {
+          "triangles": 76,
+          "overlap": [
+            0.6963,
+            0.597,
+            0.4835
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "valkyrie",
+      "id": "alliance_valkyrie",
+      "sourceTriangles": 6016,
+      "stats": [
+        {
+          "triangles": 16676,
+          "overlap": [
+            0.998,
+            0.9966,
+            0.9964
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9922,
+            0.9987,
+            0.9903
+          ]
+        },
+        {
+          "triangles": 78,
+          "overlap": [
+            0.784,
+            0.7493,
+            0.7326
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "turian",
+      "id": "turian_cruiser",
+      "sourceTriangles": 1096,
+      "stats": [
+        {
+          "triangles": 8200,
+          "overlap": [
+            0.9996,
+            0.9942,
+            0.9829
+          ]
+        },
+        {
+          "triangles": 1096,
+          "overlap": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.7585,
+            0.7324,
+            0.5754
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "asari",
+      "id": "asari_frigate",
+      "sourceTriangles": 2140,
+      "stats": [
+        {
+          "triangles": 10048,
+          "overlap": [
+            0.9998,
+            0.9997,
+            0.9943
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9994,
+            0.9999,
+            1
+          ]
+        },
+        {
+          "triangles": 77,
+          "overlap": [
+            0.9466,
+            0.9124,
+            0.8434
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "phantom",
+      "id": "cerberus_phantom",
+      "sourceTriangles": 420,
+      "stats": [
+        {
+          "triangles": 4236,
+          "overlap": [
+            0.9998,
+            1,
+            0.9933
+          ]
+        },
+        {
+          "triangles": 420,
+          "overlap": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.9878,
+            0.9143,
+            0.7832
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "geth",
+      "id": "geth_dreadnought",
+      "sourceTriangles": 4964,
+      "stats": [
+        {
+          "triangles": 22508,
+          "overlap": [
+            0.997,
+            0.9982,
+            1
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9851,
+            0.9707,
+            0.9761
+          ]
+        },
+        {
+          "triangles": 70,
+          "overlap": [
+            0.794,
+            0.7501,
+            0.7718
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "reaper",
+      "id": "reaper_capital",
+      "sourceTriangles": 13788,
+      "stats": [
+        {
+          "triangles": 21515,
+          "overlap": [
+            0.9995,
+            1,
+            0.9959
+          ]
+        },
+        {
+          "triangles": 1130,
+          "overlap": [
+            0.8541,
+            0.8681,
+            0.9189
+          ]
+        },
+        {
+          "triangles": 79,
+          "overlap": [
+            0.5039,
+            0.6738,
+            0.5096
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "harbinger",
+      "id": "harbinger",
+      "sourceTriangles": 15216,
+      "stats": [
+        {
+          "triangles": 23157,
+          "overlap": [
+            0.9996,
+            0.9997,
+            0.9998
+          ]
+        },
+        {
+          "triangles": 1485,
+          "overlap": [
+            0.7916,
+            0.7867,
+            0.9216
+          ]
+        },
+        {
+          "triangles": 70,
+          "overlap": [
+            0.5698,
+            0.53,
+            0.4568
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "destroyer",
+      "id": "reaper_destroyer",
+      "sourceTriangles": 10720,
+      "stats": [
+        {
+          "triangles": 17792,
+          "overlap": [
+            0.9996,
+            1,
+            0.9988
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.8516,
+            0.889,
+            0.9668
+          ]
+        },
+        {
+          "triangles": 80,
+          "overlap": [
+            0.6637,
+            0.6507,
+            0.3453
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "oculus",
+      "id": "reaper_oculus",
+      "sourceTriangles": 2600,
+      "stats": [
+        {
+          "triangles": 2960,
+          "overlap": [
+            0.9955,
+            0.9945,
+            1
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.997,
+            0.9971,
+            1
+          ]
+        },
+        {
+          "triangles": 68,
+          "overlap": [
+            0.7632,
+            0.742,
+            0.7419
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "collector",
+      "id": "collector_cruiser",
+      "sourceTriangles": 3132,
+      "stats": [
+        {
+          "triangles": 12960,
+          "overlap": [
+            0.9926,
+            0.9928,
+            0.9807
+          ]
+        },
+        {
+          "triangles": 1496,
+          "overlap": [
+            0.9901,
+            0.9896,
+            0.9458
+          ]
+        },
+        {
+          "triangles": 41,
+          "overlap": [
+            0.5189,
+            0.7687,
+            0.3333
+          ]
+        }
+      ]
+    }
+  ]
+}
