@@ -3,6 +3,7 @@ import type { BuiltShip } from '../ships/types';
 import type { RefitKit } from './kit';
 import { Contours, Inlay, type Face, type Patch } from './contours';
 import { wingTrim } from './wings';
+import { fitCoalition } from './coalition';
 
 /** Colour is a yard choice. The families use different parts, too. Curved
  * shells carry inlaid vanes, heavy industrial hulls carry external shutter
@@ -247,8 +248,7 @@ export function serviceRuns(id: string, ship: BuiltShip, k: RefitKit, fighter: b
   }
   const size = fighter ? 1.45 : ship.lengthUnits <= 4 ? 1.13 : ship.lengthUnits > 19 ? 0.84 : 1;
   if (wing) wing.write(k);
-  let triangles = wing?.triangles ?? 0;
-  let pairs = wing ? 2 : 0;
+  let { triangles, pairs } = fitCoalition(id, contours, k) ?? { triangles: wing?.triangles ?? 0, pairs: wing ? 2 : 0 };
   // Interleave surfaces so even highly curved shells have a finished keel.
   for (let j = 0; j < Math.max(deck.length, side.length, keel.length); j++) {
     for (const [face, pattern, lane] of runs) {
