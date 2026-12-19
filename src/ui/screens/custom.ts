@@ -1,5 +1,5 @@
 import { portrait } from '../portraits';
-import { battleSizes, deploymentSummary, fleetPreset, type FleetSetup as Setup } from './fleetSize';
+import { battleSizes, deploymentSummary, fleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
@@ -155,10 +155,28 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   const sidePoints = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + points(f.counts, f.faction), 0);
 
   const report = el('div', { class: 'deployment-count', 'data-action': 'deployment-count', role: 'status' });
+  // A preset choice must never rewrite a custom or saved scenario on entry.
+  // Once loaded, both controls edit the same timeline until a different mode takes over.
+  let loadedFromBar: Setup | undefined;
+  const linkedToTimeline = () => loadedFromBar === input &&
+    (input.rulesId === 'strict_lore' || input.rulesId === 'canon_me3');
+  const modeLabel = el('span');
+  const modeSelect = el('select', {
+    'data-action': 'fleet-preset-rules',
+    onchange: () => {
+      if (!linkedToTimeline()) return;
+      input.rulesId = modeSelect.value;
+      rosterNotice = '';
+      render();
+    },
+  }, [
+    el('option', { value: 'strict_lore' }, 'Strict Lore'),
+    el('option', { value: 'canon_me3' }, 'Canon ME3 · Balanced'),
+  ]);
   const presets = el('section', { class: 'fleet-scale', 'aria-label': 'Fleet size presets' }, [
-    el('div', {class:'deployment-title'}, [
+    el('div', { class: 'deployment-title' }, [
       el('b', {}, 'Alliance vs Reapers'),
-      el('small', {}, 'Canon ME3 · Replace both fleets'),
+      el('label', { class: 'preset-mode' }, [modeLabel, modeSelect]),
     ]),
     el('div', { class: 'deployment-buttons' }, battleSizes.map((size) => {
       const n = formatCount(size);
@@ -167,7 +185,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         title: 'Load ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
         onclick: () => {
           presetLoaded = true;
-          input = fleetPreset(input, size);
+          input = fleetPreset(input, size, modeSelect.value as FleetPresetRules);
+          loadedFromBar = input;
           rosterNotice = '';
           body.querySelectorAll('.grid3 > *').forEach(node => { node.scrollTop = 0; });
           render();
@@ -260,6 +279,12 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       ? input.location : input.environment;
     const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
+    const linked = linkedToTimeline();
+    if (linked) modeSelect.value = input.rulesId;
+    modeLabel.textContent = linked ? 'Battle rules' : 'Next preset';
+    modeSelect.title = linked
+      ? 'Switch the current timeline. Strict Lore removes incompatible hulls.'
+      : 'Choose rules for the next size button. Loading a size replaces both fleets and all waves.';
     updateReport();
     const rf = input.reinforcementFaction ?? input.sideB.faction;
     body.replaceChildren(

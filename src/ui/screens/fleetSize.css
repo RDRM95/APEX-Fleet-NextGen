@@ -23,6 +23,21 @@
 .fleet-scale .deployment-title b {
   color: var(--cyan);
 }
+.fleet-scale .preset-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25em .65em;
+  color: var(--text-dim);
+  font: 500 clamp(11px, .82cqw, 17px) / 1.2 var(--sans);
+  margin-top: .3em;
+}
+.fleet-scale .preset-mode select {
+  padding: .38em .35em;
+  border-radius: 3px;
+  font: inherit;
+  color: var(--cyan);
+}
 .fleet-scale .deployment-buttons {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -50,7 +65,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-@container (max-width: 900px) {
+@container (max-width: 960px) {
   .screen .fleet-scale {
     grid-template-columns: 1fr 1fr;
     gap: .5rem;
@@ -64,6 +79,7 @@
   .screen .deployment-buttons .btn { padding-block: .4em; }
   .deployment-buttons small { display: none; }
   .fleet-scale b { font-size: 15px; }
+  .fleet-scale .preset-mode select { font-size: 11px; }
 }
 /* Keep both fleets and the conditions column on the same row whenever
    desktop mode gives them independent scrolling. */

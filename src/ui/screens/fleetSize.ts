@@ -2,16 +2,17 @@ import { countsForFaction, type CustomBattleInput } from '@/scenarios';
 import type { LocationId } from '@/rendering/locations';
 
 export type FleetSetup = CustomBattleInput & { location?: LocationId };
+export type FleetPresetRules = 'strict_lore' | 'canon_me3';
 export const battleSizes = [128, 1024, 2048] as const;
 
 /** Sandbox force mixes, not historical fleet counts. The line ships have
  * no hangars. An explicit zero also wins over Settings → Oculus swarms. */
-export function fleetPreset(input: FleetSetup, perSide: number): FleetSetup {
+export function fleetPreset(input: FleetSetup, perSide: number, rulesId: FleetPresetRules = 'strict_lore'): FleetSetup {
   const groups = perSide / 32;
   if (!Number.isSafeInteger(perSide) || !Number.isInteger(groups) || groups < 1)
     throw Error('The balanced headcount presets use groups of 32 vessels.');
   return {
-    ...input, rulesId: 'canon_me3', rosterMode: 'mass_effect',
+    ...input, rulesId, rosterMode: 'mass_effect',
     sideA: {
       faction: 'alliance', name: 'Alliance battle line', formation: 'line_abreast', arrivalTime: 0,
       counts: { alliance_dreadnought: groups * 4, alliance_cruiser: groups * 11, alliance_frigate: groups * 17 },

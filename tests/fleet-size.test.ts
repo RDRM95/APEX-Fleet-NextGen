@@ -17,9 +17,10 @@ const custom: FleetSetup = {
 describe('Fleet builder deployment sizes', () => {
   it.each(battleSizes)('deploys exactly %i real ships on each side immediately', (size) => {
     const input = fleetPreset(custom, size);
-    expect(input).toMatchObject({ location: 'dark_space', seed: 1729, startingDistanceKm: 76, rulesId: 'canon_me3' });
+    expect(input).toMatchObject({ location: 'dark_space', seed: 1729, startingDistanceKm: 76, rulesId: 'strict_lore' });
     expect(deploymentSummary(input)).toEqual({ starting: 2 * size, later: 0, total: 2 * size, classes: 5 });
     const cfg = withOculus(buildCustomBattle(input), 'swarm');
+    expect(cfg.rules).toMatchObject({ id: 'strict_lore', strictLore: true });
     expect(cfg.fleets).toHaveLength(2);
     const sim = new BattleSimulation(cfg);
     for (const side of ['A', 'B']) expect(sim.ships.filter(s => s.alive && s.side === side)).toHaveLength(size);
@@ -29,6 +30,17 @@ describe('Fleet builder deployment sizes', () => {
     sim.step();
     expect(sim.ships).toHaveLength(2 * size);
   });
+  it.each(battleSizes)('offers the same %i per side in balanced Canon ME3', (size) => {
+    const balanced = fleetPreset(custom, size, 'canon_me3');
+    const strict = fleetPreset(custom, size);
+    expect(balanced).toEqual({ ...strict, rulesId: 'canon_me3' });
+    const cfg = withOculus(buildCustomBattle(balanced), 'swarm');
+    expect(cfg.rules.id).toBe('canon_me3');
+    expect(cfg.rules.strictLore).toBeFalsy();
+    const sim = new BattleSimulation(cfg);
+    for (const side of ['A', 'B']) expect(sim.ships.filter(s => s.alive && s.side === side)).toHaveLength(size);
+  });
+
   it('distinguishes hulls and classes, counts extra fleets once, and skips disabled waves', () => {
     expect(deploymentSummary(custom)).toEqual({ starting: 6, later: 16, total: 22, classes: 4 });
     expect(deploymentSummary({ ...custom, reinforcementTime: 0 })).toEqual({ starting: 6, later: 7, total: 13, classes: 3 });
