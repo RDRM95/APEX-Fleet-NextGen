@@ -134,7 +134,6 @@ small,
 .options label,
 .builder > .row label,
 .location span,
-.yard-picker span,
 .tag {
   text-transform: uppercase;
   font: 500 0.77rem var(--mono);
@@ -436,12 +435,115 @@ aside {
 .location span {
   font-size: 0.72rem;
 }
-.yard h1 {
-  font-size: 4.55vw;
+.yard-design {
+  color: var(--blue);
+  font-size: 0.86rem;
 }
-.yard {
+#ui .yard h1 {
+  font-size: min(4.55vw, 8vh);
+}
+#ui .yard {
   top: 47%;
+  max-height: min(68vh, 100vh - 13rem);
+  overflow: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #67829b #0f1624;
 }
+#ui.menu.expanded-yard {
+  background: linear-gradient(0deg, #020810e6, transparent 23%, transparent 79%, #0308139e);
+}
+.expanded-yard .yard {
+  display: none;
+}
+#yard-frame {
+  position: absolute;
+  inset: max(18vh, 7.5rem) 3vw max(16vh, 5.7rem) 42vw;
+}
+.expanded-yard #yard-frame {
+  left: 3vw;
+}
+.yard-hint {
+  position: absolute;
+  top: calc(clamp(68px, 10vh, 125px) + 0.6rem);
+  right: var(--pad);
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.yard-hint small {
+  padding-right: 0.45rem;
+  color: #e1e9f9;
+  text-shadow:
+    0 1px 3px #061426,
+    0 0 5px #061426;
+}
+.yard-hint button {
+  background: #071626cb;
+  border: var(--line);
+  height: 2.35rem;
+  border-radius: 0;
+
+  color: var(--blue);
+  padding-inline: 0.5em;
+}
+.yard-hint button:hover {
+  color: var(--gold);
+}
+.yard-dock {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: 5vh;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  border-top: var(--line);
+  padding-top: 1rem;
+}
+.yard-tools,
+.yard-tools > div {
+  display: flex;
+  align-items: center;
+}
+.yard-tools {
+  gap: 0.7rem;
+}
+.yard-tools > div {
+  background: #091626cc;
+  border: var(--line);
+}
+.yard-tools button,
+.yard-hint button {
+  text-transform: uppercase;
+  font: 500 1.08rem var(--head);
+  letter-spacing: 0.085em;
+}
+.yard-tools button {
+  height: 2.55rem;
+  padding: 0 0.8rem;
+}
+.yard-tools button:hover {
+  background: #283c52de;
+}
+.yard-tools [aria-pressed='true'] {
+  color: var(--gold);
+  background: #44311ca8;
+  box-shadow: inset 0 -2px var(--gold);
+}
+.yard-tools [data-action='yard-minus'],
+.yard-tools [data-action='yard-plus'] {
+  font: 500 1.2rem var(--mono);
+  color: var(--blue);
+}
+#yard-zoom {
+  font: 500 0.87rem var(--mono);
+  min-width: 3.5em;
+  text-align: center;
+}
+
 .specs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -458,17 +560,70 @@ aside {
   font: 500 1.48rem var(--head);
 }
 .yard-picker {
-  position: absolute;
-  left: var(--pad);
-  bottom: 6vh;
-  gap: 0.66em;
+  gap: 0.5rem;
 }
 .yard-picker select {
-  width: 17em;
+  width: clamp(11em, 17vw, 17em);
 }
-.yard-picker span {
-  margin-left: 1em;
+@media (max-width: 1150px) {
+  .yard-tools {
+    gap: 0.4rem;
+  }
+  .yard-tools button {
+    padding-inline: 0.55rem;
+  }
 }
+@media (max-width: 840px) {
+  .yard-tools button {
+    padding-inline: 0.4rem;
+  }
+  .yard-picker {
+    gap: 0.1rem;
+  }
+  .yard-picker select {
+    width: 10.5em;
+  }
+  #ui.menu:has(.yard) header {
+    gap: 0.7rem;
+  }
+  #ui.menu:has(.yard) .brand span {
+    display: none;
+  }
+}
+@media (max-height: 530px) and (min-aspect-ratio: 11/10) {
+  #ui .yard {
+    top: 51%;
+    max-height: calc(100vh - 11.5rem);
+  }
+  .yard-dock {
+    bottom: 2vh;
+    padding-top: 0.5rem;
+  }
+  .yard .specs {
+    gap: 0.55rem;
+    margin: 0.8rem 0;
+    padding: 0.8rem 0;
+  }
+  .yard .specs strong {
+    font-size: 1.28rem;
+  }
+  #ui .yard p {
+    font-size: 1rem;
+  }
+  .yard-hint {
+    top: 69px;
+  }
+  .yard-hint button {
+    padding-block: 0.4em;
+  }
+  .yard-hint small {
+    display: none;
+  }
+  #yard-frame {
+    inset: 92px 3vw 4.8rem 42vw;
+  }
+}
+
 .builder {
   max-height: 84vh;
   overflow: auto;
@@ -677,7 +832,6 @@ aside {
     width: 92vw;
   }
   .scenarios > .caption,
-  .yard-picker span,
   .location,
   .tile small {
     display: none;
@@ -717,8 +871,94 @@ aside {
   .fleet-list small {
     display: none;
   }
+  #ui.menu:has(.yard) {
+    background: linear-gradient(0deg, #020810 1%, #020810da 46%, transparent 66%, #0308139e);
+  }
+  #ui.menu.expanded-yard {
+    background: linear-gradient(0deg, #020810e6, transparent 24%, transparent 80%, #0308139e);
+  }
+  #ui .yard {
+    top: 52vh;
+    max-height: calc(48vh - 4.9rem);
+  }
+  #ui .yard h1 {
+    font-size: min(7.6vw, 4.3vh);
+  }
+  #ui .yard .eyebrow,
+  #ui .yard .caption {
+    font-size: 0.72rem;
+  }
+  #ui .yard p {
+    max-width: 100%;
+  }
+  #ui .yard .specs {
+    max-width: none;
+  }
+  .yard-dock {
+    bottom: 1.8vh;
+    padding-top: 0.5rem;
+  }
+  .yard-hint {
+    top: 90px;
+  }
+  .yard-hint small {
+    display: none;
+  }
+  .yard-tools {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 50vh;
+    gap: 0.3rem;
+  }
+  .yard-tools button {
+    font-size: 0.94rem;
+    padding-inline: 0.5rem;
+  }
+  #yard-frame {
+    inset: 8.2rem 4vw calc(50vh + 3rem);
+  }
+  .expanded-yard #yard-frame {
+    bottom: 8rem;
+    left: 4vw;
+  }
+  .expanded-yard .yard-tools {
+    bottom: 6rem;
+  }
   .yard-picker {
-    bottom: 3vh;
+    width: 100%;
+  }
+  .yard-picker select {
+    width: 100%;
+  }
+  .yard-picker .tool {
+    padding-inline: 1rem;
+  }
+  @media (max-width: 500px) {
+    .yard-tools {
+      width: 92%;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .yard-tools button {
+      height: 2.2rem;
+      padding-inline: 0.73rem;
+    }
+    #yard-frame {
+      bottom: calc(50vh + 5.6rem);
+    }
+    .expanded-yard #yard-frame {
+      bottom: 11rem;
+    }
+    .yard-views {
+      min-width: 100%;
+    }
+    .yard-views button {
+      flex: 1;
+    }
+    .yard-picker .tool {
+      padding-inline: 0.5rem;
+    }
   }
   .specs {
     margin: 0.7em 0;

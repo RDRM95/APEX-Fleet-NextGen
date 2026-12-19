@@ -1,7 +1,7 @@
 import './style.css'
 import './battle.css'
 import { Trial } from './trial'
-import { Stage, views, type Scale, type View } from './stage'
+import { Stage, views, yardViews, type Scale, type View } from './stage'
 import { Scope } from './scope'
 import { Overlay } from './overlay'
 import { Sound } from './sound'
@@ -49,6 +49,7 @@ let game: Session | null = null,
   model: Kind = 'dreadnought',
   modal = '',
   hidden = false
+let expandedYard = false
 let moving = false,
   height = 0,
   marker: Vec | null = null,
@@ -90,10 +91,52 @@ function resize() {
   stage.resize(prefs.quality)
   stage.showGrid = prefs.grid
   overlay.resize()
+  if (page === 'shipyard' && !game) stage.yardFrame = el('yard-frame').getBoundingClientRect()
+}
+function refreshYard() {
+  ui.classList.toggle('expanded-yard', expandedYard)
+  stage.yardFrame = el('yard-frame').getBoundingClientRect()
+  ui.querySelector<HTMLElement>('[data-action=yard-expand]')!.innerHTML = expandedYard
+    ? icon('regroup') + ' Details'
+    : icon('full') + ' Expand'
+  const spin = ui.querySelector<HTMLButtonElement>('[data-action=yard-spin]')!
+  spin.setAttribute('aria-pressed', String(stage.yardSpin))
+  spin.innerHTML = icon(stage.yardSpin ? 'pause' : 'play') + ' Spin'
+  for (const v of yardViews) {
+    ui.querySelector(`[data-action=yard-${v}]`)!.setAttribute('aria-pressed', String(stage.yardView === v))
+  }
+  yardZoom(1)
+}
+function yardZoom(factor: number) {
+  stage.yardScale = Math.max(0.33, Math.min(3, stage.yardScale * factor))
+  el('yard-zoom').textContent = Math.round(100 * stage.yardScale) + '%'
+  ui.querySelector<HTMLButtonElement>('[data-action=yard-minus]')!.disabled = stage.yardScale <= 0.33
+  ui.querySelector<HTMLButtonElement>('[data-action=yard-plus]')!.disabled = stage.yardScale >= 3
+}
+function inspect(action: string) {
+  const view = yardViews.find((v) => v === action)
+  if (action === 'plus' || action === 'minus') {
+    yardZoom(action === 'plus' ? 1.2 : 1 / 1.2)
+    return
+  }
+  if (action === 'photo') {
+    photo = true
+    return
+  }
+  if (action === 'expand') expandedYard = !expandedYard
+  else if (action === 'spin') {
+    stage.yardSpin = !stage.yardSpin
+    stage.yardView = null
+  } else if (view || action === 'reset') stage.setYardView(view ?? null, model)
+  refreshYard()
 }
 function menu(p: Page) {
   if (trial) stopTrial()
   if (game) record()
+  if (p === 'shipyard' && (game || page !== p)) {
+    expandedYard = false
+    stage.setYardView(null, model)
+  }
   game = null
   page = p
   orbit.dataset.scene = config.scenario
@@ -114,6 +157,13 @@ function menu(p: Page) {
         ? yardMenu(model, config)
         : builderMenu(config, custom))
   if (page === 'builder') totals()
+  if (page === 'shipyard') refreshYard()
+}
+function inspectModel(kind: Kind) {
+  model = kind
+  if (stage.yardSpin || stage.yardView) stage.setYardView(stage.yardView, kind)
+  else stage.yardScale = 1
+  menu('shipyard')
 }
 function totals() {
   const count = [0, 0]
@@ -360,6 +410,10 @@ function action(id: string) {
   if (trial) return
   const s = game
   sound.ui('select')
+  if (id.startsWith('yard-') && page === 'shipyard' && !s) {
+    inspect(id.slice(5))
+    return
+  }
   if (id.startsWith('theatre-')) {
     config.scenario = id.slice(8) as Config['scenario']
     menu('operations')
@@ -388,9 +442,7 @@ function action(id: string) {
       break
     case 'prev':
     case 'next':
-      model = roster[(roster.indexOf(model) + (id === 'next' ? 1 : -1) + roster.length) % roster.length]
-      stage.yardScale = 1
-      menu('shipyard')
+      inspectModel(roster[(roster.indexOf(model) + (id === 'next' ? 1 : -1) + roster.length) % roster.length])
       break
     case 'deploy':
       if (page === 'builder') {
@@ -575,9 +627,7 @@ document.addEventListener('change', (e) => {
       config.count = +v
       break
     case 'model':
-      model = v as Kind
-      stage.yardScale = 1
-      menu('shipyard')
+      inspectModel(v as Kind)
       break
     case 'speed':
       if (game) game.speed = +v
@@ -670,8 +720,10 @@ function pointerEvents() {
     pointer.moved = true
     if (!game) {
       if (page === 'shipyard') {
-        stage.yardAngle += dx * 0.008
-        stage.yardTilt = Math.max(-1.56, Math.min(1.56, stage.yardTilt + dy * 0.008))
+        const changesView = stage.yardSpin || stage.yardView
+        stage.yardSpin = false
+        stage.turnYard(dx * 0.008, dy * 0.008)
+        if (changesView) refreshYard()
       }
     } else if (stage.tactical && pointer.button === 0 && !moving) {
       overlay.box = { x: pointer.x, y: pointer.y, w, h }
@@ -708,8 +760,7 @@ function pointerEvents() {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    if (!game && page === 'shipyard')
-      stage.yardScale = Math.max(0.33, Math.min(1.85, stage.yardScale * Math.exp(-e.deltaY * 0.001)))
+    if (!game && page === 'shipyard') yardZoom(Math.exp(-e.deltaY * 0.001))
     if (!game) return
     if (moving) {
       height = Math.max(-24, Math.min(24, height - Math.sign(e.deltaY) * 0.5))
@@ -732,6 +783,7 @@ function keyboard() {
       else if (moving) cancelMove()
       else if (s && !el('advanced').hidden) el('advanced').hidden = true
       else if (s) action('menu')
+      else if (page === 'shipyard' && expandedYard) inspect('expand')
       else menu('operations')
       return
     }
@@ -770,8 +822,15 @@ function keyboard() {
         action('deploy')
         view('Plot')
       }
-      if (page === 'shipyard' && code.startsWith('Arrow')) action(code === 'ArrowLeft' ? 'prev' : 'next')
-      else if (code === 'Enter' && !e.repeat)
+      if (page === 'shipyard') {
+        if (code.startsWith('Arrow')) action(code === 'ArrowLeft' ? 'prev' : 'next')
+        if (code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+          e.preventDefault()
+          if (!e.repeat) inspect('spin')
+        }
+        if (/^Digit[1-5]$/.test(code) && !e.repeat) inspect(yardViews[Number(code[5]) - 1])
+        if (code === 'Equal' || code === 'Minus') inspect(code === 'Equal' ? 'plus' : 'minus')
+      } else if (code === 'Enter' && !e.repeat)
         ui.querySelector<HTMLButtonElement>('[data-action=deploy]')?.click()
       return
     }
@@ -873,7 +932,8 @@ function paintFrame(now: number) {
   if (photo) stage.resize('ultra')
   if (!s) {
     if (photo || page === 'shipyard' || !stage.software) {
-      stage.showcase(elapsed, config.scenario, page === 'shipyard' ? model : null)
+      if (page === 'shipyard' && stage.yardSpin && !modal) stage.turnYard(0.065 * dt, 0)
+      stage.showcase(elapsed, config.scenario, page === 'shipyard' ? model : null, photo)
       if (!stage.software) {
         graphicsReady = true
         orbit.hidden = true

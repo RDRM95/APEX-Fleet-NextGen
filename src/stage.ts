@@ -5,10 +5,13 @@ import { DT } from './sim'
 import { Bridge } from './bridge'
 import { Effects } from './effects'
 import { sideOf } from './catalog'
+import { hullDimensions } from './codex/catalogue'
 import type { Ship, Simulation, Config, Kind, Vec } from './types'
 
 export const views = ['Tactical', 'Follow', 'Bridge', 'Director', 'Free', 'Plot'] as const
 export type View = (typeof views)[number]
+export const yardViews = ['quarter', 'top', 'side', 'bow', 'stern'] as const
+export type YardView = (typeof yardViews)[number]
 export type Scale = 'native' | 'ultra' | 'balanced' | 'eco'
 const orbit = new T.Vector3(),
   right = new T.Vector3(),
@@ -82,9 +85,75 @@ export class Stage {
   yaw = 0
   pitch = 0
   zoom = 1
-  yardAngle = 0
-  yardTilt = 0
+  yardView: YardView | null = null
+  yardSpin = true
   yardScale = 1
+  yardFrame?: DOMRect
+  private yardAngle = 0
+  private yardTilt = 0.34
+  private inspection = new T.PerspectiveCamera()
+  private yardRotation = new T.Euler()
+
+  setYardView(view: YardView | null, kind: Kind) {
+    this.yardView = view
+    this.yardSpin = view === null
+    this.yardScale = 1
+    const angles: Record<YardView, [number, number]> = {
+      quarter: [sideOf(kind) ? 2.22 : 0.96, 0.34],
+      top: [0, pi / 2],
+      side: [pi / 2, 0],
+      bow: [pi, 0],
+      stern: [0, 0],
+    }
+    const [angle, tilt] = angles[view ?? 'quarter']
+    this.yardAngle = angle
+    this.yardTilt = tilt
+  }
+  turnYard(dx: number, dy: number) {
+    this.yardView = null
+    this.yardAngle += dx
+    this.yardTilt = clamp(this.yardTilt + dy, -pi / 2, pi / 2)
+  }
+  private frameHull(kind: Kind, photo: boolean) {
+    const frame = photo ? undefined : this.yardFrame
+    const [beam, depth] = hullDimensions[kind]
+    const end = this.yardView === 'bow' || this.yardView === 'stern'
+    const top = this.yardView === 'top'
+    const side = this.yardView === 'side'
+    // Keep the base framing stable during rotation. End views fit the smaller
+    // cross-section so the engines and bow can be inspected at native scale.
+    const span = top || end ? beam : side ? 1 : Math.hypot(1, beam)
+    const rise = top
+      ? 1
+      : end || side
+        ? depth
+        : Math.abs(Math.sin(this.yardTilt)) * span + Math.cos(this.yardTilt) * depth
+    const width = frame?.width || innerWidth
+    const height = frame?.height || innerHeight
+    const x = (frame?.x ?? 0) + width / 2
+    const y = (frame?.y ?? 0) + height / 2
+    const length = Math.min(width / span, height / rise) * (end ? 0.75 : 0.86) * this.yardScale
+    // Project the ship directly down its inspection axis. Moving the projection
+    // centre instead of the mesh keeps the two sides symmetric in a bow view.
+    const view = this.inspection,
+      distance = 2.75
+    view.position.copy(this.camera.position).setLength(distance)
+    view.quaternion.copy(this.camera.quaternion)
+    view.fov = T.MathUtils.radToDeg(2 * Math.atan(innerHeight / (2 * distance * length)))
+    view.setViewOffset(
+      innerWidth,
+      innerHeight,
+      innerWidth / 2 - x,
+      innerHeight / 2 - y,
+      innerWidth,
+      innerHeight,
+    )
+    view.updateMatrixWorld()
+    q.copy(view.quaternion).multiply(
+      this.displayed.setFromEuler(this.yardRotation.set(this.yardTilt, this.yardAngle, 0, 'XYZ')),
+    )
+    return view
+  }
   quality: Scale = 'native'
   showGrid = true
   private floor: T.GridHelper
@@ -188,16 +257,26 @@ export class Stage {
     if (!hit || hit.length() > 110) return null
     return hit
   }
-  private begin(time: number, scenario: Config['scenario'], sim: Simulation | null) {
+  private begin(
+    time: number,
+    scenario: Config['scenario'],
+    sim: Simulation | null,
+    modelCamera = this.camera,
+  ) {
     const c = this.camera
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     this.floor.visible = !!sim && this.mode === 'Tactical' && this.showGrid
     this.sky.update(c, time, scenario, !sim)
     this.fx.begin(sim, time)
-    this.fleet.begin(c, time, this.quality === 'eco' ? 0.55 : this.quality === 'ultra' ? 1.5 : 1, scenario)
+    this.fleet.begin(
+      modelCamera,
+      time,
+      this.quality === 'eco' ? 0.55 : this.quality === 'ultra' ? 1.5 : 1,
+      scenario,
+    )
   }
-  private draw(bridge = false) {
+  private draw(bridge = false, modelCamera = this.camera) {
     this.fleet.end()
     this.fx.end()
     const r = this.renderer
@@ -205,13 +284,13 @@ export class Stage {
     r.clear()
     r.render(this.sky.scene, this.camera)
     r.clearDepth()
-    r.render(this.scene, this.camera)
+    r.render(this.scene, modelCamera)
     if (bridge && this.bridge) {
       r.clearDepth()
       r.render(this.bridge.scene, this.bridge.camera)
     }
   }
-  showcase(time: number, scenario: Config['scenario'], yard: Kind | null) {
+  showcase(time: number, scenario: Config['scenario'], yard: Kind | null, photo = false) {
     const c = this.camera
     c.clearViewOffset()
     c.near = 0.002
@@ -219,6 +298,16 @@ export class Stage {
     c.up.copy(up)
     c.position.set(-0.74, 0.45, 1.27)
     c.lookAt(0, 0, 0)
+    if (yard) {
+      const inspection = this.frameHull(yard, photo)
+      this.begin(time, scenario, null, inspection)
+      // The simulation origin follows the design axis. Orbit the physical
+      // centre instead, keeping an asymmetric hull inside its end view.
+      const centre = local.set(0, -hullDimensions[yard][2], 0).applyQuaternion(q)
+      this.fleet.draw(yard, centre, q, 1, 0, 1, 0.32, true)
+      this.draw(false, inspection)
+      return
+    }
     const wide = c.aspect > 1.1
     // Maintain the sunrise's bearing. Offset the ship in the image plane.
     const base = local.set(0, 0, 0)
@@ -228,36 +317,24 @@ export class Stage {
     base.addScaledVector(dir, wide ? 0.028 + 0.007 * Math.sin(time * 0.32) : 0.155)
     const size = wide ? Math.min(1.18, c.aspect / 1.78) : 0.75 * c.aspect
     this.begin(time, scenario, null)
-    if (yard) {
-      q.setFromEuler(
-        new T.Euler(this.yardTilt, this.yardAngle + (sideOf(yard) ? 2.2 : 0.42) + 0.065 * time, 0, 'YXZ'),
-      )
-      this.fleet.draw(yard, base, q, 0.79 * size * this.yardScale, 0, 1, 0.32, true)
-    } else {
-      // Escort flypast. Positions are staged in camera basis at different depths.
-      const hero = scenario === 'veil' ? 'phantom' : scenario === 'palaven' ? 'turian' : 'dreadnought'
-      q.setFromEuler(
-        new T.Euler(
-          0.065,
-          0.22 + 0.046 * Math.sin(time * 0.12),
-          -0.095 + 0.034 * Math.sin(time * 0.21),
-          'YXZ',
-        ),
-      )
-      this.fleet.draw(hero, base, q, size, 0, 1, 0.66, true)
-      const flank = (kind: Kind, x: number, y: number, z: number, s: number, id: number) => {
-        pos
-          .set(x + 0.019 * Math.sin(0.17 * time + id), y + 0.006 * Math.sin(0.24 * time + id), -z)
-          .applyQuaternion(c.quaternion)
-        this.fleet.draw(kind, pos, q, s, id, 1, 0.84)
-      }
-      flank('cruiser', 0.08, 0.288, 0.32, 0.265, 1)
-      flank('frigate', -0.19, 0.21, 0.18, 0.13, 2)
-      flank(hero, 0.78, -0.408, 0.47, 0.28, 3)
-      flank('fighter', 0.34, -0.235, 0.09, 0.091, 4)
-      flank('fighter', 0.21, -0.269, 0.12, 0.072, 5)
-      flank('fighter', 0.1, -0.254, 0.18, 0.056, 6)
+    // Escort flypast. Positions are staged in camera basis at different depths.
+    const hero = scenario === 'veil' ? 'phantom' : scenario === 'palaven' ? 'turian' : 'dreadnought'
+    q.setFromEuler(
+      new T.Euler(0.065, 0.22 + 0.046 * Math.sin(time * 0.12), -0.095 + 0.034 * Math.sin(time * 0.21), 'YXZ'),
+    )
+    this.fleet.draw(hero, base, q, size, 0, 1, 0.66, true)
+    const flank = (kind: Kind, x: number, y: number, z: number, s: number, id: number) => {
+      pos
+        .set(x + 0.019 * Math.sin(0.17 * time + id), y + 0.006 * Math.sin(0.24 * time + id), -z)
+        .applyQuaternion(c.quaternion)
+      this.fleet.draw(kind, pos, q, s, id, 1, 0.84)
     }
+    flank('cruiser', 0.08, 0.288, 0.32, 0.265, 1)
+    flank('frigate', -0.19, 0.21, 0.18, 0.13, 2)
+    flank(hero, 0.78, -0.408, 0.47, 0.28, 3)
+    flank('fighter', 0.34, -0.235, 0.09, 0.091, 4)
+    flank('fighter', 0.21, -0.269, 0.12, 0.072, 5)
+    flank('fighter', 0.1, -0.254, 0.18, 0.056, 6)
     this.draw()
   }
   private direct(sim: Simulation, time: number) {

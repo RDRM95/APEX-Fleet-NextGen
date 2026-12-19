@@ -1,6 +1,8 @@
 import { specs, sideOf, profile, availableKind } from './catalog'
 import { brand, icon, tool } from './icons'
 import { rosterFor } from './sim'
+import { yardViews } from './stage'
+import { designs } from './codex/catalogue'
 import type { Config, Kind, Timeline } from './types'
 
 export const operations = {
@@ -69,9 +71,11 @@ export function operationsMenu(config: Config, replay: boolean) {
 export function yardMenu(k: Kind, config: Config) {
   const spec = profile(k, config.timeline)
   return `<section class="brief yard"><div class="eyebrow"><i></i> ${spec.faction}</div>
- <h1>${spec.name}</h1><p>${spec.description}</p>
+ <h1>${spec.name}</h1>
+ <small class="yard-design">Codex hull &nbsp; / &nbsp; ${fmt(designs[k].metres)} m</small>
+ <p>${spec.description}</p>
  <div class="specs">${[
-   ['Length', Math.round(spec.length * 1000) + ' m'],
+   ['Sim length', fmt(Math.round(spec.length * 1000)) + ' m'],
    ['Hull', fmt(spec.hull)],
    ['Barrier', fmt(spec.barrier)],
    ['Armour', spec.armor],
@@ -82,11 +86,21 @@ export function yardMenu(k: Kind, config: Config) {
    .join('')}</div>
  <div class="caption">${availableKind(k, 'standard') !== k ? 'APEX exclusive' : config.timeline === 'standard' ? 'Baseline 2186' : 'Prime / APEX'} &nbsp; // &nbsp; Simulation estimates</div>
  </section>
+ <div id="yard-frame"></div>
+ <div class="yard-dock">
  <div class="yard-picker">${tool('prev', 'left', 'Previous ship')}<select id="model" aria-label="Ship model">${opts(
    roster,
    k,
    roster.map((r) => specs[r].name),
- )}</select>${tool('next', 'right', 'Next ship')}<span>Drag to rotate &nbsp; / &nbsp; Scroll to zoom</span></div>`
+ )}</select>${tool('next', 'right', 'Next ship')}</div>
+ <div class="yard-tools" role="group" aria-label="Inspect ship">
+ <div class="yard-views">${yardViews.map((v, i) => `<button data-action="yard-${v}" title="${v} view · ${i + 1}" aria-pressed="false">${v}</button>`).join('')}</div>
+ <div><button data-action="yard-spin" title="Toggle rotation · Space" aria-label="Spin" aria-pressed="true">${icon('pause')} Spin</button></div>
+ <div><button data-action="yard-minus" aria-label="Zoom out">−</button><output id="yard-zoom">100%</output><button data-action="yard-plus" aria-label="Zoom in">+</button></div>
+ <div><button data-action="yard-reset" title="Restore opening view">Reset</button></div>
+ </div>
+ </div>
+ <div class="yard-hint"><small>Drag to rotate &nbsp; / &nbsp; Scroll to zoom</small>${tool('yard-photo', 'photo', 'Save a centred 2160p still · P')}<button data-action="yard-expand">${icon('full')} Expand</button></div>`
 }
 export type Roster = ReturnType<typeof rosterFor>
 export function builderMenu(config: Config, list: Roster) {
