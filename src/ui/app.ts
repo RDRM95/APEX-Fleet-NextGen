@@ -146,7 +146,7 @@ export class BattleController {
     if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
       // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
       const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
-      const remote = new RemoteBattle(config, message => worker.postMessage(message), SIM_DT);
+      const remote = new RemoteBattle(config, (message, transfer = []) => worker.postMessage(message, transfer), SIM_DT);
       worker.onmessage = (event: MessageEvent<FromWorker>) => remote.receive(event.data);
       this.worker = worker;
       this.remote = remote;
