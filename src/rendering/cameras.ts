@@ -171,6 +171,8 @@ export const distantPair = (size: number, separation: number): number =>
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'tactical';
+  /** Centre one inspected flagship between the command rails. */
+  flagshipId?: string;
   /** Optical magnification never changes simulation, targeting or camera mount. */
   gunneryZoomed = false;
   /** Orbit state for tactical camera. */
@@ -229,6 +231,7 @@ export class CameraRig {
 
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
+    if (mode !== 'follow') this.flagshipId = undefined;
     if (mode === 'free') {
       // Start free flight from where the camera currently is.
       this.freePos.copy(this.camera.position);
@@ -384,7 +387,8 @@ export class CameraRig {
         const a = h + Math.PI + this.yaw;
         const off = new THREE.Vector3(Math.sin(a) * Math.cos(this.pitch), Math.sin(this.pitch) + 0.25, Math.cos(a) * Math.cos(this.pitch)).normalize().multiplyScalar(dist);
         this.desiredPos.copy(s.position).add(off);
-        this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * 0.6);
+        const lead = this.flagshipId && this.flagshipId === s.id ? .06 : .6;
+        this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * lead);
         return this.apply(dt, false, s);
       }
       case 'cockpit': {

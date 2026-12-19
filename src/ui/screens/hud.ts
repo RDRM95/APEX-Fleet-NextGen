@@ -412,7 +412,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     refs.row.classList.toggle('selected', selected); refs.row.setAttribute('aria-pressed', String(selected));
     refs.name.textContent = fleet.spec.name || FACTIONS[fleet.spec.faction].shortName;
     refs.name.title = refs.name.textContent;
-    const viewing = ctrl.view.rig.mode === 'follow' && ctrl.view.followId &&
+    const viewing = ctrl.view.rig.mode === 'follow' && ctrl.view.rig.flagshipId === ctrl.view.followId && ctrl.view.followId &&
       ctrl.view.followId === members.reduce((best, ship) => ship.pointValue > best.pointValue ? ship : best).id;
     refs.watch.textContent = viewing ? 'Back to map' : 'Flagship';
     refs.watch.classList.toggle('active', !!viewing);

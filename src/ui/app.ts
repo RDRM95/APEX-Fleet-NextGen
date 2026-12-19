@@ -253,7 +253,7 @@ export class BattleController {
     return this.sim.ships.filter((s) => s.alive && !s.escaped && s.role === 'fighter' && s.side === this.config.perspectiveSide && !s.rearming);
   }
 
-  private mapBeforeFlagship?: { yaw: number; pitch: number; distance: number; x: number; y: number; z: number };
+  private mapBeforeFlagship?: { followed?: string; yaw: number; pitch: number; distance: number; x: number; y: number; z: number };
 
   /** Inspect either side's lead ship without spending the player's current order selection. */
   watchFlagship(fleetId: string): void {
@@ -264,22 +264,23 @@ export class BattleController {
       if (!lead || s.pointValue > lead.pointValue) lead = s;
     }
     if (!lead) return;
-    if (rig.mode === 'follow' && this.view.followId === lead.id) return this.setCamera('tactical');
+    if (rig.mode === 'follow' && rig.flagshipId === lead.id && this.view.followId === lead.id) return this.setCamera('tactical');
     if (rig.mode === 'tactical' || rig.mode === 'command') {
       const { yaw, pitch, distance, focus: { x, y, z } } = rig;
-      this.mapBeforeFlagship = { yaw, pitch, distance, x, y, z };
+      this.mapBeforeFlagship = { followed: this.view.followId, yaw, pitch, distance, x, y, z };
     }
-    this.view.followId = lead.id;
+    this.view.followId = rig.flagshipId = lead.id;
     this.setCamera('follow');
-    // Over the quarter, looking along the formation towards its line of advance.
-    rig.yaw = -.9;
-    rig.pitch = -.045;
-    rig.distance = 405;
+    // Look across the bow, back into the following formation.
+    rig.yaw = -2.21;
+    rig.pitch = .055;
+    rig.distance = 365;
   }
 
   setCamera(mode: CameraMode): void {
     if (mode === 'tactical' && this.mapBeforeFlagship) {
-      const { yaw, pitch, distance, x, y, z } = this.mapBeforeFlagship;
+      const { followed, yaw, pitch, distance, x, y, z } = this.mapBeforeFlagship;
+      if (this.view.followId === this.view.rig.flagshipId) this.view.followId = followed;
       const rig = this.view.rig;
       rig.yaw = yaw; rig.pitch = pitch; rig.distance = distance;
       rig.focus.set(x, y, z);
