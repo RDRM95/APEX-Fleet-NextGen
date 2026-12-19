@@ -28,7 +28,22 @@ jobs:
         run: npm test -- tests/locations.test.ts tests/fighter-aperture.test.ts tests/orbital-atlas.test.ts tests/collectorBase.test.ts tests/refit-contours.test.ts
       - name: Check large fleets, Reaper behaviour, clearance, hull shading and selection
         run: npm test -- tests/canon-harvest.test.ts tests/fleet-size.test.ts tests/fleet-scale.test.ts tests/separation-reuse.test.ts tests/reaper-finish.test.ts tests/reaper-capital-barrier.test.ts tests/sovereign-engagement.test.ts tests/codex-destroyers.test.ts
+      - name: Check spatial reuse, target locks, beam visuals, worker transport and timing
+        run: >-
+          npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
+          tests/spatial-refresh.test.ts tests/active-beams.test.ts tests/separation-ranges.test.ts
+          tests/worker-transport.test.ts tests/snapshot-mirror.test.ts tests/remote-battle.test.ts
+          tests/benchmark-armada.test.ts tests/benchmark.test.ts tests/fire-control.test.ts
       - run: npm run build
+      - name: Measure 1,200 production worker snapshots in Edge
+        if: contains(github.event.head_commit.message, '[measure]')
+        shell: pwsh
+        run: |
+          $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node scripts/worker-pace.mjs dist 1200 | Tee-Object -FilePath worker-pace.json
+          if ($LASTEXITCODE -ne 0) { throw 'Worker benchmark did not complete' }
+          $result = Get-Content worker-pace.json -Raw | ConvertFrom-Json
+          "Worker fleet on $($result.host.cpu) with Edge $($result.host.chromium) ran $($result.ticks) updates in $($result.wallMs) ms, $($result.pace)x throughput, p95 $($result.roundTrip.p95Ms) ms. Rendering disabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - run: node scripts/package-game.mjs
       - name: Launch from an extracted package and verify the local GPU profile and worker battle
         shell: pwsh

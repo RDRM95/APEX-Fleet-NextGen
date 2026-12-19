@@ -12,13 +12,19 @@ if (hash(manifest) !== '04ec405d62a82a36e5a1ad4505895e509c779f11721a0868169f8a18
 }
 
 const entries = manifest.trimEnd().split('\n')
-// Keep the upstream manifest intact. The only intentional revisions to those
-// files are the canon target/convoy logic (dd49768) and clearance grid (9aa3dcf).
+// The upstream manifest remains intact. Pin each deliberate simulation
+// revision independently, including the Build 6 worker and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', 'd8565908eb26163b54a002c2d27f2b069f5d406c5fed79d88054d41c1113b37b'],
-  ['src/simulation/battle.ts', 'ed781341db9d9db99c63ef87128e34e7585436a6e65bd2915f08a30692374599'],
-  ['src/simulation/separation.ts', '908d3dbff6a5bd43d6614577b1703cd56d9b2154cb1fcfb1a840db059c5d90ac'],
+  ['src/simulation/ai.ts', '5210e0f61b29e025e3c4ff90ab0c03a64dade41e1563c08be1e9d9ea3ebd3023'],
+  ['src/simulation/battle.ts', '4c82f665abbbef230fe6f439a58dbef0972dc8d8098ca27ce7b2fe30bede1dd3'],
+  ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
+  ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
+  ['src/simulation/remoteBattle.ts', 'b79363f6c325d69e01ea237f5af94ec44fb6469e0f0aea01e0b85a14c70c6f1c'],
+  ['src/simulation/separation.ts', '3389b630fae45249241084e86111419a37849c6c1fcc077117112e06e3a87b02'],
+  ['src/simulation/simWorkerCore.ts', '06be448e379e3d8176f8e6d7e0addd05947dbe9fd2b9b041a00977275a9c294b'],
+  ['src/simulation/snapshot.ts', 'fc65e3f32fb0752910cc95768971cfd280281bfc3dc39e87a5870149db112ee5'],
+  ['src/simulation/weaponTargetField.ts', '01306aa3fdd5d2abf58aa59ed439a1b64f990ace103a07af6e173adfe4212463'],
 ])
 let checkedRevisions = 0
 let failures = 0
