@@ -1,4 +1,4 @@
-APEX FLEET NEXTGEN   /   1.0.0
+APEX FLEET NEXTGEN   /   1.1.0   /   CODEX HULLS
 Windows 10 and 11
 
 1. Extract the ZIP into a folder you own.
@@ -11,6 +11,16 @@ No installation, administrator access, network connection or server is needed.
 Leave graphics acceleration enabled in the browser. Use F11 for fullscreen.
 Native uses the display's physical resolution. At 16 by 9, 4K renders at
 3840 x 2160. For slower machines choose Performance and start with 32 ships.
+
+SHIPYARD
+Select any of the 16 classes. Press 1 to 5 for quarter, top, side, bow
+or stern. Drag to inspect the hull. Space toggles rotation. Use the wheel
+to zoom and P to save a centred 2160p PNG. Expand hides the ship data.
+Codex hull is the rendered length. Sim length is the original simulation
+value used for combat and formation spacing.
+
+This is the original NextGen edition. The Reaper War Remastered launcher
+opens its own edition and does not switch to this one.
 
 START HERE
 Space pauses the battle while you issue orders. Choose Tactical (1), select
