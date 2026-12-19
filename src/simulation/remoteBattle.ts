@@ -74,13 +74,18 @@ export class RemoteBattle extends SimMirror {
     }
     for (let i = 0; i < due; i++) {
       const next = this.inbox[i];
-      this.apply(next.snapshot);
-      for (const status of next.fleetBattery) this.fleetBattery.set(status.fleetId, status);
-      this.primaryBattery = next.primaryBattery;
-      this.recycle = snapshotBuffers(next.snapshot);
+      this.recycle = this.present(next).recycle;
     }
     if (due) this.inbox.splice(0, due);
     return Math.min(1, this.accumulator / this.tickSeconds);
+  }
+
+  /** Acknowledge only once all numeric arrays have been unpacked. */
+  present(next: FromWorker): { recycle: ArrayBuffer[]; watchShipId?: string } {
+    this.apply(next.snapshot);
+    for (const status of next.fleetBattery) this.fleetBattery.set(status.fleetId, status);
+    this.primaryBattery = next.primaryBattery;
+    return { recycle: snapshotBuffers(next.snapshot), watchShipId: this.watchShipId };
   }
 
   /** A mirror is never stepped: the worker steps the simulation. */
