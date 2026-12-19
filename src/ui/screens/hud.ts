@@ -116,7 +116,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const toastHost = el('div');
   const friendlyCount = el('b');
   const enemyCount = el('b');
-  const statusLine = el('div', { class: 'force-strength', title: 'Active ships, excluding fighters' }, [
+  const pace = el('span', { class: 'sim-pace', title: 'Measured battle seconds per real second. The speed buttons set the requested rate.' });
+  let paceSample: { wall: number; battle: number; speed: number } | undefined;
+  const statusLine = el('div', { class: 'force-strength' }, [
     el('span', {}, [friendlyCount, ' Allied']), el('span', {}, [enemyCount, ' Hostile']),
   ]);
   const fireScope = el('select', { 'data-action': 'fire-control-scope', 'aria-label': 'Spinal fire command scope' }, [
@@ -180,7 +182,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       el('div', { class: 'panel-title' }, [el('span', {}, ctrl.config.name), el('span', { class: `badge ${rules.category}` }, rules.category === 'canon' ? 'CANON' : 'AU')]),
       clock, statusLine,
     ]),
-    el('div', { class: 'panel sim-rate' }, [el('div', { class: 'panel-title' }, title('simulation')), speedRow]),
+    el('div', { class: 'panel sim-rate' }, [el('div', { class: 'panel-title' }, [el('span', {}, title('simulation')), pace]), speedRow]),
     el('div', { class: 'panel camera-bank' }, [el('div', { class: 'panel-title' }, [title('camera'), cameraCue]), cameraRow]),
     el('div', { class: 'panel orange hud-timeline', title: `${site.name} · ${site.system} · ${site.cluster}\n${rules.name}\n${rules.tagline}` }, [
       el('div', { class: 'panel-title' }, title('timeline')), el('div', {}, rules.name),
@@ -342,7 +344,36 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     if (!same) container.replaceChildren(...wanted);
   };
 
-  interface FleetRowRefs { container: HTMLElement; row: HTMLElement; name: HTMLElement; count: HTMLElement; barrier: HTMLElement; hull: HTMLElement; expand: HTMLButtonElement }
+  const pageSize = 100;
+  const fleetPager = (fleetId: string) => {
+    let page = 0, lastCount = -1;
+    const jump = (index: number) => { page = index; ctrl.hud.refresh(); };
+    const previous = el('button', { class: 'btn small', 'aria-label': 'Previous ships', 'data-action': 'fleet-page-prev', onclick: () => jump(page - 1) }, '‹');
+    const ranges = el('select', { 'aria-label': 'Ship range', 'data-action': 'fleet-page', onchange: () => jump(ranges.selectedIndex) });
+    const next = el('button', { class: 'btn small', 'aria-label': 'Next ships', 'data-action': 'fleet-page-next', onclick: () => jump(page + 1) }, '›');
+    const node = el('div', { class: 'fleet-pages', 'data-fleet': fleetId }, [previous, ranges, next]);
+    const windowRows = (ships: ShipState[]) => {
+      const count = ships.length;
+      if (count <= pageSize) { page = 0; return ships; }
+      const pages = Math.ceil(count / pageSize);
+      page = Math.max(0, Math.min(page, pages - 1));
+      if (lastCount !== count) {
+        // Losses only change the last range, preserve the dropdown while it is in use.
+        while (ranges.length > pages) ranges.remove(ranges.length - 1);
+        for (let i = Math.max(0, ranges.length - 1); i < pages; i++) {
+          if (!ranges.options[i]) ranges.add(el('option'));
+          ranges.options[i].text = `${fmtNum(i * pageSize + 1)}–${fmtNum(Math.min((i + 1) * pageSize, count))}`;
+        }
+        lastCount = count;
+      }
+      previous.disabled = page === 0;
+      next.disabled = page === pages - 1;
+      ranges.selectedIndex = page;
+      return ships.slice(page * pageSize, (page + 1) * pageSize);
+    };
+    return { node, windowRows };
+  };
+  interface FleetRowRefs { pager: ReturnType<typeof fleetPager>; container: HTMLElement; row: HTMLElement; name: HTMLElement; count: HTMLElement; barrier: HTMLElement; hull: HTMLElement; expand: HTMLButtonElement }
   const fleetRowCache = new Map<string, FleetRowRefs>();
   const expandedFleets = new Set<string>();
   let listDetail: ResolvedOverlayDetail = 'ships';
@@ -371,7 +402,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         ctrl.hud.refresh();
       } }, 'Show ships');
       const container = el('div', { class: 'fleet-summary', 'data-fleet-summary': fleetId }, [row, expand]);
-      refs = { container, row, name, count, barrier, hull, expand }; fleetRowCache.set(fleetId, refs);
+      refs = { container, row, name, count, barrier, hull, expand, pager: fleetPager(fleetId) }; fleetRowCache.set(fleetId, refs);
     }
     const capitalMembers = members.filter(s => s.role !== 'fighter');
     const selected = capitalMembers.length > 0 && capitalMembers.every(s => ctrl.view.selectedIds.has(s.id));
@@ -386,7 +417,14 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     refs.hull.style.width = `${100 * Math.max(0, hull) / Math.max(1, maxHull)}%`;
     const expanded = expandedFleets.has(fleetId);
     refs.expand.textContent = expanded ? 'Hide ships' : 'Show ships'; refs.expand.setAttribute('aria-expanded', String(expanded));
-    return expanded ? [refs.container, ...capitalMembers.sort((a, b) => b.pointValue - a.pointValue).map(ship => shipRow(ship).row)] : [refs.container];
+    const rows: Node[] = [refs.container];
+    if (expanded) {
+      if (capitalMembers.length > pageSize) rows.push(refs.pager.node);
+      for (const ship of refs.pager.windowRows(capitalMembers.sort((a, b) => b.pointValue - a.pointValue))) {
+        rows.push(shipRow(ship).row);
+      }
+    }
+    return rows;
   };
 
   const renderLists = () => {
@@ -636,15 +674,31 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     syncKillScores();
     clock.replaceChildren(fmtTime(s.time), el('small', {}, `${ctrl.isReplay ? 'REPLAY · ' : ''}${ctrl.paused ? 'PAUSED' : `${ctrl.speed}× SPEED`}`));
     clock.title = `Seed ${s.config.seed} · ${ctrl.view.drawCalls} draw calls`;
-    let allies = 0, enemies = 0;
-    for (const x of s.ships) if (x.alive && !x.escaped && x.role !== 'fighter') {
-      if (x.side === ctrl.config.perspectiveSide) allies++; else enemies++;
+    let allies = 0, enemies = 0, friendlyFighters = 0, hostileFighters = 0;
+    for (const x of s.ships) if (x.alive && !x.escaped) {
+      if (x.side === ctrl.config.perspectiveSide) { allies++; if (x.role === 'fighter') friendlyFighters++; }
+      else { enemies++; if (x.role === 'fighter') hostileFighters++; }
     }
     friendlyCount.textContent = fmtNum(allies);
     enemyCount.textContent = fmtNum(enemies);
+    statusLine.title = `Active vessels including ${fmtNum(friendlyFighters)} allied and ${fmtNum(hostileFighters)} hostile fighters. Reserves and escaped ships excluded.`;
+    // Use elapsed wall time, including long frames. The animation dt is clamped.
+    const wall = performance.now();
+    if (ctrl.paused || document.hidden || allies + enemies < 256 || paceSample?.speed !== ctrl.speed || s.time < paceSample.battle) {
+      paceSample = ctrl.paused || document.hidden || allies + enemies < 256 ? undefined : { wall, battle: s.time, speed: ctrl.speed };
+      pace.textContent = '';
+    } else if (wall - paceSample.wall >= 2000) {
+      const actual = (s.time - paceSample.battle) * 1000 / (wall - paceSample.wall);
+      pace.textContent = `${actual.toFixed(2)}×`;
+      paceSample = { wall, battle: s.time, speed: ctrl.speed };
+    }
     renderControls();
     if (visible) {
       renderLists();
+      // Release detached views when paging instead of retaining a DOM tree for every hull.
+      if (rowCache.size > pageSize * 2) for (const [id, refs] of rowCache) {
+        if (!refs.row.parentNode) rowCache.delete(id);
+      }
       renderTarget();
       renderIntel();
     }

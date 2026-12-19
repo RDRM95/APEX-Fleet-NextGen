@@ -221,3 +221,36 @@
   .hud .hud-top .camera-keys { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .hud.panels-open .hud-left, .hud.panels-open .hud-right { width: 49%; padding: 2px; }
 }
+
+.hud .sim-rate .panel-title > span:first-child {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.hud .sim-pace {
+  font: 500 1em var(--mono);
+  color: var(--cyan);
+  letter-spacing: 0;
+  margin-left: auto;
+}
+.hud .fleet-pages {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #081421;
+  display: grid;
+  grid-template-columns: 2.25em minmax(0,1fr) 2.25em;
+  gap: .3em;
+  padding: .25em 0;
+  border-bottom: 1px solid var(--line);
+}
+.hud .fleet-pages select {
+  font: 500 .91em var(--mono);
+  padding: .3em;
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+}
+.hud .hud-left .fleet-pages button.btn {
+  padding: .1em;
+  font-size: 1.45em;
+}
