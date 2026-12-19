@@ -31,5 +31,10 @@ test('Armada reports the actual displayed ticks and rendered frames over a minut
   expect(paused).toBe(true);
   await expect(page.locator('[data-action=benchmark-again]')).toBeVisible();
   await page.screenshot({ path: 'e2e-screenshots/armada/report.jpg', quality: 95 });
+  await expect(page.locator('.hud')).toHaveCount(0);
+  await page.locator('[data-screen="benchmark-report"] summary').click();
+  await expect(page.locator('[data-benchmark=text]')).toContainText('simulated seconds');
+  await page.locator('[data-action=benchmark-close]').click();
+  await expect(page.locator('[data-action=benchmark-armada]')).toBeVisible();
   expect(errors).toEqual([]);
 });

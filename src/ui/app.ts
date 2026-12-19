@@ -945,6 +945,7 @@ export class BattleController {
       this.hud.refresh();
     }
     if (probe) this.benchmarkFrame(probe, now, { frame: frameMs, sim: simMs, update: updateMs, render: renderMs, overlay: overlayMs, hud: lap(), drawCalls: this.view.drawCalls });
+    if (this.disposed) return;
     if (this.ended && this.sim.result) {
       this.ended = false;
       // The result is part of the interface: the theatre gives way to it.
@@ -1283,6 +1284,7 @@ export class BattleController {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     if (this.pulse !== undefined) window.clearInterval(this.pulse);
     document.removeEventListener('visibilitychange', this.resetWorkerClock);
@@ -1647,14 +1649,42 @@ export class App {
     this.benchmarkReport = report;
     const text = formatBenchmark(report);
     const copied = el('span', { class: 'dim', style: { marginLeft: '10px' } });
-    const panel = el('div', { class: 'screen transparent', 'data-screen': 'benchmark-report', style: { background: 'rgba(6,9,15,0.82)', alignItems: 'center', justifyContent: 'center' } }, [
-      el('div', { class: 'panel', style: { maxWidth: '920px', width: '92%', maxHeight: '90%', overflowY: 'auto' } }, [
+    // No more frames are needed. Release the worker, HUD and GPU resources
+    // before presenting the report, including any transient comms overlays.
+    this.battle?.dispose();
+    this.canvas.style.visibility = 'hidden';
+    clear(this.ui);
+    const stat = (name: string, value: string, detail: string) => el('div', {}, [
+      el('span', {}, name), el('strong', {}, value), el('small', {}, detail),
+    ]);
+    const rate = report.simulation;
+    const panel = el('div', { class: 'screen pace-result', 'data-screen': 'benchmark-report' }, [
+      el('div', { class: 'panel' }, [
         el('div', { class: 'panel-title' }, 'BENCHMARK RESULT'),
-        el('pre', { class: 'selectable', 'data-benchmark': 'text', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'var(--mono)', fontSize: '13px', lineHeight: '1.5', margin: '0 0 12px' } }, text),
-        report.software ? el('p', { style: { color: 'var(--orange)' } }, 'The browser is drawing with a software renderer, not the graphics card. Check that hardware acceleration is on in the browser settings.') : null,
+        el('h2', {}, report.scene),
+        el('p', { class: 'dim' }, [
+          rate ? 'Strict Lore · Deep space · 3D · 24 km · Seed 42 · ' : '',
+          `${report.width} × ${report.height} · ${report.quality.toUpperCase()} · ${report.seconds.toFixed(2)} s measured`,
+        ]),
+        el('div', { class: 'pace-metrics' }, [
+          rate ? stat('Simulation pace', `${rate.pace.toFixed(3)}×`, `${rate.ticks.toLocaleString('en-US')} ticks · ${rate.seconds.toFixed(2)} s simulated`)
+            : stat('Active ships at start', report.ships.toLocaleString('en-US'), 'Measured from first contact'),
+          stat('Average FPS', String(report.fps.average), `1% low · ${report.fps.onePercentLow} FPS`),
+          stat('Frame time · p95', `${report.frameMs.p95} ms`, `Median · ${report.frameMs.median} ms`),
+        ]),
+        report.software ? el('p', { class: 'pace-warning' }, 'Software rendering detected. Check browser graphics acceleration before comparing GPU performance.') : null,
+        el('details', {}, [
+          el('summary', {}, 'Full report and renderer details'),
+          el('pre', { class: 'selectable', 'data-benchmark': 'text' }, text),
+        ]),
         el('div', { class: 'row' }, [
           el('button', { class: 'btn', 'data-action': 'benchmark-copy', onclick: () => {
-            void navigator.clipboard?.writeText(text).then(() => { copied.textContent = 'Copied.'; }, () => { copied.textContent = 'Could not copy: select the text above instead.'; });
+            const fallback = () => {
+              panel.querySelector('details')!.open = true;
+              copied.textContent = 'Select the full report to copy it.';
+            };
+            if (!navigator.clipboard) return fallback();
+            void navigator.clipboard.writeText(text).then(() => { copied.textContent = 'Copied.'; }, fallback);
           } }, 'Copy result'),
           el('button', { class: 'btn', 'data-action': 'benchmark-again', onclick: () => this.runBenchmark(scene) }, 'Run again'),
           el('button', { class: 'btn', 'data-action': 'benchmark-close', onclick: () => this.show('settings') }, 'Close'),

@@ -1041,3 +1041,48 @@ textarea,
     border: 0;
   }
 }
+
+/* The end-of-run report replaces the battle UI and scales with the player's interface. */
+.screen.pace-result {
+  align-items: center;
+  justify-content: center;
+  padding: 4cqh 4cqw;
+}
+.pace-result > .panel {
+  width: min(100%, 65rem);
+  overflow: auto;
+  padding: clamp(16px, 2.5cqw, 40px);
+}
+.pace-result h2 { margin: 0; }
+.pace-result p { margin: 0.6em 0 1.3em; }
+.pace-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+.pace-metrics > div {
+  display: grid;
+  gap: 0.65em;
+  padding: clamp(12px, 1.4cqw, 24px);
+  background: #091625;
+}
+.pace-metrics span, .pace-result summary {
+  color: var(--blue);
+  font: 500 clamp(11px, 0.95cqw, 16px) / 1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.pace-metrics strong { font: 600 clamp(28px, 3cqw, 54px) / 1.1 var(--head); }
+.pace-metrics small { color: var(--text-dim); font-size: 0.95em; }
+.pace-result p.pace-warning { color: var(--orange); margin: 1.15em 0 0; }
+.pace-result details { margin: 1.4em 0; }
+.pace-result summary { cursor: pointer; }
+.pace-result pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+  font: 500 clamp(12px, 0.94cqw, 16px) / 1.55 var(--mono);
+}
+.pace-result .row { flex-wrap: wrap; }
