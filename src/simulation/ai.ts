@@ -1,4 +1,5 @@
 import { bayInBattle, bayOfFighter } from './carrierBays';
+import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
 import { add, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
@@ -299,6 +300,10 @@ export function scoreTarget(ctx: AiContext, shooter: ShipState, fleet: FleetStat
     const others = Math.max(0, ctx.targetLoad(target.id) - (shooter.targetId === target.id ? fireOn(shooter, target) : 0));
     score /= 1 + Math.max(0, others * FOCUS_SECONDS - 1);
   }
+  if (shooter.faction === 'reaper' && fleet.orders.priority === 'default' &&
+      fleet.orders.order !== 'attack_target' && !intercepting && canonHarvest(ctx)) {
+    score *= harvestPreference(ctx, shooter, target);
+  }
   score *= priorityMultiplier(fleet.orders.priority, target);
   if (fleet.orders.protectCapitals && (shooter.role === 'frigate' || shooter.role === 'cruiser')) {
     const tgt = target.targetId ? ctx.getShip(target.targetId) : undefined;
@@ -372,6 +377,9 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
     if (validEnemy(ship, forced)) return forced.id;
     ship.forcedTargetId = undefined;
   }
+  // Point defence still works independently. A processor never selects a
+  // warship as prey, so a large convoy skips the whole enemy search.
+  if (ship.faction === 'reaper' && harvestAuxiliary(ship) && canonHarvest(ctx) && fleet.orders.order === 'attack') return undefined;
   // A wing attacks one target: every fighter but the leader takes the leader's.
   if (ship.role === 'fighter' && !ship.rearming) {
     const leader = wingLeader(ctx, ship);
@@ -662,7 +670,11 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
   const o = fleet.orders;
   const noRetreat = fleet.spec.faction === 'reaper';
   const withdrawing = !noRetreat && (o.order === 'withdraw' || o.order === 'retreat');
-  if (attackOrder(fleet) || (noRetreat && (o.order === 'withdraw' || o.order === 'retreat'))) {
+  const convoy = noRetreat && o.order === 'attack' && canonHarvest(ctx) && mine.every(harvestAuxiliary);
+  if (convoy) {
+    desired = convoyLine(ctx, fleet);
+    fleet.engagementMode = 'hold';
+  } else if (attackOrder(fleet) || (noRetreat && (o.order === 'withdraw' || o.order === 'retreat'))) {
     const enemy = o.order === 'intercept' && validEnemy(representative, commanded) ? commanded.pos : enemyPosition;
     if (enemy) {
       const delta = sub(enemy, line);
@@ -716,7 +728,10 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
     // A formation may lead its slowest capital, but cannot tow its station
     // away faster than the physical ships can catch up.
     let lag = 0;
-    for (const s of core) lag += Math.max(0, dot(sub(slotToWorld(fleet.anchor, fleet.heading, s.slot), s.pos), fleet.heading));
+    // A convoy's assigned separation is not straggling. Counting it as lag
+    // would stop the anchor as soon as the transports reached their station.
+    const gap = convoy ? CONVOY_GAP : 0;
+    for (const s of core) lag += Math.max(0, dot(sub(slotToWorld(fleet.anchor, fleet.heading, s.slot), s.pos), fleet.heading) - gap);
     lag /= core.length;
     const catchup = withdrawing ? 1 : Math.max(0, 1 - lag / Math.max(4 * S, desiredRange * 0.3));
     // Use available thrust to intercept a receding enemy. A permanent 85%
@@ -984,6 +999,9 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   if (ship.escortId) {
     const escort = ctx.getShip(ship.escortId);
     if (escort?.alive && !escort.escaped) return { position: slotToWorld(escort.pos, escort.heading, scale(ship.slot, 0.35)), speedFraction: 1, face: target?.pos };
+  }
+  if (noRetreat && fleet.orders.order === 'attack' && !ship.forcedTargetId && harvestAuxiliary(ship) && canonHarvest(ctx)) {
+    return { position: add(slotPos, scale(fleet.heading, -CONVOY_GAP)), speedFraction: 1, face: fleet.enemyCentre };
   }
   const engaging = attackOrder(fleet) || (noRetreat && ['withdraw', 'retreat'].includes(fleet.orders.order));
   if (!target || (!engaging && ship.role !== 'fighter')) return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
