@@ -6,9 +6,8 @@ import { loft, loftSurface, loftWidth, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
 
 /**
- * Geth hull family. The warships (frigate, cruiser and dreadnought) are one design at three sizes, as the owner's
- * references show the larger two: a humped carapace of overlapping shells, a gun pod slung below the bow, wells in
- * a flat tail. The fighter is the project's own. Pale blue-white lights throughout. Original procedural models.
+ * Geth hull family. Original machine-organic shell construction, recessed eyes and low forward pods.
+ * The dreadnought has a heavy mantle, the cruiser a split cheek and aft saddle, and the frigate a slim remora profile. The fighter is the project's own. Pale blue-white lights throughout. Original procedural models.
  */
 
 const GLOW = 0xe8f0ff;
@@ -30,16 +29,15 @@ export function buildGethDreadnought(): BuiltShip {
 /**
  * Geth cruiser, about 520 m. The owner's references show the cruiser as the same design as the dreadnought (which
  * in the games is this hull enlarged): the humped carapace, the gun pod slung below the bow, the wells in a flat
- * tail. It had been a ribbed tube with a hooded head between mandibles. It is the same form in fewer faces, with
- * one pair of claws, in the pale plating of the other geth hulls, so the two classes are told apart by size and
- * colour as well.
+ * tail. It had been a ribbed tube with a hooded head between mandibles. The AU cruiser now uses reduced forward armour, an aft saddle and split cheeks, with
+ * one pair of claws and pale plating instead of duplicating the dreadnought silhouette.
  */
 export function buildGethCruiser(): BuiltShip {
-  return gethCarapace(5.2, 'geth', GLOW, { belly: 12, shell: 14, tail: 12, well: 10, spine: 8, trough: 6, tube: 8, backLights: 3, flankLights: 5, claws: 1 });
+  return gethCarapace(5.2, 'geth', GLOW, { belly: 12, shell: 14, tail: 12, well: 8, spine: 8, trough: 6, tube: 8, backLights: 3, flankLights: 5, claws: 1, cruiser: true });
 }
 
 /** How finely a carapace hull is drawn: faces round each loft, and how many lights and claws it carries. */
-interface CarapaceDetail { belly: number; shell: number; tail: number; well: number; spine: number; trough: number; tube: number; backLights: number; flankLights: number; claws: 1 | 2 }
+interface CarapaceDetail { belly: number; shell: number; tail: number; well: number; spine: number; trough: number; tube: number; backLights: number; flankLights: number; claws: 1 | 2; cruiser?: boolean }
 
 function gethCarapace(L: number, palette: string, glow: number, d: CarapaceDetail): BuiltShip {
   const parts = newParts();
@@ -67,6 +65,12 @@ function gethCarapace(L: number, palette: string, glow: number, d: CarapaceDetai
     { z: -0.015, w: 0.124, top: 0.052, bottom: 0.036, y: 0.004 }, { z: -0.08, w: 0.118, top: 0.046, bottom: 0.036, y: -0.004 }, { z: -0.15, w: 0.104, top: 0.036, bottom: 0.034, y: -0.014 },
     { z: -0.195, w: 0.092, top: 0.03, bottom: 0.03, y: -0.02 },
   ];
+  // The cruiser uses a thinner forehead and a broad aft saddle, not a small dreadnought.
+  if (d.cruiser) {
+    for (const st of fore) { st.w *= 0.83; st.top *= 0.84; }
+    for (const st of mid) { st.w *= 0.89; st.top *= 0.91; }
+    for (const st of aft) { st.w *= 1.16; st.top *= 0.76; }
+  }
   for (const shell of [fore, mid, aft]) add('hull', loft(shell, { sides: d.shell, power: P }));
   // The tail: flat, swelling a little abaft the waist, then narrowing to a point that droops.
   const tail: LoftStation[] = [
@@ -114,6 +118,23 @@ function gethCarapace(L: number, palette: string, glow: number, d: CarapaceDetai
     add('hull', at(loft([{ z: -0.2, w: 0.004, top: 0.014, bottom: 0.016 }, { z: -0.3, w: 0.006, top: 0.012, bottom: 0.016 }, { z: -0.4, w: 0.003, top: 0.007, bottom: 0.01 }], { section: 'chamfer' }), 0, 0, 0)
       .applyMatrix4(new THREE.Matrix4().makeTranslation(side * 0.1, -0.042, 0)));
   }
+  if (d.cruiser) {
+    // The shell's deeply recessed cheeks continue into a pair of aft-biased fins.
+    for (const side of [-1,1]) {
+      add('hull', loft([
+        {z:.245,w:.006,top:.009,bottom:.012,x:side*.085,y:-.005},
+        {z:.12,w:.018,top:.025,bottom:.025,x:side*.109,y:-.006},
+        {z:-.045,w:.025,top:.023,bottom:.025,x:side*.122,y:-.01},
+        {z:-.18,w:.018,top:.012,bottom:.018,x:side*.131,y:-.025},
+        {z:-.255,w:.005,top:.004,bottom:.006,x:side*.121,y:-.039},
+      ], {sides:8,power:2.15}));
+      add('hullDark', loft([
+        {z:.15,w:.004,top:.006,bottom:.004,x:side*.108,y:.014},
+        {z:.02,w:.006,top:.006,bottom:.005,x:side*.126,y:.014},
+        {z:-.14,w:.004,top:.004,bottom:.004,x:side*.133,y:-.009},
+      ],{sides:6,power:2.6}));
+    }
+  }
   // The crescent brow over the forehead, its horns hooked forward.
   add('hull', tube([[-0.085, 0.03, 0.305], [-0.078, 0.056, 0.268], [-0.04, 0.078, 0.246], [0, 0.086, 0.24], [0.04, 0.078, 0.246], [0.078, 0.056, 0.268], [0.085, 0.03, 0.305]], (t) => 0.004 + 0.009 * Math.sin(Math.PI * t), 7));
   // Neck and gun pod, slung forward and below.
@@ -142,7 +163,7 @@ function gethCarapace(L: number, palette: string, glow: number, d: CarapaceDetai
 }
 
 /**
- * Geth frigate, about 150 m. The cruiser's and dreadnought's design at the smallest size and in the fewest faces
+ * Geth frigate, about 150 m. A slender remora-style escort with aft fins in the fewest faces
  * (5 Dec 2026: the owner asked for every hull in its template's likeness): one humped shell with two dark laps
  * across it where the larger ships' shells overlap, over a black belly; the gun pod slung below the bow on a neck;
  * a flat tail with two wells; two drives under it. It had been a ribbed tube with a hooded head between mandibles.
@@ -152,13 +173,14 @@ export function buildGethFrigate(): BuiltShip {
   const parts = newParts();
   const add = (layer: keyof Parts, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
   add('hullDark', loft([
-    { z: 0.3, w: 0.05, top: 0.03, bottom: 0.03, y: -0.03 }, { z: 0.16, w: 0.12, top: 0.06, bottom: 0.062, y: -0.036 }, { z: -0.1, w: 0.106, top: 0.05, bottom: 0.068, y: -0.036 },
+    { z: 0.3, w: 0.05, top: 0.03, bottom: 0.03, y: -0.03 }, { z: 0.16, w: 0.091, top: 0.045, bottom: 0.048, y: -0.036 }, { z: -0.1, w: 0.087, top: 0.04, bottom: 0.048, y: -0.036 },
     { z: -0.26, w: 0.05, top: 0.016, bottom: 0.03, y: -0.044 },
   ], { sides: 8, power: P }));
   const shell: LoftStation[] = [
     { z: 0.325, w: 0.04, top: 0.02, bottom: 0.03, y: -0.004 }, { z: 0.27, w: 0.122, top: 0.058, bottom: 0.05, y: 0.002 }, { z: 0.145, w: 0.143, top: 0.076, bottom: 0.048, y: 0.012 },
     { z: 0.02, w: 0.137, top: 0.066, bottom: 0.042, y: 0.008 }, { z: -0.08, w: 0.118, top: 0.046, bottom: 0.036, y: -0.004 }, { z: -0.195, w: 0.092, top: 0.03, bottom: 0.03, y: -0.02 },
   ];
+  for (const st of shell) { st.w *= .78; st.top *= .76; }
   add('hull', loft(shell, { sides: 10, power: P }));
   // The laps: dark bands across the back where the larger ships' shells overlap.
   for (const z of [0.14, -0.03]) {
@@ -180,6 +202,20 @@ export function buildGethFrigate(): BuiltShip {
     add('windows', at(new THREE.CylinderGeometry(r * 0.18, r * 0.18, r * 0.32, 6), x, y - r * 0.015, z));
     // Lights in the gap between shell and belly.
     for (const lz of [0.2, 0.08, -0.04]) add('windows', at(new THREE.BoxGeometry(0.004, 0.006, 0.02), side * (loftWidth(shell, lz) * 0.9), -0.042, lz));
+  }
+  // Thin raised swept fins form the remora's unmistakable forked stern.
+  for (const side of [-1,1]) {
+    add('hull', loft([
+      {z:.025,w:.006,top:.005,bottom:.008,x:side*.076,y:-.016},
+      {z:-.10,w:.012,top:.012,bottom:.013,x:side*.109,y:-.018},
+      {z:-.28,w:.02,top:.015,bottom:.017,x:side*.128,y:-.031},
+      {z:-.438,w:.004,top:.006,bottom:.007,x:side*.147,y:-.045},
+    ],{sides:6,power:2.2}));
+    add('hullDark',loft([
+      {z:-.10,w:.006,top:.003,bottom:.003,x:side*.103,y:-.006},
+      {z:-.28,w:.009,top:.003,bottom:.003,x:side*.127,y:-.016},
+      {z:-.42,w:.003,top:.002,bottom:.002,x:side*.144,y:-.039},
+    ],{sides:6}));
   }
   // Neck and gun pod, slung forward and below; the bore ends at the muzzle.
   add('hullDark', loft([{ z: 0.29, w: 0.03, top: 0.02, bottom: 0.02, y: -0.022 }, { z: 0.33, w: 0.024, top: 0.016, bottom: 0.016, y: -0.03 }, { z: 0.37, w: 0.024, top: 0.014, bottom: 0.016, y: -0.048 }], { sides: 6 }));
@@ -210,3 +246,4 @@ export const GETH_FIGHTER: FighterSpec = {
 export function buildGethFighter(): BuiltShip {
   return buildFighter(GETH_FIGHTER);
 }
+

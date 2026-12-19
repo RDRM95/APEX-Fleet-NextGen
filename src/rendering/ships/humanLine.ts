@@ -3,6 +3,7 @@ import { at, zCylinder } from '../geometry';
 import { assemble, newParts, type Parts } from './alliance';
 import { loft, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
+import { buildApexCapital } from './apexCapitals';
 
 /**
  * The human line of battle: the Alliance cruiser and dreadnought, and the Cerberus ships built on the same yards'
@@ -190,6 +191,21 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
     b.ports(flank(0.24, 0.004), flank(-0.02, 0.006), 10);
     b.ports(flank(-0.04, -0.008), flank(-0.34, -0.008), 10);
   }
+  if (livery.cerberus) for (const side of [-1,1]) {
+    // Low swept strike vanes: a detached-looking dark channel bounded by an orange seam.
+    add('hullDark',slab([
+      {z:.30,w:.006,top:.004,bottom:.006,x:side*.071,y:-.01},
+      {z:.13,w:.019,top:.014,bottom:.018,x:side*.119,y:-.015},
+      {z:-.09,w:.029,top:.014,bottom:.021,x:side*.155,y:-.025},
+      {z:-.31,w:.02,top:.008,bottom:.012,x:side*.158,y:-.031},
+      {z:-.43,w:.005,top:.004,bottom:.005,x:side*.175,y:-.032},
+    ],.32));
+    add('accent',slab([
+      {z:.17,w:.003,top:.002,bottom:.002,x:side*.11,y:.000},
+      {z:-.08,w:.005,top:.002,bottom:.002,x:side*.154,y:-.009},
+      {z:-.27,w:.003,top:.002,bottom:.002,x:side*.162,y:-.022},
+    ],.3));
+  }
   // The drives, in the outboard housings.
   const nodes: THREE.Vector3[] = [];
   for (const side of [1, -1] as const) {
@@ -200,8 +216,7 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
 }
 
 /**
- * What is fitted to a capital hull of the line beyond the dreadnought's own: the AU ships are that hull scaled up,
- * each told apart by its fittings, as the owner asked ("the likeness should be like the template one but scaled up").
+ * Optional configuration for derivatives of the line dreadnought, including the rail ship.
  */
 export interface CapitalFit {
   /** The smallest things' size against the 888 m dreadnought's (see `builder`). */
@@ -387,6 +402,29 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
     }
     for (const f of lows) nodes.push(drive(b, tipPoint([side * across(-0.44, f), c.y0 - 0.008 - 0.006 * depth, -0.5], c), lowR));
   }
+  if (livery.cerberus) for (const side of [-1,1]) {
+    // Heavy forward armour shoulders and an independent ventral spine,
+    // distinct from the Alliance's open twin-keel station plan.
+    add('hullDark',slab([
+      {z:.42,w:.009,top:.009,bottom:.012,x:side*.067,y:-.012},
+      {z:.29,w:.031,top:.027,bottom:.034,x:side*.093,y:-.018},
+      {z:.12,w:.043,top:.032,bottom:.038,x:side*.123,y:-.025},
+      {z:-.07,w:.038,top:.028,bottom:.034,x:side*.145,y:-.021},
+      {z:-.24,w:.008,top:.012,bottom:.016,x:side*.153,y:-.02},
+    ],.36));
+    add('hull',slab([
+      {z:.34,w:.012,top:.008,bottom:.004,x:side*.086,y:.007},
+      {z:.18,w:.026,top:.013,bottom:.005,x:side*.116,y:.008},
+      {z:-.045,w:.025,top:.012,bottom:.005,x:side*.142,y:.009},
+      {z:-.17,w:.007,top:.005,bottom:.004,x:side*.147,y:.006},
+    ],.3));
+  }
+  if (livery.cerberus) add('hullDark',slab([
+    {z:.30,w:.013,top:.015,bottom:.019,y:-.043},
+    {z:.12,w:.027,top:.02,bottom:.038,y:-.06},
+    {z:-.18,w:.034,top:.024,bottom:.045,y:-.06},
+    {z:-.32,w:.012,top:.014,bottom:.02,y:-.045},
+  ],.32));
   fit.extra?.(b);
   const built = assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
   if (fit.name) built.group.name = fit.name;
@@ -400,72 +438,11 @@ export const buildCerberusCruiser = (): BuiltShip => buildLineCruiser(5.6, CERBE
 /** The Cerberus dreadnought (AU Black Fleet): the references show an Alliance dreadnought converted, its deck and a raked bow blade in black. */
 export const buildCerberusDreadnought = (): BuiltShip => buildLineDreadnought(9.0, CERBERUS);
 
-// ── The AU capital ships: the line dreadnought scaled up, each with its own fittings ───────────────────────────
-
-/** Frames from the keels' inner edges in to a heavy gun's barrel: the cradle of the ships built round their gun. */
-function cradle(b: Builder, stations: readonly number[], y: number): void {
-  for (const z of stations) {
-    b.add('hull', at(new THREE.BoxGeometry(0.116, 0.006, 0.01), 0, y + 0.012, z));
-    for (const side of [-1, 1]) b.add('hull', at(new THREE.BoxGeometry(0.006, 0.026, 0.01), side * 0.026, y, z));
-  }
-}
-
-/**
- * SSV Omaha, 1,800 m: the first super-dreadnought, built round the HADES gun. The line dreadnought at twice the
- * length, broader and deeper in the keels; an armour belt on the upper hull; a citadel; six casemates a side for
- * the nuclear batteries; the gun's barrel bare forward of a cradle of frames; six drives.
- */
-export const buildAllianceOmaha = (): BuiltShip => buildLineDreadnought(18, ALLIANCE, {
-  grain: 0.5, beam: 1.12, depth: 1.08, belt: true, tower: 'citadel', gunHouses: 6, casemates: 6, drives: { high: 1, low: 2 },
-  gun: { radius: 0.017, from: 0.14, collar: true }, extra: (b) => cradle(b, [0.2, 0.28, 0.36], -0.012),
-  name: 'SSV Omaha - Systems Alliance / APEX',
-});
-
-/**
- * Aegis-pattern command dreadnought, 1,650 m: the serial flagship. The same hull with a flagship's bridge well
- * forward, a raised command spine running aft from it, two bracing rails along the upper hull's shoulders and a
- * pair of sensor arrays on the deck's after blade.
- */
-export const buildAllianceAegis = (): BuiltShip => buildLineDreadnought(16.5, ALLIANCE, {
-  grain: 0.54, tower: 'command', gunHouses: 5, casemates: 4, drives: { high: 1, low: 2 }, gun: { radius: 0.014, from: 0.22, collar: true },
-  extra: (b) => {
-    for (const side of [-1, 1]) {
-      b.add('hull', slab([{ z: 0.4, w: 0.003, top: 0.003, bottom: 0.003, x: side * 0.03, y: 0.078 }, { z: 0.16, w: 0.004, top: 0.005, bottom: 0.004, x: side * 0.041, y: 0.082 }, { z: -0.24, w: 0.004, top: 0.005, bottom: 0.004, x: side * 0.046, y: 0.082 }], 0.2));
-      b.add('hullDark', at(new THREE.CylinderGeometry(0.009, 0.006, 0.003, 10), side * 0.03, 0.089, -0.39));
-      b.add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.006, 0.0016), side * 0.03, 0.086, -0.39));
-    }
-  },
-  name: 'Aegis-pattern command dreadnought (Apex AU)',
-});
-
-/**
- * SSV Normandy Valkyrie, 2,020 m: the NOVA dreadnought. A leaner hull whose keels end in heavy lance rails that
- * run out ahead of the bow, with the NOVA emitter, a flared dark throat ringed in light, between and below them;
- * a citadel; fins at the keels' after corners.
- */
-export const buildAllianceValkyrie = (): BuiltShip => buildLineDreadnought(20.2, ALLIANCE, {
-  grain: 0.5, beam: 0.94, lance: true, tower: 'citadel', gunHouses: 6, casemates: 5, drives: { high: 1, low: 2 }, gun: { radius: 0.012, from: 0.3 },
-  extra: (b) => {
-    // The emitter: a throat that widens to the bow, a ring of light at its mouth, three vanes round it.
-    b.add('hullDark', at(zCylinder(0.03, 0.015, 0.11, 14), 0, -0.012, 0.425));
-    b.add('accent', at(new THREE.TorusGeometry(0.029, 0.0022, 6, 20), 0, -0.012, 0.479));
-    b.add('windows', at(zCylinder(0.018, 0.018, 0.003, 14), 0, -0.012, 0.47));
-    for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) b.add('hull', at(new THREE.BoxGeometry(0.004, 0.012, 0.1).translate(0, 0.036, 0).rotateZ(a - Math.PI / 2), 0, -0.012, 0.42));
-    for (const side of [-1, 1]) b.add('hull', at(slab([{ z: -0.46, w: 0.003, top: 0.04, bottom: 0, y: 0.0 }, { z: -0.38, w: 0.003, top: 0.02, bottom: 0, y: 0.0 }, { z: -0.3, w: 0.002, top: 0.002, bottom: 0, y: 0.0 }], 0.2), side * 0.118, -0.018, 0));
-  },
-  name: 'SSV Normandy Valkyrie - Systems Alliance / APEX',
-});
-
-/**
- * Titan-class hyper-dreadnought, 5,200 m: a hull built round the KRONOS Lance. The line dreadnought at six times
- * the length and narrower for it; the structure between its keels cut back to nine yokes so that the lance shows
- * from stern to bow; a citadel; four turrets on the upper hull's back; twelve casemates a side; ten drives.
- */
-export const buildAllianceTitan = (): BuiltShip => buildLineDreadnought(52, ALLIANCE, {
-  grain: 0.5, beam: 0.82, depth: 0.92, belt: true, yokes: 9, tower: 'citadel', gunHouses: 8, casemates: 12, drives: { high: 2, low: 3 },
-  gun: { radius: 0.014, from: -0.42, collar: true }, turrets: [0.33, 0.25, 0.17, 0.06],
-  name: 'Titan-class hyper-dreadnought - Systems Alliance / APEX',
-});
+// AU capital classes now have original station plans and silhouettes.
+export const buildAllianceOmaha = (): BuiltShip => buildApexCapital('omaha');
+export const buildAllianceAegis = (): BuiltShip => buildApexCapital('aegis');
+export const buildAllianceValkyrie = (): BuiltShip => buildApexCapital('valkyrie');
+export const buildAllianceTitan = (): BuiltShip => buildApexCapital('titan');
 
 /**
  * Agincourt-class rail ship, 1,450 m (AU): a gun with a ship behind it. The line dreadnought's hull made lean (the
@@ -500,9 +477,5 @@ export const buildAllianceAgincourt = (): BuiltShip => buildLineDreadnought(14.5
   name: 'Agincourt-class rail ship - Systems Alliance / APEX',
 });
 
-/** SSV Omaha in Black Fleet service, 1,800 m: the Omaha's hull in Cerberus's dark plating, with the strakes, fins and raked bow blade Cerberus adds. */
-export const buildCerberusOmaha = (): BuiltShip => buildLineDreadnought(18, { palette: 'cerberus_black_fleet', glow: 0x65b9ff, cerberus: true }, {
-  grain: 0.5, beam: 1.12, depth: 1.08, belt: true, tower: 'citadel', gunHouses: 6, casemates: 6, drives: { high: 1, low: 2 },
-  gun: { radius: 0.017, from: 0.14, collar: true }, extra: (b) => cradle(b, [0.2, 0.28, 0.36], -0.012),
-  name: 'SSV Omaha - Cerberus Black Fleet / APEX',
-});
+/** An independently designed Black Fleet AU hull, not an Alliance palette swap. */
+export const buildCerberusOmaha = (): BuiltShip => buildApexCapital('black');

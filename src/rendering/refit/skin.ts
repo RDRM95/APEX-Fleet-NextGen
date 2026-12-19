@@ -49,6 +49,7 @@ const yards: Record<string, Yard> = {
 type Drawing = readonly [deck: string, side: string, keel: string, span: number, line: number];
 export const drawings: Record<string, Drawing> = {
   alliance_normandy_sr1: ['FSTTRS', 'FGGRGG', 'FRT', 0.44, 0.52],
+  alliance_omaha: ['FRFRSSRT', 'GBGGBRGG', 'RFRFT', 0.64, 0.58],
   alliance_valkyrie: ['FRSTFSTSS', 'GBGGRTGGG', 'FRFBS', 0.42, 0.74],
   alliance_aegis_command: ['FTFGGSSRS', 'GGSGGGBGG', 'FRFTB', 0.38, 0.72],
   alliance_titan: ['FRRFTFTRSS', 'GBGBGGGBGG', 'RFTFT', 0.62, 0.67],
@@ -74,6 +75,7 @@ export const drawings: Record<string, Drawing> = {
   salarian_cruiser: ['TFRSTS', 'FGTGGT', 'RTS', 0.67, 0.52],
   salarian_frigate: ['TFRSS', 'TGGST', 'FTT', 0.45, 0.52],
   salarian_fighter: ['TFS', 'RTS', 'FT', 0.66, 0.5],
+  cerberus_omaha: ['RFTSRFSR', 'TRGBGGTG', 'RFRFT', 0.48, 0.53],
   cerberus_frigate: ['TRSFSS', 'FGGRG', 'FRT', 0.71, 0.53],
   cerberus_phantom: ['TFTSS', 'FTGTR', 'TFS', 0.73, 0.47],
   cerberus_fighter: ['TRSS', 'RTF', 'TF', 0.6, 0.46],
@@ -217,7 +219,7 @@ function detail(d: Inlay, p: Patch, palette: Yard, code: string, index: number, 
 }
 
 export function serviceRuns(id: string, ship: BuiltShip, k: RefitKit, fighter: boolean) {
-  const yard = yards[id.split('_')[0]];
+  const yard = id === 'cerberus_omaha' ? { ...yards.cerberus, frame: 0x202b37, plate: 0x666f79, trim: 0xa98342, lamp: 0x9ed5fb } : yards[id.split('_')[0]];
   const drawing = drawings[id];
   if (!yard || !drawing) throw new Error('Missing ship finish for ' + id);
   const contours = new Contours(ship);
@@ -262,3 +264,4 @@ export function serviceRuns(id: string, ship: BuiltShip, k: RefitKit, fighter: b
   }
   return { pairs, triangles };
 }
+
