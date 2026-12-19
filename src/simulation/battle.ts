@@ -33,6 +33,7 @@ import { advanceMotion } from './motion';
 import { beamContactLocal, glanceMultiplier, spreadProjectileAim, worldHullContact } from './impactGeometry';
 import { SeparationField } from './separation';
 import { ProjectileBroadphase } from './projectileBroadphase';
+import { MissileField } from './missileField';
 import { WeaponTargetField } from './weaponTargetField';
 import { HadesVolleyCoordinator, OpeningVolleyCoordinator, isOpeningBattery } from './volleys';
 import { ShipNameGenerator } from './shipNames';
@@ -138,7 +139,7 @@ export class BattleSimulation implements AiContext {
   private projectileField?: ProjectileBroadphase;
   private capitalsOnField: { tick: number; A?: boolean; B?: boolean } = { tick: -1 };
   private readonly mountReaches = new Map<string, number>();
-  private readonly missileNear = { tick: -1, shipId: '', reach: 0, scanned: 0, found: false };
+  private readonly missileField = new MissileField();
   /** Fighter references indexed by carrier: no full-fleet scan per hangar per tick. */
   private readonly carrierFighters = new Map<string, ShipState[]>();
   /** Immutable squadron lane numbers; capped Oculus deployments per fleet. */
@@ -786,6 +787,7 @@ export class BattleSimulation implements AiContext {
       : new SeparationField(this.ships, this.shipById);
     // Snapshot targets before the per-ship move/fire loop, with a movement
     // allowance so targets entering range mid-tick remain eligible.
+    this.missileField.reset();
     this.weaponTargetField = this.weaponTargetField
       ? this.weaponTargetField.refresh(this.ships, dt, CLOSING_SPRINT)
       : new WeaponTargetField(this.ships, dt, CLOSING_SPRINT);
@@ -1054,7 +1056,10 @@ export class BattleSimulation implements AiContext {
         if (range <= emptyRange || !field.hasCandidates(ship.side, ship.pos, guard)) {
           emptyRange = Math.max(emptyRange, range);
           if (!this.missiles.length || !w.def.antiSmall || w.def.kind !== 'gardian' ||
-              !this.hostileMissileNear(ship, guard)) continue;
+              !this.missileField.nearby(this.missiles, ship.side, ship.pos, guard).length) {
+            noSolution = w;
+            continue;
+          }
         }
       }
       noSolution = this.tryFire(ship, fleet, w);
@@ -1098,22 +1103,6 @@ export class BattleSimulation implements AiContext {
     return reach;
   }
 
-  /** Whether a live hostile missile is within `reach` of the hull's centre. Missiles do not move while hulls act. */
-  private hostileMissileNear(ship: ShipState, reach: number): boolean {
-    const cache = this.missileNear;
-    if (cache.tick !== this.tick || cache.shipId !== ship.id || cache.reach !== reach) {
-      cache.tick = this.tick; cache.shipId = ship.id; cache.reach = reach; cache.scanned = 0; cache.found = false;
-    }
-    // A missile found earlier may since have been shot down, so a hit is re-checked from the start.
-    if (cache.found) { cache.scanned = 0; cache.found = false; }
-    for (let i = cache.scanned; i < this.missiles.length; i++) {
-      const m = this.missiles[i];
-      if (m.alive && m.side !== ship.side && distance(ship.pos, m.pos) <= reach) { cache.found = true; break; }
-    }
-    if (!cache.found) cache.scanned = this.missiles.length;
-    return cache.found;
-  }
-
   /**
    * A piercing gun under the player's order to fire down a line: when the mount bears on the point given, a round
    * is sent at it, aimed true (there is no target to miss), and flies on past it to the end of its reach. The gun
@@ -1151,11 +1140,10 @@ export class BattleSimulation implements AiContext {
     if (def.antiSmall) {
       // Point defence: missiles threatening our side first, then fighters, then (lasers) anything close.
       let best = Infinity;
-      if (def.kind === 'gardian') {
-        for (const m of this.missiles) {
-          if (!m.alive || m.side === ship.side) continue;
+      if (def.kind === 'gardian' && this.missiles.length) {
+        for (const i of this.missileField.nearby(this.missiles, ship.side, origin, def.range)) {
+          const m = this.missiles[i];
           const d = distance(origin, m.pos);
-          if (d > def.range) continue;
           const tgt = this.shipById.get(m.targetId);
           const threatBonus = tgt && tgt.id === ship.id ? 0.5 : fleet.orders.pointDefenceMissiles ? 0.6 : 1;
           if (d * threatBonus < best) {
