@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at, rot, zCylinder } from '../geometry';
+import { at, rot, taperedBox, zCylinder } from '../geometry';
 import { finish, parts, type Parts } from './crossover';
 import { finPanel, mirrorX, wingPanel } from './fighterKit';
 import { loft, type LoftStation } from './loft';
@@ -27,8 +27,7 @@ type Ring = readonly (readonly [number, number])[];
 
 /**
  * The paint of a UNSC hull's markings: the pale bands, hull numbers and deck lines the pictures show on gunmetal
- * armour. The UNSC palette's accent is a dark olive, which is right for the Marathon's hatches and cannot be a
- * marking; these hulls put this paint on their accent mesh instead. One material for all of them.
+ * armour. The expansion hulls use a cooler, less metallic paint than Marathon and Infinity.
  */
 const MARKING = new THREE.MeshStandardMaterial({ color: 0xbfc5c2, metalness: 0.3, roughness: 0.62 });
 
@@ -144,6 +143,43 @@ function lights(p: Parts, side: number, x: number, y: number, z0: number, z1: nu
   for (let i = 0; i < count; i++) p.windows.push(at(new THREE.BoxGeometry(size * 0.6, size, size * 2.4), side * x, y, z0 + (z1 - z0) * (i + 0.5) / count));
 }
 
+/** Flush flank markings. One outward-facing quad per stroke, merged into the parent material.
+ * x is the distance from the centre plane. shear gives a slant for hazard bands. */
+export function flank(side: number, x: number, y: number, z: number, h: number, w: number, shear = 0): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(w, h);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) - side * shear * pos.getY(i) / h);
+  return at(g.rotateY(side * Math.PI / 2), side * x, y, z);
+}
+
+/** Small two-digit yard stencils use the last two digits of each class's atlas ID.
+ * Their backplates sit on the outer armour. Both sides read left to right. */
+export function registry(p: Parts, side: number, code: string, x: number, y: number, z: number, h: number): void {
+  const segments = ['012345', '12', '01643', '01623', '5612', '05623', '056423', '012', '0123456', '015623'];
+  const layout = [[0, 0.44], [0.24, 0.22], [0.24, -0.22], [0, -0.44], [-0.24, -0.22], [-0.24, 0.22], [0, 0]];
+  for (let i = 0; i < 2; i++) for (const segment of segments[Number(code[i])]) {
+    const [dx, dy] = layout[Number(segment)];
+    p.accent.push(flank(side, x, y + dy * h, z - side * h * (dx + (i - 0.5) * 0.78), h * (dx ? 0.37 : 0.124), h * (dx ? 0.135 : 0.52)));
+  }
+}
+
+// End plates and centreline tension rails on the three frigate families.
+// Spacing leaves the gap between the upper and lower prongs visible from the side.
+function frigateSpine(p: Parts, code: string, x: number, y: number, z: number, height: number): void {
+  for (const side of SIDES) {
+    const beam = side * (x + 0.002);
+    p.hull.push(at(taperedBox(0.012, height * 0.92, 0.091, 0.88, 0.94), beam, y, z));
+    registry(p, side, code, x + 0.009, y, z, height * 0.48);
+    for (let i = 0; i < 4; i++) {
+      const atZ = 0.064 + i * 0.058;
+      p.hullDark.push(at(new THREE.BoxGeometry(0.009, height * 0.66, 0.006), side * x, y, atZ));
+      p.hull.push(at(new THREE.BoxGeometry(0.007, height * 0.34, 0.048), side * x, y, atZ + 0.029));
+      p.windows.push(flank(side, x + 0.004, y - 0.005, atZ + 0.01, 0.003, 0.006));
+    }
+    p.hullDark.push(at(taperedBox(0.012, 0.014, 0.185, 0.74), side * (x * 0.48), y + height * 0.49, 0.154));
+  }
+}
+
 const SIDES = [1, -1] as const;
 
 /**
@@ -157,6 +193,15 @@ const SIDES = [1, -1] as const;
  */
 export function buildUnscCharon(): BuiltShip {
   const p = parts();
+  frigateSpine(p, '09', 0.044, 0.073, 0.405, 0.071);
+  // Braced lower cargo frame and loading rails.
+  for (const side of SIDES) {
+    for (const z of [-0.314, -0.116]) {
+      p.hull.push(at(rot(new THREE.BoxGeometry(0.018, 0.14, 0.018), 0.11, 0, side * 0.18), side * 0.082, -0.1, z));
+      p.accent.push(flank(side, 0.094, -0.145, z + 0.004, 0.018, 0.016, 0.002));
+    }
+    p.hullDark.push(bar(0.009, -0.186, -0.166, -0.333, -0.094, side * 0.064));
+  }
   // Upper prong: a long box to the bow, cut off square, with a pale band where she carries her number.
   p.hull.push(slab([st(-0.03, 0.045, 0.036, 0.034, 0.073), st(0.455, 0.043, 0.036, 0.034, 0.073), st(0.5, 0.034, 0.026, 0.026, 0.07)]));
   p.accent.push(bar(0.0462, 0.037, 0.111, 0.33, 0.356));
@@ -210,6 +255,16 @@ export function buildUnscCharon(): BuiltShip {
  */
 export function buildUnscParis(): BuiltShip {
   const p = parts();
+  frigateSpine(p, '28', 0.038, 0.054, 0.373, 0.058);
+  // Stepped blast shields to either side of the identification band.
+  for (const side of SIDES) {
+    for (const z of [-0.394, -0.282]) {
+      p.hull.push(at(new THREE.BoxGeometry(0.025, 0.13, 0.068), side * 0.154, -0.004, z));
+      for (let j = 0; j < 4; j++) p.hullDark.push(flank(side, 0.167, 0.049 - j * 0.014, z, 0.006, 0.044));
+    }
+    p.hullDark.push(bar(0.013, 0.044, 0.071, -0.415, -0.247, side * 0.09));
+    for (let j = 0; j < 4; j++) p.hull.push(at(new THREE.BoxGeometry(0.073, 0.01, 0.022), side * 0.098, 0.064, -0.4 + j * 0.045));
+  }
   // Upper prong, long and slight; lower prong, shorter.
   p.hull.push(slab([st(-0.02, 0.04, 0.03, 0.028, 0.054), st(0.45, 0.037, 0.028, 0.026, 0.054), st(0.5, 0.028, 0.018, 0.02, 0.05)]));
   p.accent.push(bar(0.0412, 0.027, 0.085, 0.24, 0.262));
@@ -271,6 +326,13 @@ export function buildUnscHalberd(): BuiltShip {
     { z: 0.486, pts: roof(0.03, 0.002, 0.004, 0.008, 0.016) },
   ];
   p.hull.push(polyLoft(upper));
+  // Paired intake shoulders follow the long rake of the roof.
+  for (const side of SIDES) {
+    p.hull.push(slab([st(-0.086, 0.019, 0.015, 0.019, 0.046, side * 0.06), st(0.2, 0.012, 0.012, 0.012, 0.04, side * 0.042), st(0.33, 0.006, 0.007, 0.01, 0.032, side * 0.03)]));
+    p.hullDark.push(at(rot(taperedBox(0.012, 0.006, 0.24, 0.56), 0.031, -side * 0.063, 0), side * 0.055, 0.0585, 0.038));
+    registry(p, side, '35', 0.086, -0.061, -0.136, 0.035);
+    p.accent.push(flank(side, 0.086, -0.06, -0.178, 0.043, 0.008, -0.015));
+  }
   // The band of paint across the roof.
   p.accent.push(polyLoft([{ z: -0.165, pts: roof(0.1025, 0.0185, 0.0735, 0.0265, 0.0245) }, { z: -0.135, pts: roof(0.1015, 0.0185, 0.0725, 0.026, 0.0245) }]));
   // The two MACs in the point of the bow.
@@ -357,6 +419,17 @@ export function buildUnscHalcyon(): BuiltShip {
     p.hull.push(slab([st(-0.22, 0.008, 0.02, 0.02, -0.092, side * 0.126), st(0.2, 0.008, 0.02, 0.02, -0.092, side * 0.126), st(0.26, 0.006, 0.006, 0.006, -0.08, side * 0.122)], 0.3));
     // Archer batteries on the belt, forward.
     podBank(p, side, 0.15, 0.046, 0.03, 8, 3, 0.014);
+    registry(p, side, '04', 0.165, -0.002, -0.37, 0.045);
+    for (const z of [-0.139, 0.17]) {
+      p.hull.push(at(rot(new THREE.BoxGeometry(0.018, 0.088, 0.033), -0.4, 0, 0), side * 0.146, 0.05, z));
+      p.hullDark.push(flank(side, 0.156, 0.05, z, 0.066, 0.011, -0.028));
+    }
+    for (let j = 0; j < 5; j++) {
+      const z = -0.153 + 0.092 * j;
+      p.hull.push(flank(side, 0.1272, -0.031, z, 0.03, 0.057));
+      p.windows.push(flank(side, 0.1282, -0.018, z, 0.004, 0.05));
+    }
+    p.hull.push(at(taperedBox(0.046, 0.032, 0.156, 0.62), side * 0.061, 0.135, -0.373));
     // Lifeboat hatches low on the stern block and lights along it.
     for (let i = 0; i < 5; i++) p.hullDark.push(box(Math.min(side * 0.137, side * 0.14), Math.max(side * 0.137, side * 0.14), -0.05, -0.026, -0.45 + i * 0.036, -0.428 + i * 0.036));
     lights(p, side, 0.1645, 0.05, -0.43, -0.31, 4);
@@ -416,6 +489,14 @@ export function buildUnscEpoch(): BuiltShip {
   p.hullDark.push(bar(0.04, -0.044, 0.032, 0.48, 0.502, 0, 0.3));
   for (const side of SIDES) mac(p, side * 0.02, -0.008, 0.42, 0.506, 0.0125);
   for (const side of SIDES) {
+    // Numbered island, deck elevators and broken centreline landing cues.
+    registry(p, side, '37', 0.043, 0.033, 0.093, 0.028);
+    for (const z of [-0.23, -0.09]) {
+      p.hullDark.push(at(new THREE.BoxGeometry(0.028, 0.003, 0.079), side * 0.118, 0.004, z));
+      p.hull.push(at(new THREE.BoxGeometry(0.024, 0.002, 0.068), side * 0.118, 0.0055, z));
+      for (const dz of [-0.027, 0.027]) p.accent.push(at(new THREE.BoxGeometry(0.018, 0.002, 0.006), side * 0.118, 0.007, z + dz));
+    }
+    for (let i = 0; i < 12; i++) p.accent.push(at(new THREE.BoxGeometry(0.004, 0.002, 0.025), side * 0.068, 0.0045, -0.314 + i * 0.049));
     // Hangar bays under the eaves: four each side, lit in the shadow.
     for (const z of [-0.2, -0.06, 0.08, 0.22]) hangar(p, side, 0.066, -0.036, z, 0.1, 0.03, 0.003);
     // Archer batteries in the flanks of the after blocks.
@@ -480,6 +561,19 @@ export function buildUnscMoncton(): BuiltShip {
     p.windows.push(box(-0.004, 0.004, s * 0.42 - 0.004, s * 0.42 + 0.004, -0.224, -0.216));
     p.windows.push(box(-0.004, 0.004, s * 0.2 - 0.003, s * 0.2 + 0.003, -0.242, -0.238));
   }
+  // Four triangular outrigger trusses and an interrupted ring of docking lights.
+  for (const s of SIDES) {
+    for (const side of SIDES) {
+      p.hull.push(at(rot(taperedBox(0.026, 0.225, 0.037, 0.73), 0, 0, side * s * 0.52), side * 0.066, s * 0.119, -0.22));
+      p.hullDark.push(at(rot(new THREE.BoxGeometry(0.006, 0.22, 0.021), 0, 0, side * s * 0.52), side * 0.084, s * 0.118, -0.22));
+    }
+    p.hull.push(at(new THREE.BoxGeometry(0.04, 0.064, 0.046), 0, s * 0.237, -0.22));
+    p.accent.push(at(new THREE.BoxGeometry(0.042, 0.013, 0.048), 0, s * 0.242, -0.22));
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12;
+      p.windows.push(at(rot(new THREE.BoxGeometry(0.014, 0.003, 0.003), 0, angle, 0), 0.174 * Math.sin(angle), 0.008 * s, -0.22 + 0.174 * Math.cos(angle)));
+    }
+  }
   // Point defence on the hub and the platform.
   for (const [x, z] of [[0.045, -0.15], [-0.045, -0.15], [0.045, -0.3], [-0.045, -0.3]]) turret(p, x, 0.07, z, 0.009);
   for (const [x, z] of [[0.045, -0.15], [-0.045, -0.15], [0.045, -0.3], [-0.045, -0.3]]) turret(p, x, -0.07, z, 0.009, true);
@@ -520,6 +614,12 @@ export function buildUnscLongsword(): BuiltShip {
   // The cannon under the nose and the missile bay under the body.
   for (const side of SIDES) p.hullDark.push(at(zCylinder(0.006 * L, 0.008 * L, 0.2 * L, 4), side * 0.03 * L, -0.026 * L, 0.26 * L));
   p.hullDark.push(box(-0.05 * L, 0.05 * L, -0.044 * L, -0.03 * L, -0.2 * L, 0.06 * L));
+  // Buried intake trunks follow the sweep of the wing roots.
+  for (const side of SIDES) {
+    p.hullDark.push(at(rot(taperedBox(0.061 * L, 0.036 * L, 0.27 * L, 0.55), 0.07, -side * 0.19, 0), side * 0.111 * L, 0.024 * L, -0.18 * L));
+    for (let i = 0; i < 3; i++) p.hull.push(at(new THREE.BoxGeometry(0.05 * L, 0.012 * L, 0.013 * L), side * (0.112 + i * 0.006) * L, (0.04 + i * 0.003) * L, -(0.178 + i * 0.032) * L));
+    p.hullDark.push(at(rot(new THREE.BoxGeometry(0.017 * L, 0.016 * L, 0.225 * L), 0, -side * 0.57, 0), side * 0.354 * L, 0.005 * L, -0.241 * L));
+  }
   // Two drives in the after body.
   const nodes: THREE.Vector3[] = [];
   for (const side of SIDES) {
@@ -543,6 +643,16 @@ export function buildUnscLongsword(): BuiltShip {
 export function buildUnscStalwart(): BuiltShip {
   const p = parts();
   // Upper prong and its flared cap.
+  frigateSpine(p, '31', 0.035, 0.058, 0.35, 0.059);
+  // Reinforced lower runners along the unusually wide paired prongs.
+  for (const side of SIDES) {
+    p.hullDark.push(bar(0.01, -0.084, -0.068, 0.02, 0.317, side * 0.046));
+    for (const z of [0.079, 0.129, 0.179, 0.229, 0.279]) {
+      p.hull.push(at(new THREE.BoxGeometry(0.013, 0.051, 0.038), side * 0.063, -0.048, z));
+      p.hullDark.push(flank(side, 0.07, -0.039, z, 0.007, 0.025));
+    }
+    p.hullDark.push(at(taperedBox(0.03, 0.028, 0.154, 0.45), side * 0.105, 0.057, -0.393));
+  }
   p.hull.push(slab([st(-0.02, 0.036, 0.03, 0.03, 0.058), st(0.42, 0.034, 0.028, 0.028, 0.058)]));
   p.hull.push(slab([st(0.41, 0.042, 0.036, 0.034, 0.058), st(0.485, 0.042, 0.036, 0.034, 0.058), st(0.5, 0.034, 0.028, 0.026, 0.058)]));
   p.accent.push(bar(0.0435, 0.023, 0.095, 0.44, 0.456));
@@ -613,6 +723,13 @@ export function buildUnscAutumn(): BuiltShip {
     // A shoulder of armour standing off the after body, as the Marathon carries hers.
     p.hull.push(slab([st(-0.29, 0.008, 0.03, 0.03, 0.0, side * 0.12), st(-0.26, 0.012, 0.085, 0.09, 0.0, side * 0.126), st(-0.1, 0.012, 0.085, 0.09, 0.0, side * 0.126), st(-0.06, 0.008, 0.03, 0.03, 0.0, side * 0.12)], 0.4));
     p.hull.push(slab([st(-0.27, 0.01, 0.022, 0.022, -0.072, side * 0.106), st(0.27, 0.01, 0.022, 0.022, -0.072, side * 0.104), st(0.31, 0.006, 0.006, 0.006, -0.066, side * 0.1)], 0.3));
+    registry(p, side, '05', 0.139, 0.006, -0.178, 0.045);
+    for (const z of [-0.232, -0.126]) p.accent.push(flank(side, 0.139, 0.005, z, 0.118, 0.009, 0.024));
+    // Blunt, split armour down the upper jaw. Leave a deep cut above the lower bore.
+    p.hull.push(at(taperedBox(0.021, 0.066, 0.077, 0.65), side * 0.094, 0.046, 0.365));
+    p.hullDark.push(flank(side, 0.105, 0.048, 0.352, 0.02, 0.034));
+    p.windows.push(flank(side, 0.106, 0.046, 0.352, 0.003, 0.025));
+    for (let i = 0; i < 5; i++) p.hull.push(at(new THREE.BoxGeometry(0.032, 0.026, 0.027), side * 0.065, 0.085, 0.052 + i * 0.049));
     // Archer batteries on the upper belt.
     podBank(p, side, 0.12, 0.05, 0.04, 9, 3, 0.013);
     lights(p, side, 0.1185, 0.03, -0.45, -0.34, 4);
@@ -671,6 +788,11 @@ export function buildUnscVindication(): BuiltShip {
   p.hull.push(slab([st(0.03, 0.04, 0.024, 0.0, 0.046), st(0.2, 0.036, 0.02, 0.0, 0.044), st(0.25, 0.024, 0.006, 0.0, 0.042)], 0.35));
   p.windows.push(box(-0.03, 0.03, 0.068, 0.074, -0.022, -0.019));
   for (const side of SIDES) {
+    // Layered white-grey cheeks and interrupted lower skids beneath the forward fairing.
+    p.hull.push(slab([st(-0.038, 0.014, 0.018, 0.02, -0.019, side * 0.078), st(0.156, 0.014, 0.016, 0.019, -0.019, side * 0.078), st(0.272, 0.008, 0.01, 0.012, -0.012, side * 0.06)]));
+    registry(p, side, '08', 0.093, -0.021, 0.091, 0.026);
+    p.accent.push(at(rot(new THREE.BoxGeometry(0.035, 0.003, 0.09), 0, 0, side * -0.84), side * 0.077, 0.029, 0.03));
+    for (let i = 0; i < 4; i++) p.hullDark.push(at(new THREE.BoxGeometry(0.018, 0.008, 0.008), side * 0.026, 0.081, -0.189 + 0.018 * i));
     // Slots lit in the forward block's flanks.
     for (const z of [0.08, 0.14]) { p.hullDark.push(box(Math.min(side * 0.036, side * 0.0405), Math.max(side * 0.036, side * 0.0405), 0.05, 0.062, z - 0.022, z + 0.022)); p.windows.push(box(Math.min(side * 0.0405, side * 0.0412), Math.max(side * 0.0405, side * 0.0412), 0.052, 0.055, z - 0.018, z + 0.018)); }
     // Archer batteries laid on the sloping upper flank, abaft amidships: three rows of ten.
@@ -725,6 +847,16 @@ export function buildUnscOrion(): BuiltShip {
   for (const x of [-0.06, -0.03, 0, 0.03, 0.06]) p.hull.push(box(x - 0.006, x + 0.006, -0.058, -0.006, 0.452, 0.462));
   p.windows.push(box(-0.07, 0.07, -0.05, -0.044, 0.455, 0.457));
   for (const side of SIDES) {
+    // The referencing stripe reads across a clear roof, with expansion joints either side.
+    for (const z of [-0.133, 0.154, 0.323]) {
+      p.hullDark.push(at(new THREE.BoxGeometry(0.08, 0.0016, 0.004), side * 0.048, 0.0464, z));
+    }
+    for (const z of [-0.112, -0.068, -0.024]) p.accent.push(at(rot(new THREE.BoxGeometry(0.043, 0.002, 0.012), 0, 0.42 * side, 0), side * 0.048, 0.0465, z));
+    p.hullDark.push(bar(0.007, 0.04, 0.0473, -0.151, 0.16, side * 0.076));
+    for (const z of [-0.215, -0.169, -0.052, 0.039, 0.13, 0.167]) {
+      p.hull.push(at(rot(new THREE.BoxGeometry(0.014, 0.071, 0.013), -0.24, 0, 0), side * 0.094, -0.026, z));
+    }
+    registry(p, side, '03', 0.134, -0.025, -0.446, 0.031);
     // Bays under the eaves, lit; Archer batteries forward of them; lights along the strake.
     for (const z of [-0.12, 0.0, 0.08]) hangar(p, side, 0.09, -0.03, z, 0.07, 0.028, 0.003);
     podBank(p, side, 0.09, -0.03, 0.27, 10, 3, 0.012);
@@ -788,6 +920,10 @@ export function buildUnscSahara(): BuiltShip {
   const fin = at(finPanel(0.11, 0.16, 0.05, 0.1, 0.014, 0.6), 0.07, 0.05, -0.24);
   p.hullDark.push(fin, mirrorX(fin));
   for (const side of SIDES) {
+    // An articulated dark leading edge descends into each sharp wingtip.
+    p.hullDark.push(slab([st(-0.21, 0.024, 0.018, 0.012, -0.049, side * 0.345), st(-0.072, 0.047, 0.033, 0.022, -0.025, side * 0.283), st(0.13, 0.019, 0.029, 0.017, 0.01, side * 0.155)]));
+    p.hullDark.push(slab([st(-0.388, 0.012, 0.026, 0.01, 0.052, side * 0.061), st(-0.15, 0.048, 0.042, 0.02, 0.047, side * 0.084), st(0.252, 0.024, 0.022, 0.012, 0.044, side * 0.064)]));
+    for (let i = 0; i < 3; i++) p.hull.push(at(rot(new THREE.BoxGeometry(0.042, 0.007, 0.005), 0, side * -0.54, -side * 0.3), side * 0.274, 0.005, -0.076 - i * 0.026));
     // Six-sided pods under each wing, a light in each.
     for (const [x, z] of [[0.2, 0.0], [0.27, -0.12]]) {
       p.hullDark.push(at(new THREE.CylinderGeometry(0.04, 0.034, 0.03, 6), side * x, -0.05 - (x - 0.13) * 0.3, z));
