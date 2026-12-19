@@ -13,6 +13,10 @@ Keep Windows security protections enabled. If Defender flags a download, leave i
 
 Open **Shipyard** and search for a ship or role. Select a model, then choose **Expand**. Drag to orbit, scroll to zoom or use **Spin** for a slow turn. Switch the lighting to inspect the hull from different angles. **Base hull** hides the close-range fittings. Choose **Remaster** to restore them.
 
+In the search box, type **Harbinger**. Switch the pose from **Travel** to **Combat** to watch the four shoulders open. **Charge** retracts the shutters and lights the inner chamber. Select **Static** to stop the movement. With reduced motion enabled, these changes happen immediately. These controls also appear on the Sovereign class, destroyer, Ascendant and both Axiom hulls.
+
+[Compare the Shipyard with Build 8](atlas/README.md)
+
 ## Defend Earth
 
 Choose **Convergence** on the main menu to open **Every Earth Answers**. Select a fleet in **Fleet arrivals** to inspect its ships and arrival time. Start with **Vanguard**, **Standard** and **Director**, then choose **Launch battle**.

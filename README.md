@@ -1,18 +1,29 @@
-# APEX Fleet · Convergence
+# APEX Fleet · Atlas
 
-**Every Earth Answers** is a new playable crossover operation for Reaper War Remastered. A damaged relay carries the Alliance distress call into other universes. The Alliance and turians are already fighting when the first reply reaches Earth.
+**Atlas** is a ship overhaul built on [Convergence Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/62e77b768de9783358755e110c4484f3d6a2386a). Play the same defence of Earth or inspect individual ships under four lighting setups. In the Shipyard, a Reaper can unfold its limbs, curl its claws and open its shutters while you orbit the hull.
 
-[![The arrival schedule and 3D inspection of an Imperial Meridian](docs/convergence/briefing.webp)](docs/convergence/briefing.webp)
+[**Shipyard comparisons**](docs/atlas/README.md) · [**108-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
 ## Play on Windows
 
-1. [Download Convergence for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
-2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5192/?profile=local-gpu).
-3. Choose **Convergence → Launch battle**. For a first run, leave **Vanguard**, **Standard** and **Director** selected. Choose **Return to command** to take control of the fleet. Press **Space** to pause and **T** for theatre mode.
+1. [Download Atlas for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
+2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5194/?profile=local-gpu).
+3. Open **Shipyard**, search for **Harbinger** and select **Expand**. Switch from **Travel** to **Combat** to **Charge**. Drag to orbit, scroll to zoom and select **Static** to return to the neutral pose.
+4. For a fleet action, choose **Convergence → Launch battle**. For a first run, leave **Vanguard**, **Standard** and **Director** selected. Choose **Return to command** to take control of the fleet. Press **Space** to pause and **T** for theatre mode.
 
-Keep the whole extracted folder. The launcher checks this edition’s own update channel each time, with a verified local copy for offline play. It uses port 5192 for independent saves and settings. The existing remaster launcher stays on its own channel. [Player guide, security and recovery options](docs/PLAYER.md)
+Keep the whole extracted folder. The launcher checks this edition’s own update channel each time, with a verified local copy for offline play. It uses port 5194 for independent saves and settings. The [Build 8 launcher](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) stays on Convergence, so keep it for comparison. Atlas has its own local saves. [Player guide, security and recovery options](docs/PLAYER.md)
+
+## Shipyard
+
+The first row below shows the two-kilometre Sovereign class under matched lighting. Select the image for the full comparison. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
+
+[![Sovereign-class ship in Build 8 and Atlas, in four views](docs/atlas/reaper_capital.webp)](docs/atlas/reaper_capital.webp)
 
 ## The defence of Sol
+
+**Every Earth Answers** is the Convergence crossover operation. A damaged relay carries the Alliance distress call into other universes. The Alliance and turians are already fighting when the first reply reaches Earth.
+
+[![The arrival schedule and 3D inspection of an Imperial Meridian](docs/convergence/briefing.webp)](docs/convergence/briefing.webp)
 
 Thirteen allied navies face two Reaper waves. The salarians, asari, quarians, geth and an independent Cerberus join the defence. The UNSC arrives with the Swords of Sanghelios close behind. Starfleet covers the evacuation lanes. Harbinger leads a second assault, and Battlefleet Terra, the Galactic Empire and Super Earth answer in the final stretch.
 
@@ -43,7 +54,7 @@ Counts include scheduled reinforcements and exclude launched fighters. Four uniq
 
 **Fleet builder → Convergence AU · vs Reapers** offers each expedition separately and all four together. You can change the counts, opponents, map and formations. The original hulls and cross-universe balance estimates belong to this fan-made alternate timeline. Strict Lore and the strategic campaign keep their existing rosters.
 
-This source branch, [feature/convergence](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/convergence), starts at [remaster Build 7](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/48423c83e3b5465db3aea90d394e113cdc17d7c9). The [hull variety review](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/hull-variety-2026-12-19) and [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main) remain independent.
+The [Atlas source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul) is separate from [Convergence](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/convergence), [remaster](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster) and [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main). Compare any of them without replacing another installation.
 
 ## Deploy 2,048 ships per side
 
@@ -100,9 +111,9 @@ For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your
 
 ## Development and checks
 
-For local source changes use `npm ci` then `npm run play`. The double-click launcher follows the tested [convergence-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/convergence-live) channel. Starting it from the source ZIP requires GitHub access on first use.
+For local source changes use `npm ci` then `npm run play`. The double-click launcher follows the tested [atlas-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/atlas-live) channel. Starting it from the source ZIP requires GitHub access on first use.
 
-Every push to `feature/convergence` runs the [Windows workflow](.github/workflows/windows-launcher.yml). It builds the game, tests the extracted player package with Edge, and publishes the same files to `convergence-live` only after the checks pass. The launcher resolves that public branch to a commit, verifies file sizes and SHA-256 hashes against its manifest, then switches its local cache. This trusts the GitHub repository and its publishing workflow. Only browser assets are updated. The launcher does not run downloaded install scripts or replace itself.
+Every push to `feature/atlas-overhaul` runs the [Windows workflow](.github/workflows/windows-launcher.yml). It builds the game, tests the extracted player package with Edge, and publishes the same files to `atlas-live` only after the checks pass. The launcher resolves that public branch to a commit, verifies file sizes and SHA-256 hashes against its manifest, then switches its local cache. This trusts the GitHub repository and its publishing workflow. Only browser assets are updated. The launcher does not run downloaded install scripts or replace itself.
 
 ```console
 node --test scripts/launcher.test.mjs

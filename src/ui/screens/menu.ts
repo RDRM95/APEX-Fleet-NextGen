@@ -236,7 +236,7 @@ export function renderMenu(app: App): HTMLElement {
     el(
       'small',
       { title: 'Unofficial fan project. Mass Effect belongs to Electronic Arts and BioWare.' },
-      build ? 'Remaster  /  Build ' + build : 'Remaster  /  ' + __APP_VERSION__,
+      build ? 'Atlas  /  Build ' + build : 'Atlas  /  ' + __APP_VERSION__,
     ),
   ]);
   choose(chosen);
