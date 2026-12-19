@@ -1,3 +1,5 @@
+import { CONVERGENCE } from '@/scenarios/convergence';
+import { ConvergenceSignal } from '../convergenceSignal';
 import type { App, BattleController } from '../app';
 import { OVERLAY_DETAIL_LABELS, resolveOverlayDetail, type OverlayDetail, type ResolvedOverlayDetail } from '../fleetLabels';
 import { SPEEDS } from '../app';
@@ -224,6 +226,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
 
   const root = el('div', { class: 'hud' }, [header, left, right, bottom, subtitle, toastHost]);
   applyTheme(root, theme);
+  const signal = ctrl.config.scenarioId === CONVERGENCE ? new ConvergenceSignal(ctrl.config, app.prefs.subtitles) : undefined;
+  if (signal) root.append(signal.root);
 
   let toastEl: HTMLElement | undefined;
   // The side columns and the centre notice start below whatever part of the top bar is above them (see hudLayout).
@@ -714,6 +718,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   let subtitleTimer = 0;
   const tick = (dt: number, events: BattleEvent[]) => {
     for (const e of events) {
+      if (signal && e.type === 'reinforcement_arrival') signal.arrive(e.fleetId, e.t);
       if (e.type === 'comms') {
         const faction = FACTIONS[e.faction];
         const line = el('div', { class: `line ${e.faction === 'reaper' ? 'reaper' : ''}` }, [el('span', { class: 'who' }, `[${faction.shortName.toUpperCase()}] `), e.text]);
@@ -726,6 +731,10 @@ export function createHud(app: App, ctrl: BattleController): Hud {
           subtitleTimer = 4;
         }
       }
+    }
+    if (signal?.update(sim().time)) {
+      subtitle.style.display = 'none';
+      subtitleTimer = 0;
     }
     if (subtitleTimer > 0) {
       subtitleTimer -= dt;
@@ -746,6 +755,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const showEnd = (result: BattleResult) => {
     if (endShown) return;
     endShown = true;
+    if (signal) signal.root.hidden = true;
     app.playUi(result.outcome === 'victory' ? 'ui_confirm' : 'alert');
     const banner = el('div', { class: 'screen transparent', style: { background: 'rgba(6,9,15,0.55)', alignItems: 'center', justifyContent: 'center' } }, [
       el('div', { class: 'panel', style: { width: '520px', textAlign: 'center' } }, [

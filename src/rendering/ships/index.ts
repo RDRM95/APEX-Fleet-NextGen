@@ -1,3 +1,6 @@
+import { EMPIRE_BUILDERS } from './empire';
+import { SUPER_EARTH_BUILDERS } from './superEarth';
+import { EXPLORER_BUILDERS } from './alliedExplorers';
 import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { buildNormandySR1 } from './normandySR1';
@@ -103,6 +106,9 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   ...CERBERUS_EXPANSION_BUILDERS,
   ...UNSC_EXPANSION_BUILDERS,
   ...COVENANT_EXPANSION_BUILDERS,
+  ...EMPIRE_BUILDERS,
+  ...SUPER_EARTH_BUILDERS,
+  ...EXPLORER_BUILDERS,
 };
 
 /** A model is drawn at its stated length to within this share of it. */

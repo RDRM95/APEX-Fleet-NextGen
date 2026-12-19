@@ -1,3 +1,4 @@
+import { CONVERGENCE } from '@/scenarios/convergence';
 import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, type SoundId } from '@/audio/engine';
 import { deathSounds } from '@/rendering/deathSequence';
@@ -209,7 +210,7 @@ export class BattleController {
     this.bindInput();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
-    audio.startAmbience();
+    audio.startAmbience(config.scenarioId);
   }
 
   get speed(): number {
@@ -731,6 +732,11 @@ export class BattleController {
   }
 
   private onSimEvent(e: BattleEvent): void {
+    if (e.type === 'reinforcement_arrival' && this.config.scenarioId === CONVERGENCE) {
+      const spec = this.config.fleets.find(f => f.id === e.fleetId);
+      if (spec) audio.convergenceArrival(spec.faction);
+      return;
+    }
     if (this.autoGunCam && e.type === 'weapon_fired' && e.shipId === (this.view.gunneryLockedShipId ?? this.view.followId)) {
       const shooter = this.sim.getShip(e.shipId);
       if (shooter && isMainGunShot(shooter, e.weaponIndex)) this.gunCamFired = true;
@@ -1328,6 +1334,7 @@ export class BattleController {
     this.helmBox.remove();
     // The beds that sounded for the ship the camera was with fall silent with the battle.
     audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
+    if (this.config.scenarioId === CONVERGENCE) audio.stopConvergence();
     this.view.dispose();
     this.worker?.terminate();
     this.overlay.resize(1, 1, 1);
@@ -1564,6 +1571,7 @@ export class App {
     const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay);
     this.battle = controller;
     this.ui.appendChild(controller.hud.root);
+    if (config.scenarioId === CONVERGENCE && config.worldState?.operation_view === 'cinematic') controller.toggleWatch();
     controller.hud.setComparison(opts.comparison, opts.comparisonSide);
     controller.campaignLink = opts.campaign;
     controller.civilizationLink = opts.civilization;

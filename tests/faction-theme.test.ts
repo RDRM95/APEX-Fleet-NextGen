@@ -30,12 +30,12 @@ const distance = (a: [number, number, number], b: [number, number, number]): num
 describe('a console for each faction', () => {
   const themes = Object.values(FACTION_THEMES);
 
-  it('each of the eight founding factions has its own, and any other fleet has the Alliance one', () => {
-    for (const id of ['alliance', 'turian', 'asari', 'salarian', 'quarian', 'geth', 'cerberus', 'reaper']) {
+  it('the founding and Convergence factions have dedicated themes with an Alliance fallback', () => {
+    for (const id of ['alliance', 'turian', 'asari', 'salarian', 'quarian', 'geth', 'cerberus', 'reaper', 'super_earth', 'galactic_empire', 'sangheili', 'starfleet']) {
       expect(FACTIONS[id as keyof typeof FACTIONS], id).toBeDefined();
       expect(themeFor(id).id).toBe(id);
     }
-    expect(themes).toHaveLength(8);
+    expect(themes).toHaveLength(12);
     expect(themeFor('unsc').id).toBe('alliance');
     expect(themeFor(undefined).id).toBe('alliance');
   });

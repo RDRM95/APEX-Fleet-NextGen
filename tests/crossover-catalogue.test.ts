@@ -3,7 +3,7 @@ import { createCampaign, advanceTick } from '@/campaign/engine';
 import { CROSSOVER_FACTIONS, CROSSOVER_SHIPS, CROSSOVER_WEAPONS } from '@/data/crossover';
 import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASSES, getShipClass } from '@/data/ships';
-import { CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, isCrossoverFaction, isMassEffectFaction } from '@/data/types';
+import { CONVERGENCE_FACTION_IDS, CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, isCrossoverFaction, isMassEffectFaction } from '@/data/types';
 import { WEAPONS } from '@/data/weapons';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
@@ -13,14 +13,15 @@ import { applyRulesToShip, applyRulesToWeapon, cloneRules } from '@/timelines/ru
 describe('explicitly estimated crossover catalogue', () => {
   it('registers complete, finite, separately labelled rosters without changing original catalogue entries', () => {
     expect(Object.keys(CROSSOVER_FACTIONS)).toEqual([...CROSSOVER_FACTION_IDS]);
-    expect(Object.keys(CROSSOVER_SHIPS)).toHaveLength(10);
+    expect(Object.keys(CROSSOVER_SHIPS)).toHaveLength(22);
     for (const faction of CROSSOVER_FACTION_IDS) {
       expect(FACTIONS[faction]).toBe(CROSSOVER_FACTIONS[faction]);
       expect(FACTIONS[faction].sandboxOnly).toBe(true);
-      expect(['halo', 'warhammer40k', 'terminator']).toContain(FACTIONS[faction].universe);
+      expect(['halo', 'warhammer40k', 'terminator', 'star_wars', 'star_trek', 'helldivers']).toContain(FACTIONS[faction].universe);
       expect(isCrossoverFaction(faction)).toBe(true);
       expect(isMassEffectFaction(faction)).toBe(false);
-      expect(Object.values(CROSSOVER_SHIPS).filter(ship => ship.faction === faction)).toHaveLength(2);
+      expect(Object.values(CROSSOVER_SHIPS).filter(ship => ship.faction === faction))
+        .toHaveLength(CONVERGENCE_FACTION_IDS.some(id => id === faction) ? 3 : 2);
     }
     for (const ship of Object.values(CROSSOVER_SHIPS)) {
       expect(SHIP_CLASSES[ship.id]).toBe(ship);

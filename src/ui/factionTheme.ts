@@ -57,6 +57,26 @@ function palette(accent: string, bright: string, button: string, panel: string, 
 }
 
 export const FACTION_THEMES: Record<string, FactionTheme> = {
+  galactic_empire: {
+    id: 'galactic_empire', name: 'IMPERIAL EXPEDITION', net: 'SECTOR COMMAND',
+    vars: palette('#cdedbe', '#eeffe5', '#39493e', 'rgba(12, 23, 21, 0.87)'),
+    titles: { allied: 'IMPERIAL LINE', orders: 'FLEET DIRECTIVES', comms: 'SECTOR DISPATCH' },
+  },
+  super_earth: {
+    id: 'super_earth', name: 'SUPER EARTH', net: 'HELLDIVER RELIEF NET',
+    vars: palette('#ffe34a', '#ffef9a', '#504528', 'rgba(20, 20, 24, 0.9)'),
+    titles: { allied: 'RELIEF FLEET', orders: 'MAJOR ORDERS', comms: 'LIBERTY CHANNEL' },
+  },
+  starfleet: {
+    id: 'starfleet', name: 'STARFLEET OPERATIONS', net: 'SUBSPACE LINK',
+    vars: palette('#91a2ff', '#d1ecff', '#393772', 'rgba(10, 16, 37, 0.88)'),
+    titles: { allied: 'TASK GROUP', orders: 'BRIDGE ORDERS', comms: 'SUBSPACE TRAFFIC' },
+  },
+  sangheili: {
+    id: 'sangheili', name: 'SWORDS OF SANGHELIOS', net: 'OATHBOUND FLEET',
+    vars: palette('#49e4be', '#bbfff3', '#1b5258', 'rgba(12, 20, 39, 0.88)'),
+    titles: { allied: 'SWORN SHIPS', orders: 'SHIPMASTER ORDERS', comms: 'FLEET COUNCIL' },
+  },
   alliance: {
     id: 'alliance', name: 'SYSTEMS ALLIANCE NAVY', net: 'FLEET COMMAND NET',
     vars: palette('#4fa3ff', '#8fd3ff', '#14325a', 'rgba(8, 18, 32, 0.78)'),
@@ -99,7 +119,7 @@ export const FACTION_THEMES: Record<string, FactionTheme> = {
   },
 };
 
-/** The console for a faction: its own if it is one of the eight, otherwise the Alliance's. */
+/** The console for a faction: its own if it has a dedicated theme, otherwise the Alliance's. */
 export function themeFor(faction: string | undefined): FactionTheme {
   return (faction && FACTION_THEMES[faction]) || FACTION_THEMES.alliance;
 }

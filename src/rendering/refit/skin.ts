@@ -37,6 +37,10 @@ const yards: Record<string, Yard> = {
   player: yard('naval', 0x253747, 0x829aac, 0x396ca3, 0xb2e6ff),
   skynet: yard('machine', 0x1a222b, 0x667885, 0x414854, 0xff4331),
   exile: yard('relic', 0x302345, 0x9287b2, 0xc0b7d5, 0xbeafff),
+  empire: yard('angular', 0x303844, 0xaeb7bf, 0x637181, 0x42ffa2),
+  se: yard('industrial', 0x25292d, 0x6a7881, 0xf4b230, 0xffdc94),
+  sf: yard('naval', 0x253855, 0xb5c9d5, 0x538fbb, 0xb6f5ff),
+  sos: yard('organic', 0x162541, 0x487383, 0x9973bd, 0x62ffe9),
   compact: yard('bronze', 0x39251f, 0x9e7354, 0xd59751, 0xffac70),
 };
 
@@ -48,6 +52,18 @@ const yards: Record<string, Yard> = {
 // T = light path, R = stepped plate. All placements are mirrored.
 type Drawing = readonly [deck: string, side: string, keel: string, span: number, line: number];
 export const drawings: Record<string, Drawing> = {
+  empire_meridian: ['FRRFGSTGRT', 'GGBGFGGGFG', 'FBRGBR', 0.54, 0.56],
+  empire_palisade: ['BFRRSTS', 'GGTTGGR', 'FFBBT', 0.65, 0.48],
+  empire_sabre: ['SGTTR', 'FGRFG', 'RTF', 0.46, 0.61],
+  se_bastion: ['FBSRFBSF', 'GBBGBBRG', 'BFFBR', 0.57, 0.57],
+  se_vanguard: ['RFSBFT', 'BFGBGF', 'FBBF', 0.62, 0.5],
+  se_picket: ['FTSRS', 'TFBGF', 'FBR', 0.41, 0.62],
+  sf_odyssia: ['GTTGSSGR', 'GTGGFGGG', 'FTGGT', 0.59, 0.66],
+  sf_wayfarer: ['TGSGGT', 'GGTGGT', 'GFTT', 0.48, 0.62],
+  sf_kestrel: ['SSTG', 'GGTGG', 'BFT', 0.51, 0.65],
+  sos_dawn: ['TTSGTTFTS', 'TGTTGTGG', 'TBTRT', 0.6, 0.56],
+  sos_vigil: ['TRSTGT', 'TGGTTG', 'STRT', 0.66, 0.53],
+  sos_talon: ['RTST', 'GTGT', 'TTR', 0.47, 0.5],
   alliance_normandy_sr1: ['FSTTRS', 'FGGRGG', 'FRT', 0.44, 0.52],
   alliance_valkyrie: ['FRSTFSTSS', 'GBGGRTGGG', 'FRFBS', 0.42, 0.74],
   alliance_aegis_command: ['FTFGGSSRS', 'GGSGGGBGG', 'FRFTB', 0.38, 0.72],
