@@ -1,6 +1,7 @@
 import type { Sourced } from '@/core/provenance';
 import type { CommsEvent, FactionDef, FactionDoctrine } from './factions';
 import type { CrossoverFactionId, HardpointDef, ShipClassDef, ShipRole, WeaponDef } from './types';
+import { CONVERGENCE_FACTIONS, CONVERGENCE_SHIPS, CONVERGENCE_WEAPONS } from './convergence';
 import { SKYNET_FACTION, SKYNET_SHIPS, SKYNET_WEAPONS } from './auFactions';
 
 /** These are explicit crossover-game conversions, not an assertion that the
@@ -55,6 +56,7 @@ export const CROSSOVER_FACTIONS: Record<CrossoverFactionId, FactionDef> = {
     comms: communication('Bring the raiding wings forward. Mark their capital ships.', 'Batteries have the range. Open fire.'),
   },
   skynet: SKYNET_FACTION,
+  ...CONVERGENCE_FACTIONS,
 };
 
 function weapon(id: string, name: string, values: Partial<WeaponDef>, note = CROSSOVER_CONVERSION_NOTE): WeaponDef {
@@ -116,6 +118,7 @@ export const CROSSOVER_WEAPONS: Record<string, WeaponDef> = {
     burst: { shots: 8, recovery: 2.5 }, antiSmall: true, antiCapital: false, arc: 360,
   }),
   ...SKYNET_WEAPONS,
+  ...CONVERGENCE_WEAPONS,
 };
 
 const hp = (weaponId: string, offset: [number, number, number], facing = 0, count = 1): HardpointDef => ({ weaponId, offset, facing, count });
@@ -200,4 +203,5 @@ export const CROSSOVER_SHIPS: Record<string, ShipClassDef> = {
     description: 'Warhammer 40,000 crossover. A lance-heavy battleship with torpedo support and a broad, shallow attack wing. Relative durability, firing cadence and weapon energy are common-system AU estimates.',
   }),
   ...SKYNET_SHIPS,
+  ...CONVERGENCE_SHIPS,
 };

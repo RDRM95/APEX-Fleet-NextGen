@@ -32,7 +32,7 @@ export interface FactionDef {
   colourHex: number;
   engineColourHex: number;
   /** Omitted for the original Mass Effect factions. */
-  universe?: 'mass_effect' | 'halo' | 'warhammer40k' | 'terminator';
+  universe?: 'mass_effect' | 'halo' | 'warhammer40k' | 'terminator' | 'star_wars' | 'helldivers' | 'star_trek';
   /** Available in crossover sandbox battles, never ordinary campaign production. */
   sandboxOnly?: boolean;
   doctrine: FactionDoctrine;

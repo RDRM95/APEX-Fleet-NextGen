@@ -9,7 +9,7 @@ import { LOCATIONS, locationIds, isLocation, type LocationId } from '@/rendering
 import { buildCustomBattle, type CustomBattleInput, type CustomFaction, type CustomFleetInput } from '@/scenarios';
 import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASS_LIST, getShipClass } from '@/data/ships';
-import { CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, SANDBOX_FACTION_IDS, isCrossoverFaction } from '@/data/types';
+import { CONVERGENCE_FACTION_IDS, type ConvergenceFactionId, CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, SANDBOX_FACTION_IDS, isCrossoverFaction } from '@/data/types';
 import { isShipAllowedInRules } from '@/timelines/lore';
 import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 import { storage } from '@/core/storage';
@@ -31,6 +31,10 @@ export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: 
   imperium: { name: 'Imperial Navy battlegroup', formation: 'line_abreast', counts: { imperium_lunar: 3, imperium_retribution: 1 } },
   chaos: { name: 'Chaos war fleet', formation: 'strike_wedge', counts: { chaos_murder: 3, chaos_desolator: 1 } },
   skynet: { name: 'Skynet orbital network', formation: 'strike_wedge', counts: { skynet_hunter: 8, skynet_harvester: 1 } },
+  galactic_empire: { name: 'Imperial Truce Fleet', formation: 'line_abreast', counts: { empire_meridian: 1, empire_palisade: 3, empire_sabre: 6 } },
+  super_earth: { name: 'District Expedition', formation: 'strike_wedge', counts: { se_bastion: 2, se_vanguard: 6, se_picket: 12 } },
+  starfleet: { name: 'Corridor Survey Group', formation: 'defensive_screen', counts: { sf_odyssia: 1, sf_wayfarer: 4, sf_kestrel: 6 } },
+  sangheili: { name: 'Swords of Sanghelios', formation: 'dispersed', counts: { sos_dawn: 1, sos_vigil: 3, sos_talon: 5 } },
   prothean: { name: 'Prothean imperial fleet', formation: 'defensive_screen', counts: { prothean_cruiser: 6, prothean_dreadnought: 2 } },
   past_cycle: { name: 'Past-cycle expedition', formation: 'defensive_screen', counts: { past_cycle_cruiser: 6, past_cycle_dreadnought: 2 } },
   player_civ: { name: 'Player civilization fleet', formation: 'line_abreast', counts: { player_civ_cruiser: 6, player_civ_dreadnought: 2 } },
@@ -61,6 +65,19 @@ const DEFAULT_INPUT: CustomBattleInput = {
 };
 
 const newFleet = (fac: CustomFaction): CustomFleetInput => ({ faction: fac, name: FACTION_DEFAULTS[fac].name, formation: FACTION_DEFAULTS[fac].formation, counts: { ...FACTION_DEFAULTS[fac].counts }, arrivalTime: 0 });
+
+// Practice the four arrivals individually or together, on the selected map.
+// All four fleets are editable. Their temporary alliance is local to this setup.
+export function convergencePreset(input: Setup, faction?: ConvergenceFactionId): Setup {
+  const [lead, ...allies] = faction ? [faction] : CONVERGENCE_FACTION_IDS;
+  const groups = 1 + allies.length;
+  return {
+    ...input, rulesId: 'multiverse_crossover', rosterMode: 'multiverse', startingDistanceKm: 54,
+    sideA: newFleet(lead), extraA: allies.map(newFleet),
+    sideB: { ...newFleet('reaper'), counts: { reaper_capital: groups, reaper_destroyer: 6 * groups }, oculus: 0 },
+    extraB: [], reinforcementTime: 0, reinforcementCounts: {}, reinforcementFaction: 'reaper',
+  };
+}
 
 export function renderCustom(app: App, params?: { template?: Setup; location?: LocationId }): HTMLElement {
   let input: Setup = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
@@ -274,6 +291,27 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     ]);
   };
 
+  const convergenceButton = (faction?: ConvergenceFactionId) => {
+    const label = faction ? (faction === 'sangheili' ? 'Swords of Sanghelios' : faction === 'galactic_empire' ? 'Galactic Empire' : FACTIONS[faction].shortName)
+      : 'All four fleets · Temporary truce';
+    const action = faction ? 'preset-' + faction + '-reaper' : 'preset-convergence';
+    return el('button', {
+      class: 'btn small', 'data-action': action,
+      title: 'Load ' + label + ' against Reapers on the selected battlefield',
+      style: { whiteSpace: 'normal', textAlign: 'center', gridColumn: faction ? 'auto' : '1 / -1',
+        color: faction ? FACTIONS[faction].colour : 'var(--orange)' },
+      onclick: () => {
+        presetLoaded = true;
+        input = convergencePreset(input, faction);
+        rosterNotice = '';
+        body.querySelectorAll('.grid3 > *').forEach(node => { node.scrollTop = 0; });
+        render();
+        // Restore keyboard focus after the editor rebuilds the panels.
+        body.querySelector<HTMLButtonElement>('[data-action="' + action + '"]')?.focus({ preventScroll: true });
+      },
+    }, label);
+  };
+
   const render = () => {
     const place = isLocation(input.location) && LOCATIONS[input.location].environment === input.environment
       ? input.location : input.environment;
@@ -323,6 +361,13 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
                 class: 'btn small', 'data-action': 'location-roster', onclick: () => loadEncounter(place),
                 title: 'Replace both fleets and reinforcements with a custom encounter for this location',
               }, place === 'collector_base' ? 'Load Omega 4 fleets' : 'Load Rim expedition fleets') : null,
+            ]),
+            el('div', { class: 'entry-block', role: 'group', 'aria-label': 'Convergence AU against the Reapers',
+              style: { margin: '1em 0', display: 'grid', gap: '.45em', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } }, [
+              el('div', { class: 'panel-title', style: { gridColumn: '1 / -1', marginBottom: '0' } }, 'Convergence AU · vs Reapers'),
+              ...CONVERGENCE_FACTION_IDS.map(convergenceButton),
+              convergenceButton(),
+              el('small', { class: 'dim', style: { gridColumn: '1 / -1' } }, 'Replaces fleets and waves · 54 km · Keeps battlefield'),
             ]),
             el('label', { class: 'field' }, ['Battlespace layout', el('select', { 'data-action': 'theatre-layout', onchange: (e: Event) => {
               input.theatreLayout = (e.target as HTMLSelectElement).value as 'three_dimensional' | 'legacy_plane';
