@@ -7,6 +7,7 @@ import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
+import { ConvergenceArrival } from './convergenceArrival';
 import { EffectsSystem, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { battleLocation } from './locations';
@@ -100,6 +101,7 @@ export interface GraphicsSettings {
 
 const INITIAL_FAR_POINTS = 2048;
 const INTERIOR_KEEP_SECONDS = 30;
+const ARRIVAL_SHOT_SECONDS = 4.2;
 /** The sun on a hull, and the fill that rides with the camera. */
 const SUN_LIGHT = 2.65, FILL_LIGHT = 0.38;
 /** How strongly hulls mirror their surroundings: from outside, and from a seat aboard. */
@@ -163,6 +165,7 @@ export class BattleView {
   readonly scene = new THREE.Scene();
   readonly rig: CameraRig;
   readonly effects = new EffectsSystem();
+  private arrivals?: ConvergenceArrival;
   /** One plume material for each colour of drive, shared by every ship of it; and the clock their shiver runs by. */
   private readonly plumeMaterials = new Map<number, THREE.ShaderMaterial>();
   private readonly plumeClock = { seconds: 0 };
@@ -187,7 +190,7 @@ export class BattleView {
 
   /** Cinematic director state. */
   private directorRng = new Rng(1);
-  private cine: { fromId?: string; toId?: string; age: number; hold: number; wreck?: boolean; members?: string[]; kind?: ShotKind; move?: ShotMove; shot: number } = { age: 0, hold: 0, shot: 0 };
+  private cine: { fromId?: string; toId?: string; age: number; hold: number; wreck?: boolean; arrivalAt?: number; members?: string[]; kind?: ShotKind; move?: ShotMove; shot: number } = { age: 0, hold: 0, shot: 0 };
   /** Battle seconds that pass in one real second (0 while paused), set by the controller: the director plans a
    * flyby by where a hull will be in real time. */
   timeScale = 1;
@@ -326,6 +329,12 @@ export class BattleView {
     this.visuals.clear();
     this.instances.dispose();
     this.effects.clear();
+    this.arrivals?.dispose();
+    this.arrivals = undefined;
+    if (sim.config.scenarioId === 'convergence') {
+      this.arrivals = new ConvergenceArrival(this.settings.quality, !!this.bloom);
+      this.scene.add(this.arrivals.group);
+    }
     this.activeBeams.clear();
     this.beamDraw.length = 0;
     this.nextBeamShieldAt.clear();
@@ -489,7 +498,20 @@ export class BattleView {
     if (this.eventQueue.length) this.processEvents();
     this.activeBeams.refresh(this.sim.ships, this.sim.tick);
     // Cull against this frame's lens and position, even on the first frame of a cut.
-    this.cine.age += dt;
+    if (this.arrivals) {
+      const clock = this.sim.time - (1 - alpha) * SIM_DT;
+      this.arrivals.update(clock, this.settings.reducedFlash ? REDUCED_FLASH : 1);
+      // Use the same presentation clock for the transit and the cut, including pause or skipped ticks.
+      if (this.cine.arrivalAt !== undefined) {
+        this.cine.age = Math.max(0, clock - this.cine.arrivalAt);
+        this.cine.hold = ARRIVAL_SHOT_SECONDS - this.cine.age;
+        if (this.rig.mode !== 'cinematic') {
+          this.cine.arrivalAt = undefined;
+          this.cine.hold = 0;
+        }
+      }
+    }
+    if (this.cine.arrivalAt === undefined) this.cine.age += dt;
     this.updateCamera(dt);
     this.warmDamageShaders();
     const sim = this.sim;
@@ -1088,6 +1110,16 @@ export class BattleView {
     this.eventQueue = [];
     for (const e of q) {
       switch (e.type) {
+        case 'reinforcement_arrival': {
+          // Snapshots have already populated the mirror by the time its arrival event reaches this queue.
+          const cue = this.arrivals?.arrive(e, this.sim.ships, this.sim.time);
+          if (cue && this.rig.mode === 'cinematic') {
+            const hold = ARRIVAL_SHOT_SECONDS;
+            this.cine = { ...cue, age: 0, hold, arrivalAt: e.t, kind: 'fleet', shot: ++this.shotNumber,
+              move: { kind: 'push', side: e.side === 'A' ? 1 : -1, hold } };
+          }
+          break;
+        }
         case 'weapon_fired': {
           // Natural cinematic opportunity: the sim has actually fired a
           // high-energy main beam. The camera observes an existing action;
@@ -1392,7 +1424,7 @@ export class BattleView {
     }
     let cinematic: CinematicFrame | undefined;
     if (this.rig.mode === 'cinematic') {
-      this.cine.hold -= dt;
+      if (this.cine.arrivalAt === undefined) this.cine.hold -= dt;
       const from = this.cine.fromId ? sim.getShip(this.cine.fromId) : undefined;
       if (this.cine.hold <= 0 || !from || (!from.alive && !this.cine.wreck)) this.pickCinematicShot();
       const f = this.cine.fromId ? sim.getShip(this.cine.fromId) : undefined;
@@ -1401,7 +1433,7 @@ export class BattleView {
       if (fs) {
         cinematic = { from: fs, to: this.subjectFor(t && t.alive ? t : undefined), age: this.cine.age, move: this.cine.move, shot: this.cine.shot };
         const members = (this.cine.members ?? []).map(id => sim.getShip(id)).filter((s): s is ShipState => !!s && s.alive && !s.escaped);
-        if (members.length >= 3) {
+        if (members.length >= 3 || (this.cine.arrivalAt !== undefined && members.length > 0)) {
           // Where the hulls are drawn, between simulation steps: taken at the steps, the group's centre moved twenty
           // times a second and the camera with it.
           const a = this.alpha;
@@ -1412,7 +1444,15 @@ export class BattleView {
           centre.multiplyScalar(1 / members.length);
           let radius = fs.size;
           for (const ship of members) radius = Math.max(radius, at(ship).distanceTo(centre) + ship.lengthKm * KM * 0.6);
-          cinematic.group = { centre, radius, heading: fs.heading };
+          // Look back across the incoming formation so the wakes fall behind the silhouettes.
+          if (this.cine.arrivalAt !== undefined) {
+            const heading = fs.heading.clone().negate().applyAxisAngle(new THREE.Vector3(0, 1, 0), -.29);
+            // Establish the wing, then move into the flagship as its transit signature subsides.
+            const approach = THREE.MathUtils.smoothstep(this.cine.age / ARRIVAL_SHOT_SECONDS, .16, .93);
+            centre.lerp(fs.position, approach);
+            const close = fs.size * 1.08;
+            cinematic.group = { centre, radius: THREE.MathUtils.lerp(Math.max(radius * .8, close), close, approach), heading };
+          } else cinematic.group = { centre, radius, heading: fs.heading };
         }
       }
     }
@@ -1572,6 +1612,7 @@ export class BattleView {
   dispose(): void {
     this.bloom?.dispose();
     this.interior?.dispose();
+    this.arrivals?.dispose();
     this.effects.dispose();
     this.activeBeams.clear();
     this.beamDraw.length = 0;
