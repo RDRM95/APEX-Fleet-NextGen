@@ -20,8 +20,8 @@ export const BRIDGE_CLEARANCE = 0.014;
 const CLEAR_UNITS = 0.03;
 /** A bridge may be moved forward to this share of the hull's length ahead of centre, and no further. */
 export const BRIDGE_FORWARD_LIMIT = 0.4;
-/** The hull's back is read at these places across the centre line (shares of its length): the bridge has width. */
-const ACROSS = [0, -0.035, 0.035, -0.07, 0.07];
+/** Samples beside the centre line (shares of hull length) catch outboard obstructions. */
+const SHOULDERS = [-0.035, 0.035, -0.07, 0.07];
 const STATIONS = 14;
 
 export interface HullReading {
@@ -87,24 +87,28 @@ const LOOKS = [[0, 0], [-16, 0], [16, 0], [-32, 0], [32, 0], [0, 8], [-20, 8], [
 export function fitBridgeSeat(hull: HullReading, length: number, seat: Seat): Seat {
   const clearance = Math.max(BRIDGE_CLEARANCE * length, CLEAR_UNITS);
   const from = seat.forward * length, bow = 0.5 * length;
-  // The hull's back from the table's station to the bow: the highest of the lines across.
-  const zs: number[] = [], back: number[] = [];
+  // Keep the centre deck separate from the skyline. A raised shoulder or
+  // swept fin can obstruct the view without supporting the seat beneath it.
+  const zs: number[] = [], deck: number[] = [], back: number[] = [];
   for (let i = 0; i <= STATIONS * 2; i++) {
     const z = from + (bow - from) * (i / (STATIONS * 2));
-    let y = -Infinity;
-    for (const across of ACROSS) y = Math.max(y, hull.top(across * length, z));
-    zs.push(z); back.push(y);
+    const centre = hull.top(0, z);
+    let y = centre;
+    for (const across of SHOULDERS) y = Math.max(y, hull.top(across * length, z));
+    zs.push(z); deck.push(centre); back.push(y);
   }
   // For each station the bridge could stand at: the eye must clear everything ahead of it.
   let best: Seat | undefined, bestRise = Infinity;
   const stations = zs.filter((z) => z <= BRIDGE_FORWARD_LIMIT * length + 1e-9).length;
+  // Only span the sides of a split hull if there is no centre deck to use.
+  const support = deck.some((y, i) => i < stations && Number.isFinite(y)) ? deck : back;
   for (let i = 0; i < stations; i++) {
-    if (!Number.isFinite(back[i])) continue; // nothing to stand on here
+    if (!Number.isFinite(support[i])) continue; // nothing to stand on here
     let ahead = back[i];
     for (let j = i + 1; j < back.length; j++) if (back[j] > ahead) ahead = back[j];
     // How far the eye would stand above the deck under it. A bridge on its deck beats one on stilts; of two as
     // good, the one further aft keeps more of the bow in its windows.
-    const rise = ahead - back[i];
+    const rise = ahead - support[i];
     if (rise < bestRise - 0.004 * length) { bestRise = rise; best = { forward: zs[i] / length, up: (ahead + clearance) / length }; }
   }
   if (!best) return seat;
