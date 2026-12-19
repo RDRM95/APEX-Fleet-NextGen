@@ -1,32 +1,37 @@
-# APEX Fleet · Reaper War Remastered
+# APEX Fleet · Convergence
 
-[Download the ready-to-play ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip). Choose **Extract All** into a new, writable folder. Use [Node.js 24 LTS](https://nodejs.org/) and a recent browser with WebGL 2 and graphics acceleration.
+## Play on Windows
 
-Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, go to [the local game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished. You can make a Windows shortcut to the file. Leave the original files together.
+1. [Download the Convergence ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) and choose **Extract All**. Use a new, writable folder so your existing APEX installation stays separate.
+2. Install [Node.js 24 LTS](https://nodejs.org/) if needed. Use a recent browser with WebGL 2 and graphics acceleration enabled.
+3. Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, visit [the local GPU game](http://127.0.0.1:5192/?profile=local-gpu).
+4. Close the launcher window when finished. Leave the files together. You can make a Windows shortcut to the launcher.
 
-## Fight a large battle
+Keep Windows security protections enabled. If Defender flags a download, leave it quarantined and check **Windows Security → Protection history**.
 
-Open **Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch**. The 96 classes in Shipyard can be deployed in any quantity your hardware can handle. The three size buttons replace the fleets in the editor. Choose **1,024 vs 1,024** for a lighter start. **Canon ME3 · Balanced** keeps the standard game balance.
+## Defend Earth
 
-In battle, click the fleet name to select the group. **Show ships** lets you find individuals. Click **Flagship** to ride with either fleet and press **1** to return. The number beside **Simulation** shows actual speed in large engagements. Reduce the fleet size if it consistently falls short. The speed buttons show the rate you asked for.
+Choose **Convergence** on the main menu to open **Every Earth Answers**. Select a fleet in **Fleet arrivals** to inspect its ships and arrival time. Start with **Vanguard**, **Standard** and **Director**, then choose **Launch battle**.
 
-[See the fleets, Reaper behaviour and measured performance](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster/docs/armada)
+Command allied fleets as they arrive. **Director** follows the arrivals, while **Tactical** keeps you on the command map. Choose **Armada** or **Galactic** to increase fleet sizes. **Last stand** adds more Reapers to both waves.
 
-## Explore the new locations
+For a custom engagement, open **Fleet builder → Convergence AU · vs Reapers**. Pick one navy or **All four fleets · Temporary truce**. This replaces both fleets and their reinforcements, keeping your chosen battlefield. The crossover uses alternate-universe balance estimates.
 
-Open **Atlas** beside Shipyard. Select **Earth → Luna** for a close view of the Moon. On Palaven, switch between Menae and Nanus. Drag the view and scroll to zoom.
+## Fleet command and cameras
 
-For a custom encounter, choose **Collector Base → Plan battle → Load Omega 4 fleets** or **Dark Space → Plan battle → Load Rim expedition fleets** and launch. Skip the fleet preset to use your own ships. The station and debris are scenery.
+Click a fleet name to select the group. **Show ships** lets you find individuals. Click **Flagship** to ride with either fleet and press **1** to return. The number beside **Simulation** shows the actual pace. Reduce the battle size if it consistently falls below your requested speed.
 
 Follow a fighter and press **9** for the cockpit. Use **Panels** to restore the fleet controls, or **H** to cycle display modes.
 
+Open **Atlas** beside Shipyard to explore the planets, moons and stations. Drag to orbit and scroll to zoom. Select **Plan battle** to open Fleet builder at the chosen location.
+
 ## Updates and saves
 
-Each launch checks this repository's [tested build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live) and downloads changed game files. Look for **Reaper War Remastered** under the APEX logo and the build number in the browser tab. The launcher window also prints the source revision. A failed check or download leaves the local game playable. The ZIP includes a complete offline copy. The launcher uses Node's built-in libraries, keeps the update cache in `.apex-updates` and never rewrites itself. Keep Windows security protections enabled.
+Each launch checks [the tested Convergence build](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/convergence-live) and downloads changed game files. The tab title displays **Convergence** and the build number. The launcher prints the source revision. If an update fails, the last verified local build remains playable. The ZIP includes a complete offline copy.
 
-Use the same browser profile and the same local address to keep your saves and settings. Use **Settings → Export save data** for a backup, especially before opening an older build.
+Convergence stores updates in `.apex-updates/convergence` inside its own folder. It never rewrites the launcher. Its local address uses port **5192**, so your browser keeps these saves and settings separate from other APEX editions. Use the same browser profile and local address each time. For a backup, use **Settings → Export save data** before trying an older build.
 
-If you want to skip a check or recover an older build, open a terminal in this folder and use one of these commands.
+For offline play or recovery, open a terminal in the extracted folder and run one of these commands.
 
 | Command | Starts |
 | --- | --- |
@@ -36,6 +41,6 @@ If you want to skip a check or recover an older build, open a terminal in this f
 
 These options apply to one launch. Double-click as usual to resume updates.
 
-[Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster) · [Windows tests and publishing](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml)
+[Controls, game modes and source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/convergence) · [Convergence Windows builds](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/workflows/windows-launcher.yml?query=branch%3Afeature%2Fconvergence)
 
-Unofficial, non-commercial fan project. Mass Effect belongs to its respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](licenses/orbital-maps.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.
+Unofficial, non-commercial fan project. The fictional settings belong to their respective rights holders. Third-party licences for Three.js and the bundled fonts are in `licenses`. See [Earth and Moon map credits](licenses/orbital-maps.md) for NASA Earth Observatory, NASA/GSFC and Arizona State University sources.

@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title APEX Fleet - Remastered
-echo APEX Fleet - Remastered
+title APEX Fleet - Convergence
+echo APEX Fleet - Convergence
 echo.
 pushd "%~dp0" || goto folderError
 if not exist "scripts\launcher.mjs" goto wrongFolder
@@ -17,7 +17,7 @@ exit /b 0
 echo Use Node.js 24 LTS from https://nodejs.org/ then open this launcher again.
 goto failed
 :wrongFolder
-echo Use Extract All on the full remaster-live ZIP. Keep the scripts folder beside the launcher.
+echo Use Extract All on the full convergence-live ZIP. Keep the scripts folder beside the launcher.
 :failed
 popd
 pause

@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const repo = 'RDRM95/APEX-Fleet-NextGen';
-const ref = 'https://api.github.com/repos/' + repo + '/git/ref/heads/remaster-live';
+export const channel = 'convergence-live';
+const ref = 'https://api.github.com/repos/' + repo + '/git/ref/heads/' + channel;
+const cacheRoot = root => join(root, '.apex-updates', 'convergence');
 const sha = /^[a-f0-9]{40}$/;
 const MiB = 1024 * 1024;
 const mime = new Map(Object.entries({
@@ -18,7 +20,7 @@ const mime = new Map(Object.entries({
 }));
 
 export function validateManifest(m) {
-  if (m?.format !== 1 || typeof m.source !== 'string' || !sha.test(m.source) ||
+  if (m?.format !== 1 || m.channel !== channel || typeof m.source !== 'string' || !sha.test(m.source) ||
       !Number.isSafeInteger(m.sequence) || m.sequence < 1 ||
       !Array.isArray(m.files) || m.files.length > 1024) {
     throw Error('Invalid or unsupported APEX build manifest');
@@ -54,7 +56,7 @@ function verify(file, data) {
 
 async function request(fetchImpl, url, limit, signal) {
   const response = await fetchImpl(url, {
-    headers: { 'User-Agent': 'APEX-Fleet-Remaster-Launcher/1' },
+    headers: { 'User-Agent': 'APEX-Fleet-Convergence-Launcher/1' },
     redirect: 'error', cache: 'no-store', signal,
   });
   if (!response.ok) {
@@ -85,7 +87,7 @@ async function atomicWrite(path, data) {
 // cache later changes, an open session continues using these exact bytes.
 async function readLocal(root, name) {
   const bundled = name === 'bundled';
-  const cache = join(root, '.apex-updates');
+  const cache = cacheRoot(root);
   const path = bundled ? join(root, 'game.json') : join(cache, name + '.json');
   const meta = JSON.parse(await readFile(path, 'utf8'));
   const manifest = validateManifest(bundled ? meta : meta.manifest);
@@ -98,7 +100,7 @@ async function readLocal(root, name) {
 }
 
 async function saveBuild(root, next, current) {
-  const cache = join(root, '.apex-updates');
+  const cache = cacheRoot(root);
   const folder = join(cache, 'files');
   await mkdir(folder, { recursive: true });
   const keep = new Set();
@@ -182,7 +184,7 @@ export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.f
     }
   }
   if (mode === 'normal') {
-    log('Checking GitHub for APEX Fleet remaster updates...');
+    log('Checking GitHub for APEX Fleet Convergence updates...');
     try {
       const next = await checkGitHub(fetchImpl, current, log);
       if (next !== current) {
@@ -195,12 +197,12 @@ export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.f
       if (current) log('Starting the last verified local build.');
     }
   }
-  if (!current) throw Error('No verified local game. Connect to GitHub or extract the complete remaster-live ZIP.');
+  if (!current) throw Error('No verified local game. Connect to GitHub or extract the complete convergence-live ZIP.');
   return current;
 }
 
 const host = '127.0.0.1';
-const port = 5186;
+const port = 5192;
 const address = 'http://' + host + ':' + port + '/?profile=local-gpu';
 export function serve(getGame) {
   return createServer((req, res) => {
@@ -226,7 +228,7 @@ export function serve(getGame) {
       'Cross-Origin-Resource-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
       'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
         "worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-      'X-APEX-Source': game.manifest.source,
+      'X-APEX-Source': game.manifest.source, 'X-APEX-Channel': game.manifest.channel,
     });
     res.end(req.method === 'HEAD' ? undefined : data);
   });
@@ -242,7 +244,7 @@ async function main() {
     // Reserve our save origin before updating, so two launchers never race.
     await new Promise((ready, reject) => server.once('error', reject).listen(port, host, ready));
     game = await loadGame({ root, mode });
-    console.log('APEX Fleet build ' + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
+    console.log('APEX Fleet Convergence build ' + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
     console.log('Local GPU ready at ' + address);
     console.log('Keep this window open while playing. Close it to stop the game server.');
     if (process.platform === 'win32' && process.env.BROWSER !== 'none') {
@@ -251,7 +253,7 @@ async function main() {
     }
   } catch (error) {
     server.close();
-    if (error.code === 'EADDRINUSE') throw Error('Port 5186 is busy. Close the other APEX window before relaunching.');
+    if (error.code === 'EADDRINUSE') throw Error('Port 5192 is busy. Close the other Convergence window before relaunching.');
     throw error;
   }
 }

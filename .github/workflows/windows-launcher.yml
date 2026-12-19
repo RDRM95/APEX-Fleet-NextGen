@@ -1,15 +1,16 @@
-name: Windows launcher
+name: Convergence Windows launcher
 on:
   push:
-    branches: [remaster]
+    branches: ['feature/convergence']
 permissions:
   contents: read
 concurrency:
-  group: remaster-live
+  group: convergence-live
   cancel-in-progress: true
 
 jobs:
   launch:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/convergence'
     name: Build and play the ZIP in Edge
     runs-on: windows-2025
     timeout-minutes: 15
@@ -34,6 +35,10 @@ jobs:
           tests/spatial-refresh.test.ts tests/active-beams.test.ts tests/separation-ranges.test.ts
           tests/worker-transport.test.ts tests/worker-pacer.test.ts tests/tick-stream.test.ts tests/snapshot-mirror.test.ts tests/remote-battle.test.ts
           tests/benchmark-armada.test.ts tests/benchmark.test.ts tests/fire-control.test.ts
+      - name: Check crossover fleets, mission timing, arrival visuals and audio
+        run: >-
+          npm test -- --testTimeout=120000 tests/data-convergence.test.ts tests/convergence.test.ts
+          tests/convergence-arrival.test.ts tests/convergenceAudio.test.ts
       - run: npm run build
       - name: Measure 1,200 production worker snapshots in Edge
         if: contains(github.event.head_commit.message, '[measure]')
@@ -53,12 +58,12 @@ jobs:
           MEASURE_ARMADA: ${{ contains(github.event.head_commit.message, '[measure]') }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Remastered)'
-          $zip = Join-Path $env:RUNNER_TEMP 'remaster.zip'
+          $game = Join-Path $env:RUNNER_TEMP 'APEX Fleet (Convergence)'
+          $zip = Join-Path $env:RUNNER_TEMP 'convergence.zip'
           Compress-Archive -Path windows-build/* -DestinationPath $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $game
           $cmd = Join-Path $game 'PLAY_APEX_FLEET.cmd'
-          $url = 'http://127.0.0.1:5186/?profile=local-gpu'
+          $url = 'http://127.0.0.1:5192/?profile=local-gpu'
           $out = Join-Path $env:RUNNER_TEMP 'apex.log'
           $err = Join-Path $env:RUNNER_TEMP 'apex.err'
           $process = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ""{0}" --bundled"' -f $cmd) -WorkingDirectory $env:RUNNER_TEMP -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
@@ -68,7 +73,7 @@ jobs:
             while ((Get-Date) -lt $limit -and !$process.HasExited) {
               try {
                 $page = Invoke-WebRequest -Uri $url -TimeoutSec 3
-                $ready = $page.Headers['X-APEX-Source'] -contains $env:GITHUB_SHA
+                $ready = ($page.Headers['X-APEX-Source'] -contains $env:GITHUB_SHA) -and ($page.Headers['X-APEX-Channel'] -contains 'convergence-live')
               } catch { $ready = $false }
               if ($ready) { break }
               Start-Sleep -Seconds 1
@@ -94,7 +99,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish only the tested game to remaster-live
+    if: github.repository == 'RDRM95/APEX-Fleet-NextGen' && github.ref == 'refs/heads/feature/convergence'
+    name: Publish only the tested game to convergence-live
     needs: launch
     outputs:
       previous: ${{ steps.push.outputs.previous }}
@@ -113,12 +119,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git ls-remote origin refs/heads/remaster | cut -f1)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code origin refs/heads/feature/convergence | cut -f1)" = "$GITHUB_SHA"
+          jq -e --arg source "$GITHUB_SHA" '.channel == "convergence-live" and .source == $source' "$RUNNER_TEMP/player/game.json"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           parent=()
-          if [[ -n "$(git ls-remote origin refs/heads/remaster-live)" ]]; then
-            git fetch --depth=1 origin refs/heads/remaster-live
+          if [[ -n "$(git ls-remote origin refs/heads/convergence-live)" ]]; then
+            git fetch --depth=1 origin refs/heads/convergence-live
             echo "previous=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
             parent=(-p FETCH_HEAD)
           fi
@@ -130,8 +137,8 @@ jobs:
           git cat-file -e "$tree:game/index.html"
           git cat-file -e "$tree:.gitattributes"
           git ls-tree --name-only "$tree"
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
-          git push origin "$commit:refs/heads/remaster-live"
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "APEX Fleet Convergence build $GITHUB_RUN_NUMBER from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/convergence-live"
 
   upgrade:
     name: Upgrade the previous public ZIP on Windows
@@ -165,6 +172,7 @@ jobs:
             game = await start('normal');
             if (game.manifest.source === process.env.GITHUB_SHA) break;
           }
+          assert.equal(game.manifest.channel, 'convergence-live');
           assert.equal(game.manifest.source, process.env.GITHUB_SHA);
           assert.deepEqual((await start('offline')).files, game.files);
           assert.deepEqual((await start('previous')).files, before.files);

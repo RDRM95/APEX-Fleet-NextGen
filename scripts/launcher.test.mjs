@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { get } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadGame } from './launcher.mjs';
+import { loadGame, serve } from './launcher.mjs';
 
 const repo = 'RDRM95/APEX-Fleet-NextGen';
-const refURL = `https://api.github.com/repos/${repo}/git/ref/heads/remaster-live`;
+const refURL = `https://api.github.com/repos/${repo}/git/ref/heads/convergence-live`;
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function release(sequence, script = sequence) {
@@ -17,7 +18,7 @@ function release(sequence, script = sequence) {
     ['assets/ui.css', Buffer.from('body { background: #030917; }')],
   ]);
   const manifest = {
-    format: 1, source: digest('source-' + sequence).slice(0, 40), sequence,
+    format: 1, channel: 'convergence-live', source: digest('source-' + sequence).slice(0, 40), sequence,
     files: [...files].map(([path, data]) => ({ path, bytes: data.length, sha256: digest(data) })),
   };
   // The commit publishing the compiled files is distinct from the source commit.
@@ -59,6 +60,7 @@ async function start(root, { mode = 'normal', live, failPath, corruptPath } = {}
 }
 
 function expectRelease({ game }, expected) {
+  assert.equal(game.manifest.channel, 'convergence-live');
   assert.equal(game.manifest.sequence, expected.manifest.sequence);
   assert.equal(game.manifest.source, expected.manifest.source);
   assert.deepEqual(game.files, expected.files);
@@ -128,7 +130,9 @@ for (const fault of ['failPath', 'corruptPath']) {
 test('reject malformed manifests and unsafe Windows paths before fetching any file', async (t) => {
   const cases = {
     'unknown format': m => { m.format = 2; },
-    'invalid source revision': m => { m.source = 'remaster'; },
+    'wrong update channel': m => { m.channel = 'other-live'; },
+    'untagged game': m => { delete m.channel; },
+    'invalid source revision': m => { m.source = 'feature/convergence'; },
     'noninteger sequence': m => { m.sequence = 2.5; },
     'missing entry page': m => { m.files.shift(); },
     'missing script': m => { m.files.splice(1, 1); },
@@ -158,7 +162,7 @@ test('a corrupt cached asset falls back offline, then repairs on the next connec
   expectRelease(await start(root, { live: previous }), previous);
   expectRelease(await start(root, { live }), live);
   const key = digest(live.files.get('assets/main.js')) + '.js';
-  await writeFile(join(root, '.apex-updates', 'files', key), 'damaged bytes');
+  await writeFile(join(root, '.apex-updates', 'convergence', 'files', key), 'damaged bytes');
   await local(root, 'offline', previous);
   expectRelease(await start(root, { live }), live);
   await local(root, 'offline', live);
@@ -191,4 +195,47 @@ test('source-only installation downloads a verified game once and then works off
   expectRelease(first, live);
   assert.equal(first.requests.length, 2 + live.files.size);
   await local(root, 'offline', live);
+});
+
+test('Convergence ignores valid newer builds in the parent cache and preserves its files', async t => {
+  const root = await starter(t);
+  const live = release(2);
+  expectRelease(await start(root, { live }), live);
+  // A second launcher owns the parent cache. Its metadata must never win,
+  // even when it has a higher build number and points at valid game bytes.
+  const other = release(20);
+  const parent = join(root, '.apex-updates');
+  await mkdir(join(parent, 'files'), { recursive: true });
+  for (const [path, bytes] of other.files) {
+    const ext = path.slice(path.lastIndexOf('.'));
+    await writeFile(join(parent, 'files', digest(bytes) + ext), bytes);
+  }
+  const pointer = JSON.stringify({ manifest: other.manifest, commit: other.sha });
+  await writeFile(join(parent, 'current.json'), pointer);
+  await local(root, 'offline', live);
+  expectRelease(await start(root, { live: release(3) }), release(3));
+  assert.equal(await readFile(join(parent, 'current.json'), 'utf8'), pointer);
+  for (const [path, bytes] of other.files) {
+    const ext = path.slice(path.lastIndexOf('.'));
+    assert.deepEqual(await readFile(join(parent, 'files', digest(bytes) + ext)), bytes);
+  }
+  await local(root, 'previous', live);
+});
+
+test('the local server accepts the dedicated Convergence save origin and advertises the verified channel', async t => {
+  const game = release(1);
+  const server = serve(() => game);
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const request = (host) => new Promise((resolve, reject) => {
+    get({ hostname: '127.0.0.1', port: server.address().port, headers: { Host: host }, path: '/?profile=local-gpu' }, res => {
+      res.resume();
+      res.on('end', () => resolve(res));
+    }).on('error', reject);
+  });
+  const page = await request('127.0.0.1:5192');
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.headers['x-apex-source'], game.manifest.source);
+  assert.equal(page.headers['x-apex-channel'], 'convergence-live');
+  assert.equal((await request('127.0.0.1:5186')).statusCode, 403);
 });

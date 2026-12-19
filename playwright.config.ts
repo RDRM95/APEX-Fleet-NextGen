@@ -12,7 +12,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: launcher ? 'http://127.0.0.1:5186' : `http://localhost:${port}`,
+    baseURL: launcher ? 'http://127.0.0.1:5192' : `http://localhost:${port}`,
     viewport: { width: 1920, height: 1080 },
     headless: true,
     screenshot: 'only-on-failure',

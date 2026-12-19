@@ -1,14 +1,14 @@
 // Publish only the files we play and test. No npm install or Git needed on a player's PC.
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { digest, validateManifest } from './launcher.mjs';
+import { channel, digest, validateManifest } from './launcher.mjs';
 
 const out = 'windows-build';
 const source = process.env.GITHUB_SHA || process.argv[2];
 const sequence = Number(process.env.GITHUB_RUN_NUMBER || process.argv[3]);
-const manifest = { format: 1, source, sequence, files: [] };
+const manifest = { format: 1, channel, source, sequence, files: [] };
 const index = (await readFile('dist/index.html', 'utf8'))
-  .replace('</title>', ' · Build ' + sequence + '</title>\n    <meta name="apex-build" content="' + sequence + '">');
+  .replace('</title>', ' · Convergence · Build ' + sequence + '</title>\n    <meta name="apex-build" content="' + sequence + '">');
 
 async function collect(path = '') {
   for (const entry of await readdir(join('dist', path), { withFileTypes: true })) {
