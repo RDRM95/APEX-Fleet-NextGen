@@ -16,6 +16,18 @@ Play the original Reaper War simulator with a rebuilt presentation. This develop
 
 **Saves** belong to a browser profile and site address. To bring an original Reaper War save across, choose **Settings → Export save data** there first. Keep that backup. In the remaster use **Settings → Import save data** in a fresh profile or after exporting your existing remaster data. The two builds use separate local addresses. The first NextGen visual pass has a different save format.
 
+## Deploy 2,048 ships per side
+
+**Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch** fields 4,096 individual vessels. For an immediate firefight, set the starting distance to 24 km. Choose **1,024 vs 1,024** or **128 vs 128** for lighter settings. The 96 Shipyard entries count different classes. You can keep editing the numbers.
+
+[![Alliance and Reaper formations with all 2,048 allied ships under command](docs/armada/command.jpg)](docs/armada/README.md)
+
+Click a fleet name to select it, **Show ships** to page through individual hulls or **Flagship** to watch either fleet's lead vessel. Return with **1**. In large battles the number next to **Simulation** measures how fast the battle actually runs.
+
+[Reaper roles, graphics comparisons, performance measurements and 48 combat trials](docs/armada/README.md)
+
+**Which branch?** Play this version through [remaster-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster-live). This branch, `remaster`, holds its source. [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main) is the separate NextGen 1.1 cinematic edition with 16 classes.
+
 ## Explore the Orbital Atlas
 
 Open **Atlas** from the main menu. Drag to orbit and use the wheel to zoom. Switch from Earth to Luna, Palaven to Menae or Nanus, the Charon Relay to Pluto, or the Citadel to its Presidium. Choose **Plan battle** to take the selected location into Fleet builder.

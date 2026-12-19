@@ -4,6 +4,14 @@
 
 Double-click **PLAY_APEX_FLEET.cmd**. Keep its window open while playing. If the tab does not open, go to [the local game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished. You can make a Windows shortcut to the file. Leave the original files together.
 
+## Fight a large battle
+
+Open **Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch**. The 96 classes in Shipyard can be deployed in any quantity your hardware can handle. The three size buttons replace the fleets in the editor. Choose **1,024 vs 1,024** for a lighter start. **Canon ME3 · Balanced** keeps the standard game balance.
+
+In battle, click the fleet name to select the group. **Show ships** lets you find individuals. Click **Flagship** to ride with either fleet and press **1** to return. The number beside **Simulation** shows actual speed in large engagements. Reduce the fleet size if it consistently falls short. The speed buttons show the rate you asked for.
+
+[See the fleets, Reaper behaviour and measured performance](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/remaster/docs/armada)
+
 ## Explore the new locations
 
 Open **Atlas** beside Shipyard. Select **Earth → Luna** for a close view of the Moon. On Palaven, switch between Menae and Nanus. Drag the view and scroll to zoom.
