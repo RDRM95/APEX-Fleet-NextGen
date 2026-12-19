@@ -752,7 +752,9 @@ export class BattleSimulation implements AiContext {
       fleetDecision(this, fleet, dt);
     }
 
-    this.separationField = new SeparationField(this.ships);
+    this.separationField = this.separationField
+      ? this.separationField.refresh(this.ships, this.shipById)
+      : new SeparationField(this.ships, this.shipById);
     // Snapshot targets before the per-ship move/fire loop, with a movement
     // allowance so targets entering range mid-tick remain eligible.
     this.weaponTargetField = new WeaponTargetField(this.ships, dt, CLOSING_SPRINT);

@@ -16,7 +16,11 @@ export class SeparationField {
    * The occupied grid, sorted: x slab -> its occupied y columns in ascending order -> each column's occupied z cells
    * in ascending order -> member indices in ship order. A query walks only cells that exist, in ascending x, y, z.
    */
-  private slabs = new Map<number, { ys: number[]; columns: { zs: number[]; cells: number[][] }[] }>();
+  private slabs = new Map<number, number>();
+  private columnX: Int32Array; private columnY: Int32Array; private columnStart: Int32Array;
+  private columnCount = 0;
+  private cellX: Int32Array; private cellY: Int32Array; private cellZ: Int32Array;
+  private order: Int32Array; private scratch: Int32Array; private offsets: Int32Array;
   private index = new Map<string, number>();
   private ids: string[] = [];
   private posX: Float64Array; private posY: Float64Array; private posZ: Float64Array;
@@ -31,21 +35,34 @@ export class SeparationField {
   /** Unit vector to the hull's enemy target; `aimed` is 0 where there is none. */
   private aimed: Uint8Array;
   private aimX: Float64Array; private aimY: Float64Array; private aimZ: Float64Array;
-  private cellSize: number;
+  private cellSize = 1.5;
   private maxRadius = 0;
   private maxStoppingDistance = 0;
   /** Diagnostic count for bounded-neighbour performance tests. */
   pairChecks = 0;
 
-  constructor(ships: readonly ShipState[]) {
-    const n = ships.length;
+  constructor(ships: readonly ShipState[], byId?: ReadonlyMap<string, ShipState>) {
+    // Leave room for launched wings. Reuse the packed snapshot until reinforcements outgrow it.
+    const n = ships.length + Math.max(16, ships.length >>> 2);
+    this.columnX = new Int32Array(n); this.columnY = new Int32Array(n); this.columnStart = new Int32Array(n + 1);
+    this.cellX = new Int32Array(n); this.cellY = new Int32Array(n); this.cellZ = new Int32Array(n);
+    this.order = new Int32Array(n); this.scratch = new Int32Array(n); this.offsets = new Int32Array(Math.max(n, 256));
     this.posX = new Float64Array(n); this.posY = new Float64Array(n); this.posZ = new Float64Array(n);
     this.velX = new Float64Array(n); this.velY = new Float64Array(n); this.velZ = new Float64Array(n);
     this.radius = new Float64Array(n); this.thrust = new Float64Array(n); this.responseTime = new Float64Array(n);
     this.reaper = new Uint8Array(n); this.fighter = new Uint8Array(n); this.side = new Uint8Array(n); this.aimed = new Uint8Array(n);
     this.aimX = new Float64Array(n); this.aimY = new Float64Array(n); this.aimZ = new Float64Array(n);
-    const byId = new Map<string, ShipState>();
-    for (const ship of ships) byId.set(ship.id, ship);
+    this.refresh(ships, byId);
+  }
+
+  /** Call only between ticks. Returns the replacement field if capacity needs to grow. */
+  refresh(ships: readonly ShipState[], lookup?: ReadonlyMap<string, ShipState>): SeparationField {
+    if (ships.length > this.order.length) return new SeparationField(ships, lookup);
+    this.maxRadius = this.maxStoppingDistance = this.pairChecks = this.columnCount = 0;
+    this.index.clear();
+    this.slabs.clear();
+    this.ids.length = 0;
+    const byId = lookup ?? new Map(ships.map(ship => [ship.id, ship]));
     let count = 0;
     for (const ship of ships) {
       if (!ship.alive || ship.escaped) continue;
@@ -66,6 +83,7 @@ export class SeparationField {
       this.reaper[i] = ship.faction === 'reaper' ? 1 : 0;
       this.fighter[i] = ship.role === 'fighter' ? 1 : 0;
       this.side[i] = ship.side === 'A' ? 0 : 1;
+      this.aimed[i] = 0;
       if (target?.alive && !target.escaped && target.side !== ship.side) {
         // normalize(sub(target.pos, ship.pos)), operation for operation.
         const dx = target.pos.x - ship.pos.x, dy = target.pos.y - ship.pos.y, dz = target.pos.z - ship.pos.z;
@@ -78,23 +96,57 @@ export class SeparationField {
       this.maxStoppingDistance = Math.max(this.maxStoppingDistance, speedSq / (2 * acceleration));
     }
     this.cellSize = Math.max(1.5, this.maxRadius * 2.5);
-    const order: number[] = [];
-    const cellX = new Int32Array(count), cellY = new Int32Array(count), cellZ = new Int32Array(count);
+    const { cellX, cellY, cellZ, order, scratch } = this;
     for (let i = 0; i < count; i++) {
-      cellX[i] = Math.floor(this.posX[i] / this.cellSize); cellY[i] = Math.floor(this.posY[i] / this.cellSize); cellZ[i] = Math.floor(this.posZ[i] / this.cellSize);
-      order.push(i);
+      cellX[i] = Math.floor(this.posX[i] / this.cellSize);
+      cellY[i] = Math.floor(this.posY[i] / this.cellSize);
+      cellZ[i] = Math.floor(this.posZ[i] / this.cellSize);
+      scratch[i] = i;
     }
-    order.sort((a, b) => cellX[a] - cellX[b] || cellY[a] - cellY[b] || cellZ[a] - cellZ[b] || a - b);
-    let slab: { ys: number[]; columns: { zs: number[]; cells: number[][] }[] } | undefined;
-    let column: { zs: number[]; cells: number[][] } | undefined;
-    let cell: number[] | undefined;
-    let lastX = NaN, lastY = NaN, lastZ = NaN;
-    for (const i of order) {
-      if (cellX[i] !== lastX) { slab = { ys: [], columns: [] }; this.slabs.set(cellX[i], slab); lastX = cellX[i]; lastY = NaN; }
-      if (cellY[i] !== lastY) { column = { zs: [], cells: [] }; slab!.ys.push(cellY[i]); slab!.columns.push(column); lastY = cellY[i]; lastZ = NaN; }
-      if (cellZ[i] !== lastZ) { cell = []; column!.zs.push(cellZ[i]); column!.cells.push(cell); lastZ = cellZ[i]; }
-      cell!.push(i);
+    // Stable least-significant key first. The fallback caps memory for very widely separated fleets.
+    if (!this.sortAxis(cellZ, scratch, order, count) || !this.sortAxis(cellY, order, scratch, count)
+      || !this.sortAxis(cellX, scratch, order, count)) {
+      for (let i = 0; i < count; i++) order[i] = i;
+      order.subarray(0, count).sort((a, b) => cellX[a] - cellX[b] || cellY[a] - cellY[b] || cellZ[a] - cellZ[b] || a - b);
     }
+    // Each (x, y) column owns a contiguous range of z-sorted members, including same-cell ties.
+    let lastX = NaN, lastY = NaN;
+    for (let j = 0; j < count; j++) {
+      const i = order[j];
+      if (cellX[i] !== lastX) {
+        lastX = cellX[i]; lastY = NaN;
+        this.slabs.set(lastX, this.columnCount);
+      }
+      if (cellY[i] !== lastY) {
+        lastY = cellY[i];
+        this.columnX[this.columnCount] = lastX;
+        this.columnY[this.columnCount] = lastY;
+        this.columnStart[this.columnCount++] = j;
+      }
+    }
+    this.columnStart[this.columnCount] = count;
+    return this;
+  }
+
+  private sortAxis(axis: Int32Array, input: Int32Array, output: Int32Array, count: number): boolean {
+    if (!count) return true;
+    let lo = axis[0], hi = lo;
+    for (let i = 1; i < count; i++) {
+      lo = Math.min(lo, axis[i]); hi = Math.max(hi, axis[i]);
+    }
+    const offsets = this.offsets, span = hi - lo + 1;
+    if (span > offsets.length) return false;
+    offsets.fill(0, 0, span);
+    for (let i = 0; i < count; i++) offsets[axis[i] - lo]++;
+    let start = 0;
+    for (let i = 0; i < span; i++) {
+      const size = offsets[i]; offsets[i] = start; start += size;
+    }
+    for (let i = 0; i < count; i++) {
+      const member = input[i];
+      output[offsets[axis[member] - lo]++] = member;
+    }
+    return true;
   }
 
   // Scratch for the passing direction (no vector is allocated per pair).
@@ -153,60 +205,55 @@ export class SeparationField {
     // occupied cells are walked: a hull typically has a dozen or two neighbours in a block of several hundred cells.
     const x1 = cx + radius, y0 = cy - radius, y1 = cy + radius, z0 = cz - radius, z1 = cz + radius;
     for (let gx = cx - radius; gx <= x1; gx++) {
-      const slab = this.slabs.get(gx);
-      if (!slab) continue;
-      const ys = slab.ys;
-      for (let k = 0; k < ys.length; k++) {
-        if (ys[k] < y0) continue;
-        if (ys[k] > y1) break;
-        const column = slab.columns[k];
-        const zs = column.zs;
-        for (let m = 0; m < zs.length; m++) {
-          if (zs[m] < z0) continue;
-          if (zs[m] > z1) break;
-          const cell = column.cells[m];
-          for (let c = 0; c < cell.length; c++) {
-            const other = cell[c];
-            if (other === self) continue;
-            checks++;
-            // A hull does not give way to a fighter: the fighter is the one that can turn. A carrier's own wing,
-            // forming up and landing on it, otherwise pushed it kilometres off its station.
-            if (this.fighter[other] === 1 && this.fighter[self] === 0) continue;
-            // The broad phase includes many nearby grid cells that are still outside
-            // reaction distance. Reject them without a sqrt.
-            const dx = sx - posX[other];
-            const dy = sy - posY[other];
-            const dz = sz - posZ[other];
-            const distSq = dx * dx + dy * dy + dz * dz;
-            if (distSq > reachSq) continue;
-            const dist = Math.sqrt(distSq);
-            const clearance = (selfRadius + radii[other]) * 1.08;
-            const influence = clearance + Math.max(0.08, clearance * 0.55);
-            const rx = svx - velX[other], ry = svy - velY[other], rz = svz - velZ[other];
-            const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
-            const horizon = Math.min(6, Math.max(1.5, (selfResponse + response[other]) * 0.5));
-            const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, -(dx * rx + dy * ry + dz * rz) / relativeSpeedSq)) : 0;
-            const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
-            const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
-            const pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
-            const warning = closestAt > 0 && closestDistance < clearance
-              ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;
-            // The thrust that opens the predicted miss to a safe margin in the time left, as a multiple of this
-            // hull's own thrust. Small while the pass is seconds away and rising as it nears, so a hull starts to
-            // give way while it still can instead of when the other is alongside.
-            const safe = clearance * SAFE_PASSING_MARGIN;
-            const timeLeft = Math.max(0.5, closestAt);
-            const evasion = closestAt > 0 && closestDistance < safe
-              ? 2 * (safe - closestDistance) / (timeLeft * timeLeft * selfThrust) : 0;
-            const anticipation = Math.max(warning, evasion);
-            const strength = Math.max(pressure, anticipation);
-            if (strength <= 0) continue;
-            if (pressure >= anticipation) this.passingDirection(self, other, dx, dy, dz);
-            else this.passingDirection(self, other, qx, qy, qz);
-            const push = selfThrust * Math.min(20, strength);
-            if (split && this.side[other] === selfSide) { ownX = ownX + this.px * push; ownY = ownY + this.py * push; ownZ = ownZ + this.pz * push; }
-            else { fx = fx + this.px * push; fy = fy + this.py * push; fz = fz + this.pz * push; }
-          }
+      const first = this.slabs.get(gx);
+      if (first === undefined) continue;
+      for (let k = first; k < this.columnCount && this.columnX[k] === gx; k++) {
+        if (this.columnY[k] < y0) continue;
+        if (this.columnY[k] > y1) break;
+        const end = this.columnStart[k + 1];
+        for (let j = this.columnStart[k]; j < end; j++) {
+          const other = this.order[j];
+          if (this.cellZ[other] < z0) continue;
+          if (this.cellZ[other] > z1) break;
+          if (other === self) continue;
+          checks++;
+          // A hull does not give way to a fighter: the fighter is the one that can turn. A carrier's own wing,
+          // forming up and landing on it, otherwise pushed it kilometres off its station.
+          if (this.fighter[other] === 1 && this.fighter[self] === 0) continue;
+          // The broad phase includes many nearby grid cells that are still outside
+          // reaction distance. Reject them without a sqrt.
+          const dx = sx - posX[other];
+          const dy = sy - posY[other];
+          const dz = sz - posZ[other];
+          const distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq > reachSq) continue;
+          const dist = Math.sqrt(distSq);
+          const clearance = (selfRadius + radii[other]) * 1.08;
+          const influence = clearance + Math.max(0.08, clearance * 0.55);
+          const rx = svx - velX[other], ry = svy - velY[other], rz = svz - velZ[other];
+          const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
+          const horizon = Math.min(6, Math.max(1.5, (selfResponse + response[other]) * 0.5));
+          const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, -(dx * rx + dy * ry + dz * rz) / relativeSpeedSq)) : 0;
+          const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
+          const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
+          const pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
+          const warning = closestAt > 0 && closestDistance < clearance
+            ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;
+          // The thrust that opens the predicted miss to a safe margin in the time left, as a multiple of this
+          // hull's own thrust. Small while the pass is seconds away and rising as it nears, so a hull starts to
+          // give way while it still can instead of when the other is alongside.
+          const safe = clearance * SAFE_PASSING_MARGIN;
+          const timeLeft = Math.max(0.5, closestAt);
+          const evasion = closestAt > 0 && closestDistance < safe
+            ? 2 * (safe - closestDistance) / (timeLeft * timeLeft * selfThrust) : 0;
+          const anticipation = Math.max(warning, evasion);
+          const strength = Math.max(pressure, anticipation);
+          if (strength <= 0) continue;
+          if (pressure >= anticipation) this.passingDirection(self, other, dx, dy, dz);
+          else this.passingDirection(self, other, qx, qy, qz);
+          const push = selfThrust * Math.min(20, strength);
+          if (split && this.side[other] === selfSide) { ownX = ownX + this.px * push; ownY = ownY + this.py * push; ownZ = ownZ + this.pz * push; }
+          else { fx = fx + this.px * push; fy = fy + this.py * push; fz = fz + this.pz * push; }
         }
       }
     }
