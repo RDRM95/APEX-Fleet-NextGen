@@ -1,110 +1,93 @@
 import type { Vec3 } from '@/core/vec3';
+import { FleetGrid } from './projectileBroadphase';
 import type { ShipState, Side } from './types';
 
-interface Indexed {
-  ship: ShipState;
-  index: number;
-}
-
-type Rows = Map<number, Map<number, Indexed[]>>;
-
-/** A candidate list built around one origin and reusable by any query of the same side and range within `SLACK`
- * of it: the mounts of one hull ask the same question a few metres apart. */
+/** Mounts on one hull ask the same question a few metres apart. */
 interface Neighbourhood {
   side: Side;
   range: number;
   x: number; y: number; z: number;
-  list: Indexed[];
+  list: number[];
 }
 
-/** How far (km) a query origin may sit from a cached neighbourhood's origin and still reuse it. */
+/** Maximum distance (km) between queries sharing a neighbourhood. */
 const SLACK = 1.5;
+const CELL_SIZE = 4;
 const SLOTS = 8;
 
 /**
- * Broad-phase for weapon target searches. The index is a snapshot from the
- * start of a simulation tick, before individual hulls move and fire.
- *
- * The query expands by the maximum possible displacement of an enemy during
- * this tick, so a target moving into range cannot be missed. Narrow-phase
- * checks still use the ship's CURRENT position and original weapon arc.
- *
- * New fighters launched halfway through the tick are explicitly visited,
- * preserving targetability without rebuilding the whole index per hull.
- *
- * Most searches find nothing (a point-defence mount with a 2.4 km reach and the enemy 40 km away asks every tick),
- * so two exact shortcuts come first. If the enemy's bounding box at the snapshot is further away than the weapon
- * can reach, there is nothing to visit. Otherwise the candidates are collected once around the first mount that
- * asks and reused by the hull's other mounts of the same range. Both visit a superset of every enemy within range,
- * and callers pick by score and ship index, never by visiting order, so results are unchanged.
+ * Positions are snapshotted before ships move. The broad phase expands by
+ * their maximum displacement this tick; callers still evaluate current
+ * positions and break ties by the original ship index. Newly launched craft
+ * are visited separately because they were absent from this snapshot.
  */
 export class WeaponTargetField {
-  private readonly cells: Record<Side, Rows> = { A: new Map(), B: new Map() };
-  private readonly indexed: Record<Side, Indexed[]> = { A: [], B: [] };
-  private readonly maxTravel: Record<Side, number> = { A: 0, B: 0 };
-  private readonly initialLength: number;
-  private readonly cellSize = 4;
-  /** Snapshot positions by ship index, and each side's bounding box at the snapshot. */
-  private readonly snapX: Float64Array;
-  private readonly snapY: Float64Array;
-  private readonly snapZ: Float64Array;
-  private readonly box: Record<Side, { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }> = {
-    A: { minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity },
-    B: { minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity },
-  };
+  private readonly grids = { A: new FleetGrid(), B: new FleetGrid() };
+  private readonly maxTravel = { A: 0, B: 0 };
+  private initialLength = 0;
+  private snapX = new Float64Array(0);
+  private snapY = new Float64Array(0);
+  private snapZ = new Float64Array(0);
   private readonly slots: Neighbourhood[] = [];
+  private used = 0;
+  private visiting = false;
   private nextSlot = 0;
+  private lastSide?: Side;
+  private lastX = 0; private lastY = 0; private lastZ = 0;
+  private lastRange = 0;
+  private lastFound = false;
   candidateChecks = 0;
 
-  /**
-   * `sprint`: the most a hull's speed may exceed its `maxSpeed` (the closing sprint). Without it a side with no
-   * fighters had a travel bound of its fastest hull's combat speed, and a hull sprinting at twice that could move
-   * into a weapon's range within the tick without being visited.
-   */
-  constructor(private readonly ships: readonly ShipState[], dt: number, sprint = 1) {
-    this.initialLength = ships.length;
-    this.snapX = new Float64Array(ships.length);
-    this.snapY = new Float64Array(ships.length);
-    this.snapZ = new Float64Array(ships.length);
-    ships.forEach((ship, index) => {
-      if (!ship.alive || ship.escaped) return;
-      const side = ship.side;
-      this.snapX[index] = ship.pos.x; this.snapY[index] = ship.pos.y; this.snapZ[index] = ship.pos.z;
-      const box = this.box[side];
-      if (ship.pos.x < box.minX) box.minX = ship.pos.x;
-      if (ship.pos.x > box.maxX) box.maxX = ship.pos.x;
-      if (ship.pos.y < box.minY) box.minY = ship.pos.y;
-      if (ship.pos.y > box.maxY) box.maxY = ship.pos.y;
-      if (ship.pos.z < box.minZ) box.minZ = ship.pos.z;
-      if (ship.pos.z > box.maxZ) box.maxZ = ship.pos.z;
-      const entry = { ship, index };
-      this.indexed[side].push(entry);
-      this.maxTravel[side] = Math.max(this.maxTravel[side], ship.maxSpeed * sprint * dt);
-      const cx = Math.floor(ship.pos.x / this.cellSize);
-      const cz = Math.floor(ship.pos.z / this.cellSize);
-      let row = this.cells[side].get(cx);
-      if (!row) { row = new Map(); this.cells[side].set(cx, row); }
-      let cell = row.get(cz);
-      if (!cell) { cell = []; row.set(cz, cell); }
-      cell.push(entry);
-    });
+  constructor(private ships: readonly ShipState[], dt: number, sprint = 1) {
+    this.refresh(ships, dt, sprint);
   }
 
-  /**
-   * Visit a conservative set of enemies potentially within weapon range.
-   * Caller still tests distance, arc, fighter exclusions and scoring.
-   * Indices allow exact ship-order tie-breaking regardless of cell ordering.
-   */
+  /** Rebuild between ticks without retaining any ship references from the
+   * previous roster. The sprint allowance includes the fastest closing hull. */
+  refresh(ships: readonly ShipState[], dt: number, sprint = 1): this {
+    this.ships = ships;
+    this.initialLength = ships.length;
+    this.used = this.nextSlot = this.candidateChecks = 0;
+    this.lastSide = undefined;
+    if (this.snapX.length < ships.length) {
+      const capacity = Math.ceil(ships.length * 1.25);
+      this.snapX = new Float64Array(capacity);
+      this.snapY = new Float64Array(capacity);
+      this.snapZ = new Float64Array(capacity);
+    }
+    const { A, B } = this.grids;
+    A.clear(ships.length); B.clear(ships.length);
+    let a = 0, b = 0;
+    for (let i = 0; i < ships.length; i++) {
+      const ship = ships[i];
+      if (!ship.alive || ship.escaped) continue;
+      const p = ship.pos;
+      this.snapX[i] = p.x; this.snapY[i] = p.y; this.snapZ[i] = p.z;
+      const travel = ship.maxSpeed * sprint * dt;
+      if (ship.side === 'A') { A.add(i, p); a = Math.max(a, travel); }
+      else { B.add(i, p); b = Math.max(b, travel); }
+    }
+    this.maxTravel.A = a; this.maxTravel.B = b;
+    A.build(ships, CELL_SIZE); B.build(ships, CELL_SIZE);
+    return this;
+  }
+
   forRange(side: Side, origin: Vec3, range: number, visit: (ship: ShipState, index: number) => void): void {
     const enemy: Side = side === 'A' ? 'B' : 'A';
     const list = this.candidates(side, enemy, origin, range);
-    if (list) {
-      for (let i = 0; i < list.length; i++) {
-        this.candidateChecks++;
-        visit(list[i].ship, list[i].index);
+    if (list?.length) {
+      const outer = this.visiting;
+      this.visiting = true;
+      try {
+        for (let j = 0; j < list.length; j++) {
+          const i = list[j];
+          this.candidateChecks++;
+          visit(this.ships[i], i);
+        }
+      } finally {
+        this.visiting = outer;
       }
     }
-    // Carriers may launch fighters after the index was constructed.
     for (let i = this.initialLength; i < this.ships.length; i++) {
       const ship = this.ships[i];
       if (ship.side === enemy && ship.alive && !ship.escaped) {
@@ -114,11 +97,17 @@ export class WeaponTargetField {
     }
   }
 
-  /** Whether a search from here could visit anything at all (an enemy within reach, or one launched this tick). */
+  /** The centre check often repeats for every identical mount. Only cache
+   * the snapshot result; a launch can change the answer between calls. */
   hasCandidates(side: Side, origin: Vec3, range: number): boolean {
     const enemy: Side = side === 'A' ? 'B' : 'A';
-    const list = this.candidates(side, enemy, origin, range);
-    if (list && list.length > 0) return true;
+    if (side !== this.lastSide || range !== this.lastRange || origin.x !== this.lastX
+      || origin.y !== this.lastY || origin.z !== this.lastZ) {
+      this.lastFound = !!this.candidates(side, enemy, origin, range)?.length;
+      this.lastSide = side; this.lastRange = range;
+      this.lastX = origin.x; this.lastY = origin.y; this.lastZ = origin.z;
+    }
+    if (this.lastFound) return true;
     for (let i = this.initialLength; i < this.ships.length; i++) {
       const ship = this.ships[i];
       if (ship.side === enemy && ship.alive && !ship.escaped) return true;
@@ -126,53 +115,57 @@ export class WeaponTargetField {
     return false;
   }
 
-  /** Every enemy that could be within `range` of `origin` now, from the snapshot; undefined when none can be. */
-  private candidates(side: Side, enemy: Side, origin: Vec3, range: number): Indexed[] | undefined {
+  private candidates(side: Side, enemy: Side, origin: Vec3, range: number): number[] | undefined {
+    const grid = this.grids[enemy];
     const reach = range + this.maxTravel[enemy] + 1e-6;
-    // Nothing on the enemy side was within reach of this point at the snapshot.
-    const box = this.box[enemy];
-    const bx = origin.x < box.minX ? box.minX - origin.x : origin.x > box.maxX ? origin.x - box.maxX : 0;
-    const by = origin.y < box.minY ? box.minY - origin.y : origin.y > box.maxY ? origin.y - box.maxY : 0;
-    const bz = origin.z < box.minZ ? box.minZ - origin.z : origin.z > box.maxZ ? origin.z - box.maxZ : 0;
+    const ox = origin.x, oy = origin.y, oz = origin.z;
+    const bx = ox < grid.minX ? grid.minX - ox : ox > grid.maxX ? ox - grid.maxX : 0;
+    const by = oy < grid.minY ? grid.minY - oy : oy > grid.maxY ? oy - grid.maxY : 0;
+    const bz = oz < grid.minZ ? grid.minZ - oz : oz > grid.maxZ ? oz - grid.maxZ : 0;
     if (!(bx * bx + by * by + bz * bz <= reach * reach)) return undefined;
-    for (let i = 0; i < this.slots.length; i++) {
+    for (let i = 0; i < this.used; i++) {
       const slot = this.slots[i];
       if (slot.side !== side || slot.range !== range) continue;
-      const dx = origin.x - slot.x, dy = origin.y - slot.y, dz = origin.z - slot.z;
+      const dx = ox - slot.x, dy = oy - slot.y, dz = oz - slot.z;
       if (dx * dx + dy * dy + dz * dz <= SLACK * SLACK) return slot.list;
     }
-    // Collect around this origin with room for the hull's other mounts. An enemy within `range` of a later origin
-    // was, at the snapshot, within range + its own travel + SLACK of this one.
+
+    // The next identical centre check must see the current cache contents,
+    // including the same conservative fringe as a fresh lookup.
+    this.lastSide = undefined;
+    const cursor = this.nextSlot;
+    this.nextSlot = (cursor + 1) % SLOTS;
+    if (this.used < SLOTS) this.used++;
+    const slot = this.slots[cursor] ??= { side, range, x: ox, y: oy, z: oz, list: [] };
+    slot.side = side; slot.range = range; slot.x = ox; slot.y = oy; slot.z = oz;
+    // A visitor may issue its own queries, evicting an outer query's list.
+    if (this.visiting) slot.list = [];
+    const list = slot.list;
+    list.length = 0;
     const wide = reach + SLACK;
     const wideSq = wide * wide;
-    const list: Indexed[] = [];
-    const x0 = Math.floor((origin.x - wide) / this.cellSize);
-    const x1 = Math.floor((origin.x + wide) / this.cellSize);
-    const z0 = Math.floor((origin.z - wide) / this.cellSize);
-    const z1 = Math.floor((origin.z + wide) / this.cellSize);
+    const x0 = Math.floor((ox - wide) / CELL_SIZE), x1 = Math.floor((ox + wide) / CELL_SIZE);
+    const z0 = Math.floor((oz - wide) / CELL_SIZE), z1 = Math.floor((oz + wide) / CELL_SIZE);
     const count = (x1 - x0 + 1) * (z1 - z0 + 1);
-    const keep = (candidate: Indexed): void => {
-      const dx = this.snapX[candidate.index] - origin.x, dy = this.snapY[candidate.index] - origin.y, dz = this.snapZ[candidate.index] - origin.z;
-      if (dx * dx + dy * dy + dz * dz <= wideSq) list.push(candidate);
-    };
-    if (!Number.isFinite(count) || count > 2048) {
-      const all = this.indexed[enemy];
-      for (let i = 0; i < all.length; i++) keep(all[i]);
+    const { snapX, snapY, snapZ } = this;
+    if (!(count <= 2048) || !Number.isSafeInteger(x0) || !Number.isSafeInteger(x1)
+      || !Number.isSafeInteger(z0) || !Number.isSafeInteger(z1)) {
+      for (let j = 0; j < grid.count; j++) {
+        const i = grid.members[j];
+        const dx = snapX[i] - ox, dy = snapY[i] - oy, dz = snapZ[i] - oz;
+        if (dx * dx + dy * dy + dz * dz <= wideSq) list.push(i);
+      }
     } else {
-      const rows = this.cells[enemy];
-      for (let x = x0; x <= x1; x++) {
-        const row = rows.get(x);
-        if (!row) continue;
-        for (let z = z0; z <= z1; z++) {
-          const cell = row.get(z);
-          if (!cell) continue;
-          for (let i = 0; i < cell.length; i++) keep(cell[i]);
+      const xmax = Math.min(x1, grid.x1), zmax = Math.min(z1, grid.z1);
+      for (let x = Math.max(x0, grid.x0); x <= xmax; x++) {
+        for (let z = Math.max(z0, grid.z0); z <= zmax; z++) {
+          for (let i = grid.first(x, z); i >= 0; i = grid.next[i] - 1) {
+            const dx = snapX[i] - ox, dy = snapY[i] - oy, dz = snapZ[i] - oz;
+            if (dx * dx + dy * dy + dz * dz <= wideSq) list.push(i);
+          }
         }
       }
     }
-    const slot: Neighbourhood = { side, range, x: origin.x, y: origin.y, z: origin.z, list };
-    if (this.slots.length < SLOTS) this.slots.push(slot);
-    else { this.slots[this.nextSlot] = slot; this.nextSlot = (this.nextSlot + 1) % SLOTS; }
     return list;
   }
 }
