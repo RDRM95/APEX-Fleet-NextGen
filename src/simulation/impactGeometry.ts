@@ -70,3 +70,27 @@ export function glanceMultiplier(incomingVelocity: Vec3, impact: Vec3, target: S
   const incidence = Math.abs(dot(normalize(incomingVelocity), normalize(outward)));
   return incidence < 0.62 ? 0.58 + 0.42 * (incidence / 0.62) : 1;
 }
+
+/**
+ * Segment-sphere intersection. Returns parametric t in [0,1] of first contact
+ * along the segment, or undefined.
+ */
+export function segmentSphere(a: Vec3, b: Vec3, c: Vec3, r: number): number | undefined {
+  // Scalar hot path: no temporary Vec3 allocations for every projectile/ship test.
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  const fx = a.x - c.x, fy = a.y - c.y, fz = a.z - c.z;
+  const A = dx * dx + dy * dy + dz * dz;
+  const ff = fx * fx + fy * fy + fz * fz;
+  if (A < 1e-12) return ff <= r * r ? 0 : undefined;
+  const B = 2 * (fx * dx + fy * dy + fz * dz);
+  const C = ff - r * r;
+  let disc = B * B - 4 * A * C;
+  if (disc < 0) return undefined;
+  disc = Math.sqrt(disc);
+  const t1 = (-B - disc) / (2 * A);
+  const t2 = (-B + disc) / (2 * A);
+  if (t1 >= 0 && t1 <= 1) return t1;
+  if (t2 >= 0 && t2 <= 1) return t2;
+  if (t1 < 0 && t2 > 1) return 0;
+  return undefined;
+}

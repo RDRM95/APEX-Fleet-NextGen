@@ -61,6 +61,7 @@ describe('a mirrored battle', () => {
         expect(mirror.ships.length).toBe(sim.ships.length);
         for (let i = 0; i < sim.ships.length; i++) expect(canonical(mirror.ships[i]), `${sim.ships[i].id} at tick ${tick}`).toEqual(canonical(sim.ships[i]));
         expect(canonical(mirror.projectiles)).toEqual(canonical(sim.projectiles));
+        expect(canonical(mirror.streams)).toEqual(canonical(sim.streams));
         expect(canonical(mirror.missiles)).toEqual(canonical(sim.missiles));
         expect(canonical(mirror.flashes)).toEqual(canonical(sim.flashes));
         expect(canonical(mirror.fleets)).toEqual(canonical(sim.fleets));

@@ -23,7 +23,7 @@ import {
 import { FACTIONS, type CommsEvent } from '@/data/factions';
 import { getShipClass } from '@/data/ships';
 import type { FactionId } from '@/data/types';
-import { WEAPONS, getWeapon } from '@/data/weapons';
+import { WEAPONS, getWeapon, isReaperStream } from '@/data/weapons';
 import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
 import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext } from './ai';
@@ -37,7 +37,10 @@ import { formDefenceLine } from './defence';
 import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { advanceMotion } from './motion';
-import { beamContactLocal, glanceMultiplier, spreadProjectileAim, worldHullContact } from './impactGeometry';
+import { engagementMultiplier } from './engagementRange';
+import { massMissRadius } from './massSolution';
+import { ReaperDischarge, type ReaperStreamView } from './reaperStreams';
+import { segmentSphere, beamContactLocal, glanceMultiplier, spreadProjectileAim, worldHullContact } from './impactGeometry';
 import { SeparationField } from './separation';
 import { ProjectileBroadphase } from './projectileBroadphase';
 import { MissileField } from './missileField';
@@ -120,6 +123,8 @@ export class BattleSimulation implements AiContext {
   readonly shipById = new Map<string, ShipState>();
   readonly fleets = new Map<string, FleetState>();
   projectiles: Projectile[] = [];
+  readonly streams: ReaperStreamView[] = [];
+  private readonly discharges = new Map<WeaponState, ReaperDischarge>();
   missiles: Missile[] = [];
   readonly events: BattleEvent[] = [];
   /** Transient per-tick visual notifications (gardian shots etc.). */
@@ -361,7 +366,7 @@ export class BattleSimulation implements AiContext {
         internalWarheadFraction: nominal.internalWarheadFraction, substitutedFrom: nominal.substitutedFrom,
         name: nominal.name, provenance: nominal.provenance,
       }, nominal);
-      def.range *= S;
+      def.range *= S * engagementMultiplier(this.config.engagementRange, cls.role, def);
       def.projectileSpeed *= S;
       if (nominal.blast) def.blast = { ...nominal.blast, radius: nominal.blast.radius * S };
       if (nominal.pierce) def.pierce = { ...nominal.pierce, spread: nominal.pierce.spread * S };
@@ -861,9 +866,17 @@ export class BattleSimulation implements AiContext {
     this.packedLive = false;
 
     // Build after ship movement: every projectile sees current target positions.
-    if (this.projectiles.length) {
-      this.projectileField = this.projectileField?.refresh(this.ships) ?? new ProjectileBroadphase(this.ships);
-      this.updateProjectiles(dt, this.projectileField);
+    if (this.projectiles.length || this.discharges.size) {
+      const field = this.projectileField = this.projectileField?.refresh(this.ships) ?? new ProjectileBroadphase(this.ships);
+      if (this.discharges.size) {
+        let count = 0;
+        for (const [mount, stream] of this.discharges) {
+          if (stream.step(dt, field, this.beamDamage)) this.streams[count++] = stream.view;
+          else this.discharges.delete(mount);
+        }
+        this.streams.length = count;
+      }
+      if (this.projectiles.length) this.updateProjectiles(dt, field);
     }
     this.updateMissiles(dt);
     for (const f of this.flashes) f.ttl -= dt;
@@ -1031,6 +1044,16 @@ export class BattleSimulation implements AiContext {
     return inWeaponArc(ship, w, target);
   }
 
+  private readonly beamDamage = (ship: ShipState, target: ShipState, w: WeaponState, dmg: number): void => {
+    const impact = hardcoreReaperBeamDamage(this.rules, ship, target, w.def, dmg);
+    const out = applyDamage(target, impact, w.def, this.rng, this.time);
+    this.struck(target);
+    ship.stats.damageDealt += out.hullDamage + out.barrierDamage;
+    if (out.barriersCollapsed) this.emit({ t: this.time, type: 'barriers_down', shipId: target.id });
+    if (out.subsystem) this.emit({ t: this.time, type: 'subsystem_disabled', shipId: target.id, subsystem: out.subsystem.name, level: out.subsystem.level });
+    if (out.destroyed) this.destroyShip(target, ship);
+  };
+
   private updateWeapons(ship: ShipState, fleet: FleetState, dt: number): void {
     const wpnFactor = 0.4 + 0.6 * ship.subsystems.weapons;
     // All mounts act at the same hull position. A negative broad-phase query
@@ -1039,7 +1062,18 @@ export class BattleSimulation implements AiContext {
     const field = this.weaponTargetField;
     let noSolution: WeaponState | undefined;
     for (const w of ship.weapons) {
-      // Active beams deal damage over time.
+      // Stream contact is resolved after all movement, alongside projectiles.
+      if (w.beamRemaining > 0 && ship.faction === 'reaper' && isReaperStream(w.def.id)) {
+        if (!this.discharges.has(w)) {
+          // A restored active mount can start mid-discharge.
+          const target = w.beamTargetId ? this.shipById.get(w.beamTargetId) : undefined;
+          w.beamRemaining = Math.max(0, w.beamRemaining - dt);
+          if (target && w.beamRemaining > 0) {
+            this.discharges.set(w, new ReaperDischarge(ship, w, target, this.weaponWorldOffset(ship, w), w.beamHit));
+          } else w.beamRemaining = 0;
+        }
+        continue;
+      }
       if (w.beamRemaining > 0) {
         w.beamRemaining -= dt;
         const target = w.beamTargetId ? this.shipById.get(w.beamTargetId) : undefined;
@@ -1047,13 +1081,7 @@ export class BattleSimulation implements AiContext {
         if (target && target.alive && !target.escaped && distance(w.beamStart, target.pos) <= w.def.range && w.beamHit && inWeaponArc(ship, w, target.pos, w.beamStart)) {
           w.beamEnd = w.beamLocalHit ? worldHullContact(target, w.beamLocalHit) : clone(target.pos);
           const dmg = w.def.damage * dt * (w.beamGlance ?? 1);
-          const impact = hardcoreReaperBeamDamage(this.rules, ship, target, w.def, dmg);
-          const out = applyDamage(target, impact, w.def, this.rng, this.time);
-          this.struck(target);
-          ship.stats.damageDealt += out.hullDamage + out.barrierDamage;
-          if (out.barriersCollapsed) this.emit({ t: this.time, type: 'barriers_down', shipId: target.id });
-          if (out.subsystem) this.emit({ t: this.time, type: 'subsystem_disabled', shipId: target.id, subsystem: out.subsystem.name, level: out.subsystem.level });
-          if (out.destroyed) this.destroyShip(target, ship);
+          this.beamDamage(ship, target, w, dmg);
         } else if (!w.beamHit && target?.alive && !target.escaped && w.beamEnd) {
           // Missed beam keeps pointing at its miss point.
         } else {
@@ -1293,7 +1321,7 @@ export class BattleSimulation implements AiContext {
           perp = normalize(perp);
           const up = cross(perp, dir);
           const ang = this.rng.next() * Math.PI * 2;
-          const mag = target.radiusKm * (1.6 + this.rng.next() * 3) + 0.05;
+          const mag = massMissRadius(ship, target, def, this.rng.next());
           aimPoint = add(aim, add(scale(perp, Math.cos(ang) * mag), scale(up, Math.sin(ang) * mag)));
         }
         const dir = normalize(sub(aimPoint, origin));
@@ -1315,6 +1343,13 @@ export class BattleSimulation implements AiContext {
         const hit = this.rng.chance(p);
         w.beamRemaining = def.beamDuration ?? 1.5;
         w.beamTargetId = target.id;
+        if (ship.faction === 'reaper' && isReaperStream(def.id)) {
+          // Paired capital emitters sweep in their own mount patterns. The
+          // destroyer's single tight rake can graze either side of a hull.
+          const missAngle = !hit && ship.role === 'reaper_destroyer' ? this.rng.next() * Math.PI * 2 : undefined;
+          this.discharges.set(w, new ReaperDischarge(ship, w, target, origin, hit, missAngle));
+          break;
+        }
         w.beamHit = hit;
         if (hit) ship.stats.hits++;
         w.beamStart = origin;
@@ -1653,26 +1688,4 @@ export class BattleSimulation implements AiContext {
   }
 }
 
-/**
- * Segment-sphere intersection. Returns parametric t in [0,1] of first contact
- * along the segment, or undefined.
- */
-export function segmentSphere(a: Vec3, b: Vec3, c: Vec3, r: number): number | undefined {
-  // Scalar hot path: no temporary Vec3 allocations for every projectile/ship test.
-  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-  const fx = a.x - c.x, fy = a.y - c.y, fz = a.z - c.z;
-  const A = dx * dx + dy * dy + dz * dz;
-  const ff = fx * fx + fy * fy + fz * fz;
-  if (A < 1e-12) return ff <= r * r ? 0 : undefined;
-  const B = 2 * (fx * dx + fy * dy + fz * dz);
-  const C = ff - r * r;
-  let disc = B * B - 4 * A * C;
-  if (disc < 0) return undefined;
-  disc = Math.sqrt(disc);
-  const t1 = (-B - disc) / (2 * A);
-  const t2 = (-B + disc) / (2 * A);
-  if (t1 >= 0 && t1 <= 1) return t1;
-  if (t2 >= 0 && t2 <= 1) return t2;
-  if (t1 < 0 && t2 > 1) return 0;
-  return undefined;
-}
+export { segmentSphere };

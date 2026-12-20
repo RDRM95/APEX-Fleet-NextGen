@@ -1,6 +1,7 @@
 import type { EffectiveWeapon } from '@/timelines/rules';
 import type { BattleSimulation } from './battle';
 import type { BattleConfig, BattleEvent, BattleResult, FleetState, Missile, Projectile, ShipState, WeaponState } from './types';
+import type { ReaperStreamView } from './reaperStreams';
 import type { Vec3 } from '@/core/vec3';
 
 /**
@@ -33,6 +34,8 @@ export interface SimSnapshot {
   weapons: Float64Array;
   /** `PROJECTILE_STRIDE` numbers for each projectile. */
   projectiles: Float64Array;
+  /** Visible discharge segments only. Packet trajectories stay on the worker. */
+  streams: Float64Array;
   /** `MISSILE_STRIDE` numbers for each missile. */
   missiles: Float64Array;
   /** `FLASH_STRIDE` numbers for each point-defence flash. */
@@ -64,8 +67,9 @@ function storage(buffer: ArrayBuffer | undefined, count: number): Float64Array {
 }
 
 export function snapshotBuffers(s: SimSnapshot): ArrayBuffer[] {
-  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer, s.details.buffer] as ArrayBuffer[];
+  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer, s.details.buffer, s.streams.buffer] as ArrayBuffer[];
 }
+const STREAM_STRIDE = 16;
 export const PROJECTILE_STRIDE = 15;
 export const MISSILE_STRIDE = 17;
 export const FLASH_STRIDE = 8;
@@ -234,6 +238,16 @@ export class SnapshotEncoder {
       if (index === undefined) { index = this.definitionIndex.size; this.definitionIndex.set(weapon, index); definitions.push(weapon); }
       return index;
     };
+    const streams = storage(recycled?.[6], sim.streams.length * STREAM_STRIDE);
+    o = 0;
+    for (const row of sim.streams) {
+      streams[o++] = this.ref(row.shooterId); streams[o++] = this.ref(row.targetId); streams[o++] = row.weaponIndex;
+      streams[o++] = (row.hit ? 1 : 0) | (row.detached ? 2 : 0);
+      streams[o++] = row.start.x; streams[o++] = row.start.y; streams[o++] = row.start.z;
+      streams[o++] = row.end.x; streams[o++] = row.end.y; streams[o++] = row.end.z;
+      streams[o++] = row.prevStart.x; streams[o++] = row.prevStart.y; streams[o++] = row.prevStart.z;
+      streams[o++] = row.prevEnd.x; streams[o++] = row.prevEnd.y; streams[o++] = row.prevEnd.z;
+    }
     const projectiles = storage(recycled?.[2], sim.projectiles.length * PROJECTILE_STRIDE);
     o = 0;
     const piercing: SimSnapshot['piercing'] = [];
@@ -266,7 +280,7 @@ export class SnapshotEncoder {
     details = details.subarray(0, d);
     const events = sim.events.slice(this.sentEvents);
     this.sentEvents = sim.events.length;
-    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, details, weapons, projectiles, missiles, flashes, events, fleets: [...sim.fleets.values()] };
+    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, details, weapons, projectiles, streams, missiles, flashes, events, fleets: [...sim.fleets.values()] };
   }
 }
 
@@ -284,6 +298,7 @@ export class SimMirror {
   readonly shipById = new Map<string, ShipState>();
   readonly fleets = new Map<string, FleetState>();
   projectiles: Projectile[] = [];
+  streams: ReaperStreamView[] = [];
   missiles: Missile[] = [];
   flashes: { from: Vec3; to: Vec3; kind: 'gardian' | 'reaper_pd'; ttl: number }[] = [];
   readonly events: BattleEvent[] = [];
@@ -348,6 +363,18 @@ export class SimMirror {
       for (let j = 0; j < s.weapons.length; j++) w = this.applyWeapon(s.weapons[j], b, w);
     }
 
+    const stream = snapshot.streams;
+    this.streams = resize(this.streams, stream.length / STREAM_STRIDE, newStream);
+    o = 0;
+    for (const row of this.streams) {
+      row.shooterId = this.id(stream[o++])!; row.targetId = this.id(stream[o++])!; row.weaponIndex = stream[o++];
+      const flags = stream[o++];
+      row.hit = !!(flags & 1); row.detached = !!(flags & 2);
+      row.start.x = stream[o++]; row.start.y = stream[o++]; row.start.z = stream[o++];
+      row.end.x = stream[o++]; row.end.y = stream[o++]; row.end.z = stream[o++];
+      row.prevStart.x = stream[o++]; row.prevStart.y = stream[o++]; row.prevStart.z = stream[o++];
+      row.prevEnd.x = stream[o++]; row.prevEnd.y = stream[o++]; row.prevEnd.z = stream[o++];
+    }
     this.projectiles = resize(this.projectiles, snapshot.projectiles.length / PROJECTILE_STRIDE, newProjectile);
     const p = snapshot.projectiles;
     o = 0;
@@ -432,6 +459,10 @@ function resize<T>(list: T[], length: number, create: () => T): T[] {
 }
 
 const zero = (): Vec3 => ({ x: 0, y: 0, z: 0 });
+const newStream = (): ReaperStreamView => ({
+  shooterId: '', targetId: '', weaponIndex: 0, hit: false, detached: false,
+  start: zero(), end: zero(), prevStart: zero(), prevEnd: zero(),
+});
 const newProjectile = (): Projectile => ({ id: 0, shooterId: '', side: 'A', weapon: undefined as unknown as EffectiveWeapon, pos: zero(), prevPos: zero(), vel: zero(), ttl: 0, intendedTargetId: '' });
 const newMissile = (): Missile => ({ id: 0, shooterId: '', side: 'A', weapon: undefined as unknown as EffectiveWeapon, pos: zero(), prevPos: zero(), vel: zero(), targetId: '', hp: 0, ttl: 0, alive: true });
 const newFlash = (): SimMirror['flashes'][number] => ({ from: zero(), to: zero(), kind: 'gardian', ttl: 0 });
