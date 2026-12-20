@@ -27,7 +27,9 @@ export interface SimSnapshot {
   definitions: EffectiveWeapon[];
   /** `SHIP_STRIDE` numbers for each ship, in simulation order. */
   ships: Float64Array;
-  /** Four doubles per mount, followed by its optional payload in mask order. */
+  /** Optional blocks selected by the last number of each ship row. */
+  details: Float64Array;
+  /** Cooldown and mask per mount, followed by its optional payload in mask order. */
   weapons: Float64Array;
   /** `PROJECTILE_STRIDE` numbers for each projectile. */
   projectiles: Float64Array;
@@ -45,10 +47,15 @@ export interface SimSnapshot {
   piercing: { index: number; struck?: string[]; power?: number }[];
 }
 
-export const SHIP_STRIDE = 54;
-export const WEAPON_STRIDE = 4;
-const HIT = 1, AMMO = 2, BURST = 4, CONTACT = 8;
-const MAX_MOUNT = WEAPON_STRIDE + 1 + 2 + 11;
+// The motion and control row is always present. Put rarely changing state
+// in a separate buffer: an undamaged hull with no target pays for neither.
+export const SHIP_STRIDE = 22;
+const MODE = 3, DRIFT_SET = 4, DRIFT = 8, HOT = 16, DEAD = 32, LEAVING = 64, GONE = 128;
+const HEALTH = 256, STATS = 512, LOCK = 1024, AIM = 2048, OVERRIDE = 4096, REARM = 8192, HANGAR = 16384;
+const MAX_DETAILS = 8 + 6 + 2 + 4 + 2 + 3 + 2;
+export const WEAPON_STRIDE = 2;
+const HIT = 1, AMMO = 2, BURST = 4, CONTACT = 8, TURN = 16, BEAM = 32;
+const MAX_MOUNT = WEAPON_STRIDE + 2 + 1 + 2 + 11;
 
 /** The worker can overwrite a buffer only after its recipient has consumed
  * and transferred it back. All typed array views still have exact lengths. */
@@ -57,7 +64,7 @@ function storage(buffer: ArrayBuffer | undefined, count: number): Float64Array {
 }
 
 export function snapshotBuffers(s: SimSnapshot): ArrayBuffer[] {
-  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer] as ArrayBuffer[];
+  return [s.ships.buffer, s.weapons.buffer, s.projectiles.buffer, s.missiles.buffer, s.flashes.buffer, s.details.buffer] as ArrayBuffer[];
 }
 export const PROJECTILE_STRIDE = 15;
 export const MISSILE_STRIDE = 17;
@@ -69,11 +76,29 @@ const optional = (value: number | boolean | undefined): number => value === unde
 const number = (value: number): number | undefined => Number.isNaN(value) ? undefined : value;
 const flag = (value: number): boolean | undefined => Number.isNaN(value) ? undefined : value !== 0;
 
+// Omit only groups that match this game's freshly deployed state. Returning
+// to that state is sent once as a real row, not guessed by the receiver.
+function shipBlocks(s: ShipState): number {
+  const stats = s.stats;
+  let blocks = 0;
+  if (s.hull !== s.maxHull || s.armour !== s.maxArmour || s.barriers !== s.maxBarriers ||
+      s.lastHitAt !== -100 || s.destroyedAt !== undefined ||
+      s.subsystems.engines !== 1 || s.subsystems.weapons !== 1 || s.subsystems.sensors !== 1) blocks |= HEALTH;
+  if (s.firstShotAt !== undefined || !Object.is(stats.damageDealt, 0) || !Object.is(stats.damageTaken, 0) ||
+      !Object.is(stats.shotsFired, 0) || !Object.is(stats.hits, 0) || !Object.is(stats.kills, 0)) blocks |= STATS;
+  if (s.targetId !== undefined || s.targetLockUntil !== undefined) blocks |= LOCK;
+  if (s.firingOffset || s.firingTargetId !== undefined) blocks |= AIM;
+  if (s.forcedTargetId !== undefined || s.escortId !== undefined) blocks |= OVERRIDE;
+  if (s.rearming !== undefined || s.rearmTimer !== undefined || s.stationTimer !== undefined) blocks |= REARM;
+  return blocks;
+}
+
 /** Packs the state of a simulation after a tick. One encoder per simulation: it remembers what it has already sent. */
 export class SnapshotEncoder {
   private sentShips = 0;
   private sentEvents = 0;
   private weaponCount = 0;
+  private readonly lastBlocks: number[] = [];
   private readonly commands: ShipState['command'][] = [];
   private readonly openingSlots: (Vec3 | undefined)[] = [];
   private readonly shipIndex = new Map<string, number>();
@@ -95,6 +120,7 @@ export class SnapshotEncoder {
       const s = ships[i];
       this.shipIndex.set(s.id, i);
       this.weaponCount += s.weapons.length;
+      this.lastBlocks.push(shipBlocks(s));
       this.commands.push(s.command);
       this.openingSlots.push(s.openingSlot);
     }
@@ -113,9 +139,11 @@ export class SnapshotEncoder {
     this.register();
     const orders: SimSnapshot['orders'] = [];
     const ships = storage(recycled?.[0], sim.ships.length * SHIP_STRIDE);
-    // Most mounts have no beam contacts. Grow geometrically on an unusually
-    // busy volley instead of reserving every possible contact for every gun.
-    const initial = this.weaponCount * 5 + MAX_MOUNT;
+    // Initial reserves based on the four-fleet opening. The views below
+    // are trimmed to the actual payload and grow if a big volley needs it.
+    let details = storage(recycled?.[5], Math.max(sim.ships.length * 7 + MAX_DETAILS, (recycled?.[5]?.byteLength ?? 0) / 8));
+    let d = 0;
+    const initial = this.weaponCount * 4 + MAX_MOUNT;
     let weapons = storage(recycled?.[1], Math.max(initial, (recycled?.[1]?.byteLength ?? 0) / 8));
     let o = 0, w = 0;
     for (let index = 0; index < sim.ships.length; index++) {
@@ -131,17 +159,43 @@ export class SnapshotEncoder {
       ships[o++] = s.heading.x; ships[o++] = s.heading.y; ships[o++] = s.heading.z;
       ships[o++] = s.prevHeading.x; ships[o++] = s.prevHeading.y; ships[o++] = s.prevHeading.z;
       ships[o++] = s.slot.x; ships[o++] = s.slot.y; ships[o++] = s.slot.z;
-      ships[o++] = s.firingOffset ? s.firingOffset.x : NaN; ships[o++] = s.firingOffset ? s.firingOffset.y : NaN; ships[o++] = s.firingOffset ? s.firingOffset.z : NaN;
-      ships[o++] = optional(s.engineThrust); ships[o++] = optional(s.inertialCoast);
-      ships[o++] = s.hull; ships[o++] = s.armour; ships[o++] = s.barriers; ships[o++] = s.heat; ships[o++] = Number(s.overheated);
-      ships[o++] = s.subsystems.engines; ships[o++] = s.subsystems.weapons; ships[o++] = s.subsystems.sensors;
-      ships[o++] = Number(s.alive); ships[o++] = optional(s.destroyedAt);
-      ships[o++] = this.ref(s.targetId); ships[o++] = optional(s.targetLockUntil); ships[o++] = MODES.indexOf(s.engagementMode);
-      ships[o++] = this.ref(s.firingTargetId); ships[o++] = this.ref(s.forcedTargetId); ships[o++] = this.ref(s.escortId);
-      ships[o++] = Number(s.withdrawing); ships[o++] = Number(s.escaped); ships[o++] = s.lastHitAt; ships[o++] = optional(s.firstShotAt);
-      ships[o++] = optional(s.rearming); ships[o++] = optional(s.rearmTimer); ships[o++] = optional(s.stationTimer); ships[o++] = s.aiTimer;
-      ships[o++] = s.hangar ? s.hangar.remaining : NaN; ships[o++] = s.hangar ? s.hangar.launchTimer : NaN;
-      ships[o++] = s.stats.damageDealt; ships[o++] = s.stats.damageTaken; ships[o++] = s.stats.shotsFired; ships[o++] = s.stats.hits; ships[o++] = s.stats.kills;
+      ships[o++] = optional(s.engineThrust);
+      ships[o++] = s.heat;
+      ships[o++] = s.aiTimer;
+
+      const stats = s.stats;
+      const blocks = shipBlocks(s);
+      // Each encoder has exactly one in-order consumer, even when several ticks elapse between snapshots.
+      const send = blocks | this.lastBlocks[index];
+      this.lastBlocks[index] = blocks;
+      ships[o++] = send | MODES.indexOf(s.engagementMode) | (s.hangar ? HANGAR : 0)
+        | (s.inertialCoast === undefined ? 0 : s.inertialCoast ? DRIFT_SET | DRIFT : DRIFT_SET)
+        | (s.overheated ? HOT : 0) | (s.alive ? 0 : DEAD) | (s.withdrawing ? LEAVING : 0) | (s.escaped ? GONE : 0);
+
+      if (d + MAX_DETAILS > details.length) {
+        const grown = new Float64Array(details.length * 2);
+        grown.set(details);
+        details = grown;
+      }
+      if (send & HEALTH) {
+        details[d++] = s.hull; details[d++] = s.armour; details[d++] = s.barriers;
+        details[d++] = s.subsystems.engines; details[d++] = s.subsystems.weapons; details[d++] = s.subsystems.sensors;
+        details[d++] = s.lastHitAt; details[d++] = optional(s.destroyedAt);
+      }
+      if (send & STATS) {
+        details[d++] = stats.damageDealt; details[d++] = stats.damageTaken; details[d++] = stats.shotsFired;
+        details[d++] = stats.hits; details[d++] = stats.kills; details[d++] = optional(s.firstShotAt);
+      }
+      if (send & LOCK) { details[d++] = this.ref(s.targetId); details[d++] = optional(s.targetLockUntil); }
+      if (send & AIM) {
+        details[d++] = this.ref(s.firingTargetId);
+        details[d++] = s.firingOffset?.x ?? NaN; details[d++] = s.firingOffset?.y ?? NaN; details[d++] = s.firingOffset?.z ?? NaN;
+      }
+      if (send & OVERRIDE) { details[d++] = this.ref(s.forcedTargetId); details[d++] = this.ref(s.escortId); }
+      if (send & REARM) {
+        details[d++] = optional(s.rearming); details[d++] = optional(s.rearmTimer); details[d++] = optional(s.stationTimer);
+      }
+      if (s.hangar) { details[d++] = s.hangar.remaining; details[d++] = s.hangar.launchTimer; }
       for (let j = 0; j < s.weapons.length; j++) {
         const weapon = s.weapons[j];
         if (w + MAX_MOUNT > weapons.length) {
@@ -153,12 +207,14 @@ export class SnapshotEncoder {
         // active beam. Never infer them from an effect's visibility.
         let mask = weapon.beamHit ? HIT : 0;
         if (weapon.ammo !== undefined) mask |= AMMO;
-        if (weapon.burstLeft !== undefined || weapon.burstRecover !== 0) mask |= BURST;
+        if (weapon.burstLeft !== undefined || !Object.is(weapon.burstRecover, 0)) mask |= BURST;
         if (weapon.beamTargetId !== undefined || weapon.beamStart || weapon.beamEnd || weapon.beamLocalHit || weapon.beamGlance !== undefined) mask |= CONTACT;
+        if (!Object.is(weapon.facing, 0)) mask |= TURN;
+        if (!Object.is(weapon.beamRemaining, 0)) mask |= BEAM;
         weapons[w++] = weapon.cooldown;
-        weapons[w++] = weapon.facing;
-        weapons[w++] = weapon.beamRemaining;
         weapons[w++] = mask;
+        if (mask & TURN) weapons[w++] = weapon.facing;
+        if (mask & BEAM) weapons[w++] = weapon.beamRemaining;
         if (mask & AMMO) weapons[w++] = weapon.ammo!;
         if (mask & BURST) { weapons[w++] = optional(weapon.burstLeft); weapons[w++] = weapon.burstRecover; }
         if (mask & CONTACT) {
@@ -207,9 +263,10 @@ export class SnapshotEncoder {
     }
 
     weapons = weapons.subarray(0, w);
+    details = details.subarray(0, d);
     const events = sim.events.slice(this.sentEvents);
     this.sentEvents = sim.events.length;
-    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, weapons, projectiles, missiles, flashes, events, fleets: [...sim.fleets.values()] };
+    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, details, weapons, projectiles, missiles, flashes, events, fleets: [...sim.fleets.values()] };
   }
 }
 
@@ -252,7 +309,8 @@ export class SimMirror {
     this.definitions.push(...snapshot.definitions);
     this.tick = snapshot.tick; this.time = snapshot.time; this.finished = snapshot.finished; this.result = snapshot.result;
 
-    const a = snapshot.ships, b = snapshot.weapons;
+    const a = snapshot.ships, b = snapshot.weapons, details = snapshot.details;
+    let d = 0;
     let o = 0, w = 0;
     for (const s of this.ships) {
       s.pos.x = a[o++]; s.pos.y = a[o++]; s.pos.z = a[o++];
@@ -261,18 +319,32 @@ export class SimMirror {
       s.heading.x = a[o++]; s.heading.y = a[o++]; s.heading.z = a[o++];
       s.prevHeading.x = a[o++]; s.prevHeading.y = a[o++]; s.prevHeading.z = a[o++];
       s.slot.x = a[o++]; s.slot.y = a[o++]; s.slot.z = a[o++];
-      s.firingOffset = vector(s.firingOffset, a[o++], a[o++], a[o++]);
-      s.engineThrust = number(a[o++]); s.inertialCoast = flag(a[o++]);
-      s.hull = a[o++]; s.armour = a[o++]; s.barriers = a[o++]; s.heat = a[o++]; s.overheated = a[o++] !== 0;
-      s.subsystems.engines = a[o++]; s.subsystems.weapons = a[o++]; s.subsystems.sensors = a[o++];
-      s.alive = a[o++] !== 0; s.destroyedAt = number(a[o++]);
-      s.targetId = this.id(a[o++]); s.targetLockUntil = number(a[o++]); s.engagementMode = MODES[a[o++]];
-      s.firingTargetId = this.id(a[o++]); s.forcedTargetId = this.id(a[o++]); s.escortId = this.id(a[o++]);
-      s.withdrawing = a[o++] !== 0; s.escaped = a[o++] !== 0; s.lastHitAt = a[o++]; s.firstShotAt = number(a[o++]);
-      s.rearming = flag(a[o++]); s.rearmTimer = number(a[o++]); s.stationTimer = number(a[o++]); s.aiTimer = a[o++];
-      const remaining = a[o++], launchTimer = a[o++];
-      if (s.hangar) { s.hangar.remaining = remaining; s.hangar.launchTimer = launchTimer; }
-      s.stats.damageDealt = a[o++]; s.stats.damageTaken = a[o++]; s.stats.shotsFired = a[o++]; s.stats.hits = a[o++]; s.stats.kills = a[o++];
+      s.engineThrust = number(a[o++]); s.heat = a[o++]; s.aiTimer = a[o++];
+      const row = a[o++];
+      s.engagementMode = MODES[row & MODE];
+      s.inertialCoast = row & DRIFT_SET ? !!(row & DRIFT) : undefined;
+      s.overheated = !!(row & HOT); s.alive = !(row & DEAD); s.withdrawing = !!(row & LEAVING); s.escaped = !!(row & GONE);
+      if (row & HEALTH) {
+        s.hull = details[d++]; s.armour = details[d++]; s.barriers = details[d++];
+        s.subsystems.engines = details[d++]; s.subsystems.weapons = details[d++]; s.subsystems.sensors = details[d++];
+        s.lastHitAt = details[d++]; s.destroyedAt = number(details[d++]);
+      }
+      if (row & STATS) {
+        const stats = s.stats;
+        stats.damageDealt = details[d++]; stats.damageTaken = details[d++]; stats.shotsFired = details[d++];
+        stats.hits = details[d++]; stats.kills = details[d++]; s.firstShotAt = number(details[d++]);
+      }
+      if (row & LOCK) { s.targetId = this.id(details[d++]); s.targetLockUntil = number(details[d++]); }
+      if (row & AIM) {
+        s.firingTargetId = this.id(details[d++]);
+        s.firingOffset = vector(s.firingOffset, details[d++], details[d++], details[d++]);
+      }
+      if (row & OVERRIDE) { s.forcedTargetId = this.id(details[d++]); s.escortId = this.id(details[d++]); }
+      if (row & REARM) { s.rearming = flag(details[d++]); s.rearmTimer = number(details[d++]); s.stationTimer = number(details[d++]); }
+      if (row & HANGAR) {
+        const remaining = details[d++], timer = details[d++];
+        if (s.hangar) { s.hangar.remaining = remaining; s.hangar.launchTimer = timer; }
+      }
       for (let j = 0; j < s.weapons.length; j++) w = this.applyWeapon(s.weapons[j], b, w);
     }
 
@@ -321,9 +393,10 @@ export class SimMirror {
   }
 
   private applyWeapon(weapon: WeaponState, b: Float64Array, w: number): number {
-    weapon.cooldown = b[w++]; weapon.facing = b[w++];
-    weapon.beamRemaining = b[w++];
+    weapon.cooldown = b[w++];
     const mask = b[w++];
+    weapon.facing = mask & TURN ? b[w++] : 0;
+    weapon.beamRemaining = mask & BEAM ? b[w++] : 0;
     weapon.beamHit = !!(mask & HIT);
     weapon.ammo = mask & AMMO ? b[w++] : undefined;
     if (mask & BURST) { weapon.burstLeft = number(b[w++]); weapon.burstRecover = b[w++]; }
