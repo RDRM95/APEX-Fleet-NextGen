@@ -41,6 +41,14 @@ jobs:
           tests/capital-hulls.test.ts tests/turian-hulls.test.ts tests/shader-safety.test.ts
           tests/visual-models.test.ts tests/apex-dual-omaha.test.ts tests/hyper-dreadnought.test.ts
           tests/new-ships-20261207.test.ts tests/bridge-interior.test.ts tests/bridge-seat-fit.test.ts
+      - name: Check kinetic streams, sustained flight, unique ships, damage and sound
+        run: >-
+          npm test -- --testTimeout=120000 tests/engagement-range.test.ts tests/reaper-streams.test.ts
+          tests/unique-deployment.test.ts tests/klendagon.test.ts tests/klendagon-effect.test.ts tests/klendagon-duel.test.ts
+          tests/solid-damage.test.ts tests/destruction.test.ts tests/rupture-face.test.ts tests/barrier-envelope.test.ts
+          tests/damage.test.ts tests/effect-batches.test.ts tests/visual-weight.test.ts tests/battle-controls.test.ts
+          tests/flight-attitude.test.ts tests/fighter-pass.test.ts tests/line-flight.test.ts
+          tests/battle-audio.test.ts tests/audio.test.ts tests/remasterAudio.test.ts
       - name: Check spatial reuse, target locks, beam visuals, worker transport and timing
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
@@ -146,7 +154,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts e2e/four-fleets.spec.ts e2e/battle-seed.spec.ts e2e/ftl-approach.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts e2e/four-fleets.spec.ts e2e/battle-seed.spec.ts e2e/ftl-approach.spec.ts e2e/klendagon.spec.ts e2e/battle-controls.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
             if ($env:MEASURE_ARMADA -eq 'true') {
               & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1

@@ -2,7 +2,7 @@
 
 **Atlas** is a ship overhaul built on [Convergence Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/62e77b768de9783358755e110c4484f3d6a2386a). Play the same defence of Earth or inspect individual ships under four lighting setups. In the Shipyard, a Reaper can unfold its limbs, curl its claws and open its shutters while you orbit the hull.
 
-[**Shipyard comparisons**](docs/atlas/README.md) · [**108-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
+[**Shipyard comparisons**](docs/atlas/README.md) · [**110-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
 ## Play on Windows
 
@@ -17,7 +17,15 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 **Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
 
+## Sovereign and Project Klendagon
+
+**Fleet builder → Klendagon vs Sovereign · AU → Launch** sets up the new duel. Seed **52** gives a direct hit. [See the two ships, damage comparison and controls](docs/atlas/ENGAGEMENTS.md). [Native Windows development brief](docs/NATIVE_ENGINE_BRIEF.md).
+
+[![Sovereign releasing a kinetic stream](docs/atlas/contacts/jet-8.webp)](docs/atlas/ENGAGEMENTS.md)
+
 ## Fleet builder
+
+**Engagement range** sets the reach of main batteries for both sides. Extended adds 25% on fresh setups. Deep adds 50%. Standard uses the original values and applies to older saves and the duel.
 
 **Battle seed** rolls a fresh number when you open the builder. The seed drives random choices such as hit rolls and AI timing. Type a number or tick **Lock seed** to reuse it. **Randomise** rolls again and turns off the lock.
 
@@ -31,7 +39,7 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 [Compare the Titan with Atlas Build 12](docs/atlas/alliance_titan-from-12.webp) or [open it in a running Atlas game](http://127.0.0.1:5194/?profile=local-gpu&ship=alliance_titan&expand=1). Its swept lower keels frame a continuous central spine. The bridge, ten drives and four raised deck housings follow the long profile of the original Alliance design.
 
-Sovereign in the **Charge** pose, captured directly in the expanded Shipyard. Select the image for a matched four-angle comparison with Build 8. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
+An earlier Sovereign-class capital in the **Charge** pose, captured directly in the expanded Shipyard. Select the image for a matched four-angle comparison with Build 8. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
 
 [![Sovereign-class ship in Charge pose](docs/atlas/shipyard.webp)](docs/atlas/reaper_capital.webp)
 
@@ -123,6 +131,9 @@ Open **Shipyard**, pick a faction or search for a name, then choose **Expand**. 
 | Space / [ / ] | Pause / slower / faster |
 | H / O | Cycle HUD visibility / toggle tactical overlay |
 | T | Theatre mode |
+| ? | Search controls |
+| Y / P | Toggle Watch / side panels |
+| J / K / N | Cycle warships / chase a fighter. Hold Shift for opponents |
 | Esc | Open the battle menu |
 
 For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your head. Press **H** twice from the full HUD for a clean frame. Follow a fighter and press **9** for the canopy. Side panels fold away in the cockpit. Use **Panels** to bring them back. The original empty bridge seats remain unoccupied.

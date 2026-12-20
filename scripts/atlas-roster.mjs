@@ -61,16 +61,21 @@ async function inspect(source) {
 }
 const before = await inspect(baseline);
 const after = await inspect(root);
-assert.deepEqual(after.map(row => [row.id, row.length]), before.map(row => [row.id, row.length]));
+const additions = ['cerberus_klendagon', 'sovereign'];
+const previous = new Map(before.map(row => [row.id, row]));
+assert.deepEqual(after.filter(row => !previous.has(row.id)).map(row => row.id).sort(), additions);
+assert.deepEqual(after.filter(row => previous.has(row.id)).map(row => [row.id, row.length]).sort(),
+  before.map(row => [row.id, row.length]).sort());
 let hulls = 0, details = 0;
-const rows = after.map(({id, length, hull, overlay}, i) => {
-  const a = before[i];
+const rows = after.map(({id, length, hull, overlay}) => {
+  const a = previous.get(id);
+  if (!a) return '| ' + ['`' + id + '`', length, 'New', '—', hull.triangles, overlay.triangles].join(' | ') + ' |';
   const change = hull.hash !== a.hull.hash ? 'Hull' : overlay.hash !== a.overlay.hash ? 'Fittings' : 'Unchanged';
   if (change === 'Hull') hulls++;
   if (change === 'Fittings') details++;
   return '| ' + [`\`${id}\``, length, change, a.hull.triangles, hull.triangles, overlay.triangles].join(' | ') + ' |';
 });
-const summary = `Across ${rows.length} classes, ${hulls} base hulls have different triangle data, ${details} more have revised close fittings alone and ${rows.length - hulls - details} retain their geometry. All catalogue lengths match Build 8.`;
+const summary = `Atlas fields ${rows.length} classes, including the new Sovereign and Project Klendagon. Of the ${before.length} shared classes, ${hulls} base hulls have different triangle data, ${details} more have revised close fittings alone and ${before.length - hulls - details} retain their geometry. All shared catalogue lengths match Build 8.`;
 console.log(summary);
 await writeFile(resolve(root, 'docs/atlas/roster.md'), [
   '# Atlas ship inventory', '', summary, '',

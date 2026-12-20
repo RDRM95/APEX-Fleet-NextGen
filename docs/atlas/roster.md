@@ -1,6 +1,6 @@
 # Atlas ship inventory
 
-Across 108 classes, 70 base hulls have different triangle data, 38 more have revised close fittings alone and 0 retain their geometry. All catalogue lengths match Build 8.
+Atlas fields 110 classes, including the new Sovereign and Project Klendagon. Of the 108 shared classes, 70 base hulls have different triangle data, 38 more have revised close fittings alone and 0 retain their geometry. All shared catalogue lengths match Build 8.
 
 The check compares visible triangle positions in ship space, including the neutral pose of articulated parts. A small attachment change or reordered triangles also counts. A material change alone does not. The last column is added only when the camera draws close details. The fleet renderer uses several levels of detail, so these counts cannot predict frame rate.
 
@@ -55,9 +55,10 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `reaper_transport` | 600 | Hull | 1380 | 6460 | 4504 |
 | `reaper_processor` | 900 | Hull | 1496 | 9116 | 6263 |
 | `reaper_destroyer` | 160 | Hull | 10720 | 10540 | 9061 |
-| `reaper_capital` | 2000 | Hull | 13788 | 13816 | 9982 |
+| `reaper_capital` | 2000 | Hull | 13788 | 13968 | 10624 |
+| `sovereign` | 2000 | New | — | 14776 | 10624 |
 | `reaper_ascendant` | 30000 | Hull | 13980 | 14884 | 10630 |
-| `harbinger` | 2400 | Hull | 15216 | 12552 | 9730 |
+| `harbinger` | 2400 | Hull | 15216 | 12704 | 10934 |
 | `unsc_marathon` | 1192 | Hull | 1440 | 1784 | 7472 |
 | `unsc_infinity` | 5694 | Hull | 1984 | 2868 | 8832 |
 | `covenant_ccs` | 1782 | Hull | 5400 | 6832 | 7036 |
@@ -80,7 +81,7 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `sos_dawn` | 1830 | Fittings | 5824 | 5824 | 13630 |
 | `sos_vigil` | 720 | Fittings | 5644 | 5644 | 9088 |
 | `sos_talon` | 280 | Fittings | 5156 | 5156 | 9568 |
-| `axiom_ancient` | 4200 | Hull | 13860 | 14416 | 9982 |
+| `axiom_ancient` | 4200 | Hull | 13860 | 14768 | 10632 |
 | `axiom_warden` | 280 | Hull | 10792 | 10940 | 9061 |
 | `exile_ark` | 2600 | Hull | 800 | 3112 | 10748 |
 | `exile_raider` | 730 | Hull | 592 | 1496 | 8216 |
@@ -104,6 +105,7 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `cerberus_carrier` | 640 | Fittings | 3580 | 3580 | 10372 |
 | `cerberus_defence_platform` | 320 | Fittings | 2596 | 2596 | 4264 |
 | `cerberus_sentry_battery` | 210 | Fittings | 2924 | 2924 | 3144 |
+| `cerberus_klendagon` | 4800 | New | — | 13184 | 8728 |
 | `unsc_longsword` | 64 | Hull | 352 | 472 | 1720 |
 | `unsc_stalwart` | 478 | Hull | 2208 | 2720 | 8264 |
 | `unsc_charon` | 490 | Hull | 1864 | 2288 | 8994 |
