@@ -7,6 +7,7 @@ import {
 } from '@/rendering/visualWeight';
 import { getShipTemplate } from '@/rendering/ships';
 import { WEAPONS } from '@/data/weapons';
+import { build14FlashSample } from './fixtures/earth-flashes';
 
 /**
  * Main batteries read first. Owner's report: fighters "draw too much visual attention compared to main weapons,
@@ -153,35 +154,61 @@ describe('visual weight of flashes', () => {
     expect(explosionSmoke(5)).toBe(10);
   });
 
-  it('in the Battle of Earth main guns make most of the muzzle flash where they made a fifth', () => {
+  function sampleEarth() {
     const sim = new BattleSimulation(buildScenario('battle_of_earth', 'prime_apex', 1));
     while (!sim.finished && sim.time < 120) sim.step();
-    const square = (n: number) => n * n;
-    let main = 0, lightBefore = 0, lightNow = 0, hitBefore = 0, hitNow = 0, sparksBefore = 0, sparksNow = 0;
+    const flashes = new Map<number, number>(), hits = new Map<number, number>(), sparks = new Map<number, number>();
+    const count = (map: Map<number, number>, damage: number) => map.set(damage, (map.get(damage) ?? 0) + 1);
     for (const event of sim.events) {
       if (event.type === 'weapon_fired' && event.kind === 'mass_accelerator') {
-        const damage = sim.getShip(event.shipId)!.weapons[event.weaponIndex].def.damage;
-        if (damage >= MAIN_CALIBRE) main += square(muzzleFlashSize(damage, false));
-        // Light-gun flashes are thinned to 35 % of shots, before and now.
-        else { lightBefore += 0.35 * square(before.muzzle(damage)); lightNow += 0.35 * square(muzzleFlashSize(damage, false)); }
+        count(flashes, sim.getShip(event.shipId)!.weapons[event.weaponIndex].def.damage);
       } else if (event.type === 'projectile_impact' && !event.glancing) {
         const damage = event.barrierDamage + event.hullDamage;
         if (damage <= 0 || damage >= HEAVY_HIT) continue;
-        hitBefore += square(before.impact(damage)); hitNow += square(impactSize(damage));
-        if (!(event.barrierDamage > event.hullDamage && event.barrierDamage > 3)) { sparksBefore += before.sparks(event.hullDamage); sparksNow += impactSparks(event.hullDamage); }
+        count(hits, damage);
+        if (!(event.barrierDamage > event.hullDamage && event.barrierDamage > 3)) count(sparks, event.hullDamage);
       }
     }
-    // Measured (53 main shots, 9,792 lighter, most of them fighters strafing): main guns 12 % of muzzle-flash area
-    // before, 83 % now; light guns' flashes cover 3 % of what they did; hits under 100 damage 39 %, and they threw
-    // 1,028 sparks and now throw none (none of them does 40 damage to a hull). Before fighters strafed there were
-    // 2,708 lighter shots and main guns had 91 %; when fighters strafed but went home with their last torpedo,
-    // 5,509 and 86 %. The floor for their share was 0.85 at first and is 0.8 now.
-    expect(main / (main + lightBefore)).toBeLessThan(0.45);
-    expect(main / (main + lightNow)).toBeGreaterThan(0.8);
+    return { flashes: [...flashes], hits: [...hits], sparks: [...sparks] };
+  }
+
+  function checkFlashWeights(sample: ReturnType<typeof sampleEarth>) {
+    const square = (n: number) => n * n;
+    let main = 0, lightBefore = 0, lightNow = 0, hitBefore = 0, hitNow = 0, sparksBefore = 0, sparksNow = 0;
+    for (const [damage, n] of sample.flashes) {
+      if (damage >= MAIN_CALIBRE) main += n * square(muzzleFlashSize(damage, false));
+      else {
+        // Light-gun flashes are thinned to 35 % of shots, before and now.
+        lightBefore += n * 0.35 * square(before.muzzle(damage));
+        lightNow += n * 0.35 * square(muzzleFlashSize(damage, false));
+      }
+    }
+    for (const [damage, n] of sample.hits) {
+      hitBefore += n * square(before.impact(damage));
+      hitNow += n * square(impactSize(damage));
+    }
+    for (const [damage, n] of sample.sparks) {
+      sparksBefore += n * before.sparks(damage);
+      sparksNow += n * impactSparks(damage);
+    }
+    const mainShareBefore = main / (main + lightBefore), mainShareAfter = main / (main + lightNow);
+    expect(mainShareAfter).toBeGreaterThan(0.8);
     expect(lightNow / lightBefore).toBeLessThan(0.1);
     expect(hitNow / hitBefore).toBeLessThan(0.7);
-    expect(sparksBefore).toBeGreaterThan(300);
     expect(sparksNow / sparksBefore).toBeLessThan(0.2);
+    return { mainShareBefore, mainShareAfter, sparksBefore };
+  }
+
+  it('restores the main guns to prominence under the heavy fighter fire of Build 14', () => {
+    const result = checkFlashWeights(build14FlashSample);
+    expect(result.mainShareBefore).toBeLessThan(0.45);
+    expect(result.sparksBefore).toBeGreaterThan(300);
+  });
+
+  it('keeps main flashes dominant in the live Battle of Earth as fighters fly through', () => {
+    // Passing fighters spend less time firing, so the historical volume of light fire is no longer guaranteed.
+    const result = checkFlashWeights(sampleEarth());
+    expect(result.mainShareAfter - result.mainShareBefore).toBeGreaterThan(0.2);
+    expect(result.sparksBefore).toBeGreaterThan(0);
   });
 });
-
