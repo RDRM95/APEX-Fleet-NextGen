@@ -31,6 +31,10 @@ export type SoundId =
   | 'reaper_beam'
   | 'impact_barrier'
   | 'impact_hull'
+  | 'deck_field'
+  | 'deck_strike'
+  | 'deck_collapse'
+  | 'fighter_pass'
   | 'explosion_small'
   | 'explosion_large'
   | 'reaper_death'
@@ -60,7 +64,19 @@ export interface AudioSettings {
 
 /** Sounds made outside the listener's own ship: silent with `vacuum` on. */
 const OUTSIDE: ReadonlySet<SoundId> = new Set<SoundId>(['oculus_pulse', 'ma_small', 'ma_large', 'hades_internal', 'nuclear_internal', 'nuclear_external', 'thanix', 'reaper_beam',
-  'impact_barrier', 'impact_hull', 'explosion_small', 'explosion_large', 'reaper_death', 'reaper_death_small', 'gardian', 'torpedo', 'rail_fire', 'barrier_down', 'fighter_launch']);
+  'impact_barrier', 'impact_hull', 'explosion_small', 'explosion_large', 'reaper_death', 'reaper_death_small', 'gardian', 'torpedo', 'rail_fire', 'barrier_down', 'fighter_launch', 'fighter_pass']);
+
+// Preserve a few slots for contact cues even during a large simultaneous salvo.
+// Longer voices need time to decay before another can start.
+const MIN_INTERVAL: Partial<Record<SoundId, number>> = {
+  impact_hull: 0.088, impact_barrier: 0.092, barrier_down: 0.31,
+  deck_strike: 0.14, deck_field: 0.14, deck_collapse: 0.43, fighter_pass: 0.52,
+  explosion_large: 0.26, explosion_small: 0.105, reaper_death: 1.3, reaper_death_small: 0.68,
+  reaper_beam: 0.26, rail_fire: 0.14, ma_large: 0.09, thanix: 0.14, gardian: 0.08,
+};
+const FOREGROUND: ReadonlySet<SoundId> = new Set<SoundId>([
+  'impact_hull', 'impact_barrier', 'barrier_down', 'explosion_large', 'reaper_death', 'reaper_death_small', 'fighter_pass',
+]);
 
 /**
  * How much of a sound is sent into the space it is heard in (a long dark tail, as of a large hull or a hall): 0 to
@@ -69,6 +85,7 @@ const OUTSIDE: ReadonlySet<SoundId> = new Set<SoundId>(['oculus_pulse', 'ma_smal
  */
 export function spaceOf(id: SoundId): number {
   if (id.startsWith('ui') || id === 'alert' || id === 'target_lock' || id === 'battery_ready' || id === 'gunner_glance' || id === 'gunner_warning' || id === 'console_blip') return 0;
+  if (id.startsWith('deck_')) return 0.09;
   if (id.startsWith('nuclear_') || id === 'explosion_large' || id === 'reaper_death' || id === 'rail_fire') return 0.5;
   if (id === 'reaper_beam' || id === 'explosion_small' || id === 'reaper_death_small' || id === 'hades_internal' || id === 'barrier_down') return 0.42;
   if (id === 'ma_large' || id === 'thanix' || id === 'impact_hull' || id === 'impact_barrier' || id === 'oculus_pulse') return 0.32;
@@ -170,7 +187,22 @@ export class AudioEngine {
     comp.ratio.value = 6;
     this.sfxBus.connect(comp);
     this.musicBus.connect(comp);
-    comp.connect(this.master);
+    // The compressor's attack lets through the first few milliseconds of a
+    // fleet-wide volley. Leave normal levels untouched and round only peaks
+    // to below digital full scale. The input pad gives the curve 6 dB of
+    // headroom for overlapping transients before the master volume.
+    if (typeof this.ctx.createWaveShaper === 'function') {
+      const pad = this.ctx.createGain(), ceiling = this.ctx.createWaveShaper();
+      pad.gain.value = 0.5;
+      const curve = new Float32Array(4097);
+      for (let i = 0; i < curve.length; i++) {
+        const x = i / 1024 - 2;
+        const excess = Math.abs(x) - 0.66;
+        curve[i] = excess <= 0 ? x : Math.sign(x) * (0.66 + 0.27 * Math.tanh(excess / 0.27));
+      }
+      ceiling.curve = curve;
+      comp.connect(pad).connect(ceiling).connect(this.master);
+    } else comp.connect(this.master);
     this.master.connect(this.ctx.destination);
     const len = this.ctx.sampleRate * 2;
     this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -205,7 +237,7 @@ export class AudioEngine {
   }
 
   /** A sound's own way to the listener: placed left or right, and a share of it sent into the space. */
-  private voice(id: SoundId, pan: number, distance: number): AudioNode {
+  private voice(id: SoundId, pan: number, distance: number, endPan?: number): AudioNode {
     const ctx = this.ctx!;
     const field = OUTSIDE.has(id) ? this.exterior : undefined;
     // A distant salvo loses brightness before it loses body. Substitute this
@@ -219,9 +251,13 @@ export class AudioEngine {
       out = filter;
     } else out = ctx.createGain();
     let last: AudioNode = out;
-    if (pan && typeof ctx.createStereoPanner === 'function') {
+    if ((pan || endPan) && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan));
+      if (endPan !== undefined) {
+        // The drive crosses the listener just as the pitched component bends down.
+        panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, endPan)), ctx.currentTime + 0.125, 0.105);
+      }
       out.connect(panner);
       last = panner;
     }
@@ -288,15 +324,38 @@ export class AudioEngine {
     o.stop(t + duration + 0.05);
   }
 
+  /** A decelerating resonance with a delayed pitch break. Its attack and
+   * crest use the audio clock, including when simulation frames arrive in bursts. */
+  private sweep(dest: AudioNode, hz: number, end: number, crest: number, tail: number,
+                gain: number, type: OscillatorType = 'sine', delay = 0): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator(), amp = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(hz * 0.94, t + crest);
+    osc.frequency.exponentialRampToValueAtTime(end * 1.15, t + crest + tail * 0.32);
+    osc.frequency.exponentialRampToValueAtTime(end, t + crest + tail);
+    amp.gain.setValueAtTime(0.0001, t);
+    amp.gain.exponentialRampToValueAtTime(gain * 0.36, t + crest * 0.38);
+    amp.gain.exponentialRampToValueAtTime(gain, t + crest);
+    amp.gain.exponentialRampToValueAtTime(gain * 0.33, t + crest + tail * 0.35);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + crest + tail);
+    osc.connect(amp).connect(dest);
+    osc.start(t);
+    osc.stop(t + crest + tail + 0.01);
+  }
+
   /**
    * Play a one-shot. `distance` is in km from the camera; volume falls off
    * with distance (not physically accurate — space is silent — but a
    * cinematic convention). `pan` places it, −1 left to 1 right (see panOf).
    */
-  play(id: SoundId, distance = 0, intensity = 1, pan = 0): void {
-    if (!this.ctx || !this.sfxBus || this.settings.muted) return;
-    if (this.settings.vacuum && OUTSIDE.has(id)) return;
-    const att = intensity / (1 + Math.max(0, distance) / 25);
+  play(id: SoundId, distance = 0, intensity = 1, pan = 0, endPan?: number): void {
+    if (!this.ctx || !this.sfxBus || this.settings.muted || this.settings.master <= 0 || this.settings.sfx <= 0) return;
+    const outside = OUTSIDE.has(id);
+    if (this.settings.vacuum && outside) return;
+    let att = intensity / (1 + Math.max(0, distance) / 25);
     // Inaudible events must not take a slot from the next nearby ship.
     if (!Number.isFinite(att) || att < 0.02) return;
     const now = this.ctx.currentTime;
@@ -304,21 +363,27 @@ export class AudioEngine {
       this.budgetTime = now;
       this.budget = 0;
     }
-    // A nuclear detonation is heard whatever else is sounding: it is the loudest thing in the battle.
-    if (this.budget > 10 && !id.startsWith('gunner_') && !id.startsWith('nuclear_')) return;
-    const last = this.lastPlay.get(id) ?? -1;
-    const minGap = id.startsWith('ui') ? 0.03 : id === 'gardian' ? 0.08 : id.startsWith('nuclear_') ? 0.12 : 0.05;
+    const priority = FOREGROUND.has(id);
+    if (outside && !id.startsWith('nuclear_') && this.budget >= (priority ? 11 : 7)) return;
+    const last = this.lastPlay.get(id) ?? -Infinity;
+    const minGap = MIN_INTERVAL[id] ?? (id.startsWith('ui') ? 0.03 : id.startsWith('nuclear_') ? 0.12 : 0.05);
     if (now - last < minGap) return;
     this.lastPlay.set(id, now);
-    this.budget++;
-    if (OUTSIDE.has(id) || id === 'gunner_spinal' || id === 'gunner_beam' || id === 'gunner_thanix') {
+    if (outside) {
+      // Thin a dense wash before it reaches the shared compressor, preserving
+      // local transients and allowing cockpit/interface cues through separately.
+      const density = Math.max(0, this.budget - 1) * 0.085 + this.activity * 0.38;
+      att /= 1 + density * (priority ? 0.45 : 1);
+      ++this.budget;
+    }
+    if (outside || id === 'gunner_spinal' || id === 'gunner_beam' || id === 'gunner_thanix') {
       this.activity = activityAfter(this.activity, 0, spaceOf(id) * 0.29 * att);
     }
     const count = (this.played.get(id) ?? 0) + 1;
     this.played.set(id, count);
     // Each playing is tuned a little off the last (the interface is not: its tones are its own).
     const j = id.startsWith('ui') || id === 'alert' ? 1 : detuneOf(count);
-    const bus = this.voice(id, pan, distance);
+    const bus = this.voice(id, pan, distance, endPan);
     switch (id) {
       case 'ui_open':
         // Soft command-terminal wake: low contact tone and delayed data chirp.
@@ -485,23 +550,52 @@ export class AudioEngine {
         break;
       }
       case 'impact_barrier':
-        // A barrier taking a blow: two falling tones a fifth apart and a bright shimmer over them.
-        this.tone('sine', 1500 * j, 700 * j, 0.2, 0.1 * att, bus);
-        this.tone('sine', 2250 * j, 1050 * j, 0.16, 0.05 * att, bus);
-        this.noise(0.22, 'bandpass', 4200 * j, 6, 0.07 * att, bus, 0, 0.2);
+        // A low pressure impulse and a glassy pair that spreads across the
+        // field, cresting just behind the point of contact.
+        this.tone('sine', 186 * j, 61, 0.23, 0.205 * att, bus);
+        this.sweep(bus, 1210 * j, 680 * j, 0.033, 0.28, 0.071 * att);
+        this.sweep(bus, 1810 * j, 1028 * j, 0.055, 0.38, 0.029 * att, 'sine', 0.027);
+        this.noise(0.17, 'bandpass', 3950 * j, 5, 0.10 * att, bus);
         break;
       case 'impact_hull':
-        // Plating struck: a thud, and the plate ringing in three tones that are not a chord.
-        this.noise(0.22, 'lowpass', 520, 1, 0.3 * att, bus);
-        this.tone('triangle', 120 * j, 48, 0.2, 0.15 * att, bus);
-        this.tone('sine', 310 * j, 300 * j, 0.5, 0.06 * att, bus);
-        this.tone('sine', 487 * j, 474 * j, 0.36, 0.042 * att, bus);
-        this.tone('sine', 811 * j, 795 * j, 0.25, 0.03 * att, bus);
+        // A sharp fracture, a heavy contact and the slower stress wave in the frame.
+        this.noise(0.064, 'highpass', 2450 * j, 1, 0.135 * att, bus);
+        this.noise(0.34, 'lowpass', 580 * j, 1, 0.48 * att, bus);
+        this.tone('triangle', 138 * j, 44, 0.28, 0.21 * att, bus);
+        this.sweep(bus, 102 * j, 47, 0.037, 0.42, 0.125 * att);
+        this.tone('sine', 310 * j, 300 * j, 0.55, 0.057 * att, bus);
+        this.tone('sine', 487 * j, 474 * j, 0.36, 0.038 * att, bus);
+        this.noise(0.13, 'bandpass', 1250 * j, 3, 0.093 * att, bus, 0.075 * j);
         break;
       case 'barrier_down':
-        // A barrier collapsing: a tone that falls a long way and a fizz that dies with it.
-        this.tone('sine', 900 * j, 170, 0.7, 0.1 * att, bus);
-        this.noise(0.6, 'bandpass', 1800 * j, 4, 0.08 * att, bus, 0, 0.55);
+        // The field folds in and splits into two pitches before extinguishing.
+        this.sweep(bus, 1140 * j, 121, 0.052, 0.72, 0.096 * att);
+        this.sweep(bus, 1495 * j, 87, 0.066, 0.63, 0.046 * att, 'triangle');
+        this.sweep(bus, 143, 35, 0.047, 0.69, 0.19 * att, 'sine', 0.068);
+        this.noise(0.55, 'bandpass', 1850 * j, 3, 0.15 * att, bus, 0.04);
+        this.noise(0.15, 'highpass', 4300 * j, 1, 0.045 * att, bus, 0.19);
+        break;
+      case 'deck_field':
+        // Structure-borne vibration is audible even with the external feed off.
+        this.tone('sine', 175 * j, 112, 0.22, 0.162 * att, bus);
+        this.sweep(bus, 590 * j, 334, 0.037, 0.25, 0.034 * att);
+        break;
+      case 'deck_strike':
+        this.noise(0.22, 'lowpass', 490, 1, 0.36 * att, bus);
+        this.tone('triangle', 109 * j, 57, 0.29, 0.19 * att, bus);
+        this.sweep(bus, 66, 40, 0.042, 0.62, 0.18 * att);
+        this.noise(0.21, 'bandpass', 960 * j, 3, 0.081 * att, bus, 0.076);
+        break;
+      case 'deck_collapse':
+        this.sweep(bus, 386, 74, 0.047, 0.45, 0.10 * att, 'triangle');
+        this.sweep(bus, 89, 36, 0.064, 0.78, 0.16 * att);
+        this.noise(0.38, 'bandpass', 655, 2, 0.093 * att, bus, 0.05);
+        break;
+      case 'fighter_pass':
+        this.sweep(bus, 438 * j, 158 * j, 0.19, 0.62, 0.080 * att, 'triangle');
+        this.sweep(bus, 128 * j, 49 * j, 0.21, 0.62, 0.15 * att);
+        this.noise(0.39, 'bandpass', 980 * j, 1.1, 0.22 * att, bus, 0.166);
+        this.noise(0.22, 'highpass', 2400, 1, 0.041 * att, bus, 0.21);
         break;
       case 'explosion_small':
         // A small hull going: the boom, its roar, and debris crackling after it.
@@ -514,7 +608,10 @@ export class AudioEngine {
         // A Reaper dying: its horn sags in pitch and breaks up over the seconds before the hull comes apart.
         // Original synthesis; 5 s for a capital ship, 2.2 s for a destroyer (their staged deaths last 5.2 and 2.4 s).
         const length = id === 'reaper_death' ? 5 : 2.2;
-        this.tone('sawtooth', 58, 21, length, 0.5 * att, bus);
+        this.tone('sawtooth', 58 * j, 21, length, 0.32 * att, bus);
+        // Strained, beating harmonics separate as the hull loses cohesion.
+        this.sweep(bus, 87 * j, 28, length * 0.29, length * 0.65, 0.16 * att, 'triangle');
+        this.sweep(bus, 89 * j, 36, length * 0.27, length * 0.65, 0.12 * att);
         this.tone('square', 116, 38, length * 0.9, 0.16 * att, bus);
         this.tone('triangle', 174, 52, length * 0.7, 0.1 * att, bus, 0.1);
         this.noise(length, 'lowpass', 320, 0.7, 0.4 * att, bus, 0, length * 0.9);
@@ -527,7 +624,9 @@ export class AudioEngine {
         // of her goes, and debris crackling for a second and a half.
         this.noise(2.2, 'lowpass', 350, 0.5, 0.9 * att, bus, 0, 2.0);
         this.noise(0.5, 'bandpass', 1500 * j, 0.8, 0.4 * att, bus, 0.05);
-        this.tone('sine', 60 * j, 18, 2.4, 0.6 * att, bus);
+        this.tone('sine', 60 * j, 18, 2.4, 0.46 * att, bus);
+        this.sweep(bus, 186 * j, 63, 0.13, 1.05, 0.135 * att, 'triangle');
+        this.sweep(bus, 103 * j, 42, 0.085, 1.18, 0.14 * att, 'sine', 0.52);
         this.tone('sine', 46, 13, 2.9, 0.34 * att, bus, 0.1);
         this.noise(1.5, 'lowpass', 200, 0.5, 0.6 * att, bus, 0.6, 1.4);
         for (let i = 0; i < 7; i++) this.noise(0.06, 'bandpass', 1500 + 300 * i, 2, 0.12 * att, bus, 0.15 + 0.2 * i * detuneOf(count + i, 0.3));
