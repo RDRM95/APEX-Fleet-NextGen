@@ -11,7 +11,8 @@ import { buildAsariCruiser, buildAsariDreadnought, buildAsariFighter, buildAsari
 import { buildCerberusFighter, buildCerberusFrigate, buildCerberusPhantom } from './cerberus';
 import { buildGethCruiser, buildGethDreadnought, buildGethFighter, buildGethFrigate } from './geth';
 import { buildQuarianCruiser, buildQuarianFighter, buildQuarianFrigate, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
-import { buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
+import { buildKlendagon } from './klendagon';
+import { buildSovereign, buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildReaperOculus } from './oculus';
 import { buildCollectorCruiser, buildReaperProcessor, buildReaperTransport } from './reaperAuxiliary';
 import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, buildStgFrigate } from './salarian';
@@ -63,6 +64,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   salarian_cruiser: buildSalarianCruiser,
   salarian_frigate: buildStgFrigate,
   salarian_fighter: buildSalarianFighter,
+  cerberus_klendagon: buildKlendagon,
   cerberus_omaha: buildCerberusOmaha,
   cerberus_dreadnought: buildCerberusDreadnought,
   cerberus_cruiser: buildCerberusCruiser,
@@ -85,6 +87,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   collector_cruiser: buildCollectorCruiser,
   reaper_transport: buildReaperTransport,
   reaper_processor: buildReaperProcessor,
+  sovereign: buildSovereign,
   harbinger: buildHarbinger,
   unsc_marathon: buildUnscMarathon,
   unsc_infinity: buildUnscInfinity,

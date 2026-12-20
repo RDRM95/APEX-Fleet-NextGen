@@ -6,7 +6,7 @@ import { captureReaperRig, applyReaperPose } from '@/rendering/reaperMotion';
 import { getShipTemplate, instantiateShip } from '@/rendering/ships';
 
 describe('kinetic field envelope', () => {
-  it.each(['alliance_dreadnought', 'alliance_fighter', 'alliance_titan', 'reaper_capital', 'harbinger', 'reaper_destroyer', 'reaper_ascendant'])(
+  it.each(['alliance_dreadnought', 'alliance_fighter', 'alliance_titan', 'reaper_capital', 'sovereign', 'cerberus_klendagon', 'harbinger', 'reaper_destroyer', 'reaper_ascendant'])(
     'encloses %s fittings and deployed claws with one bounded mesh', id => {
       const built = getShipTemplate(id);
       const envelope = new BarrierEnvelope(built);

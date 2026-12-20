@@ -55,15 +55,15 @@ function mantle(group: THREE.Group, length: number, ancient: boolean) {
   const shell = [group.getObjectByName('carapace')!, group.getObjectByName('hull')!];
   const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const plates: THREE.BufferGeometry[] = [];
-  const count = ancient ? 6 : 4;
+  const count = ancient ? 8 : 4;
   for (let i = 0; i < count; i++) {
-    const z = ancient ? -0.333 + 0.061 * i : -0.259 + 0.052 * i;
+    const z = ancient ? -0.425 + 0.057 * i : -0.259 + 0.052 * i;
     ray.ray.origin.set(0, length, z * length);
     const hit = ray.intersectObjects(shell, false)[0];
     if (!hit) continue;
     const y = hit.point.y / length;
     const w = (ancient ? 0.04 : 0.074) * (0.62 + 0.38 * Math.sin(Math.PI * (i + 1) / count));
-    const h = ancient ? 0.012 + i * 0.0027 : 0.031;
+    const h = ancient ? (i < 2 ? 0.041 - i * 0.011 : 0.012 + i * 0.0022) : 0.031;
     const neck: LoftStation[] = [
       { z: z - 0.052, w: w * 0.09, y: y + h * 0.66, top: 0.002 },
       { z: z - 0.023, w: w * 0.75, y: y + h * 0.21, top: h * 0.86, bottom: h * 1.17 },

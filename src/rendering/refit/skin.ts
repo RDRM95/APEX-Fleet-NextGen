@@ -93,6 +93,7 @@ export const drawings: Record<string, Drawing> = {
   cerberus_fighter: ['TRSS', 'RTF', 'TF', 0.6, 0.46],
   cerberus_nemesis: ['FRFTS', 'RGTGS', 'FRS', 0.56, 0.59],
   cerberus_atlas: ['FRTSFSR', 'GGBFGTG', 'FBTR', 0.46, 0.45],
+  cerberus_klendagon: ['FGBRFTGRFT', 'GGBFGGTRGG', 'BTFRGRT', 0.68, 0.58],
   cerberus_carrier: ['BTBSRT', 'GBBGBG', 'BBFR', 0.7, 0.52],
   cerberus_defence_platform: ['RFFSTR', 'GGFTGS', 'BTFR', 0.44, 0.49],
   cerberus_sentry_battery: ['TFRSS', 'GTFTG', 'FTR', 0.67, 0.51],
