@@ -1,7 +1,7 @@
 {
   "base": "62e77b768de9783358755e110c4484f3d6a2386a",
   "current": {
-    "commit": "dcd95ef271c9c578592cd9cf570e67bc39bcc18f",
+    "commit": "eb3efecdb82210ff1b39222037a8ca92fe878fda",
     "dirty": false
   },
   "chromium": "156.0.8078.79",
@@ -104,18 +104,18 @@
     "after": {
       "scene": {
         "calls": 9,
-        "triangles": 2512764,
+        "triangles": 2605212,
         "points": 63016,
         "lines": 0
       },
       "hulls": {
         "alliance_dreadnought": {
           "calls": 1,
-          "triangles": 56160
+          "triangles": 89856
         },
         "alliance_cruiser": {
           "calls": 1,
-          "triangles": 144288
+          "triangles": 203040
         },
         "alliance_frigate": {
           "calls": 1,

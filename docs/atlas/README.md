@@ -2,7 +2,7 @@
 
 [Download the Windows build](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) · [Play and update](../PLAYER.md) · [All 108 classes](roster.md) · [Silhouette audit](../orbital/fleet-audit.md)
 
-Open **Shipyard**, search for **Harbinger**, then select **Expand**. Choose **Travel**, **Combat** or **Charge**. View it head-on to see the four limbs open independently, the smaller lower appendages fan apart and the shutters retract. Switch to **Solar rim** to pick out the raised plates. **Static** restores the exact catalogue pose. Reduced motion shows each pose immediately.
+With [the Atlas player](../PLAYER.md) running on port 5194, [open the expanded Harbinger preview](http://127.0.0.1:5194/?profile=local-gpu&ship=harbinger&pose=charge&expand=1). You can also open **Shipyard**, search for **Harbinger**, select the ship and choose **Expand**. Choose **Travel**, **Combat** or **Charge**. View it head-on to see the four limbs open independently, the smaller lower appendages fan apart and the shutters retract. Switch to **Solar rim** to pick out the raised plates. **Static** restores the exact catalogue pose. Reduced motion shows each pose immediately.
 
 [![An expanded Shipyard view of Sovereign in Charge](shipyard.webp)](shipyard.webp)
 
@@ -51,7 +51,8 @@ These are unretouched renders from the [Atlas Build 10 source](https://github.co
 | [Axiom Ancient](axiom_ancient.webp) | Silver-blue enamel, engraved arm guards and a ridge of pale turquoise lights. |
 | [Axiom Guard sentinel](axiom_warden.webp) | A short divided crest, a pair of hooked rib banks and a cool sensor cluster. |
 | [Systems Alliance Titan](alliance_titan.webp) | Five linked forebodies, recessed gallery belts, protected inner keels and ten drives. The 5.2 km hull belongs to the alternate timeline. |
-| [Alliance dreadnought](alliance_dreadnought.webp) | The original line-ship silhouette, with recessed panels on the bridge, canted keels and upper deck. |
+| [Alliance cruiser](alliance_cruiser.webp) | Two exposed drive pods separated from the centre hull by long slots. Look along the bow for the blue inlaid armour panels. |
+| [Alliance dreadnought](alliance_dreadnought.webp) | Kilimanjaro’s armoured sensor housing slopes towards the bow. The split keel encloses a recessed central channel. |
 | [Geth dreadnought](geth_dreadnought.webp) | Dark shells framing the luminous machine structure. |
 | [Destiny Ascension](destiny_ascension.webp) | A visible passage through the centre of the asari fan. |
 | [UNSC Infinity](unsc_infinity.webp) | A stepped industrial hull with a segmented superstructure. |
@@ -59,7 +60,7 @@ These are unretouched renders from the [Atlas Build 10 source](https://github.co
 
 [![Five linked forebodies on the new Titan](alliance_titan.webp)](alliance_titan.webp)
 
-The [inventory](roster.md) distinguishes changes in a base hull from fittings that appear only near the camera. On Aegis, Valkyrie, Titan and the two Omaha variants, the drive and emitter graphics follow the new physical sockets. The project keeps the Build 8 simulation, scenario definitions and catalogue data. The redesign also separates AU ships' luminous panels from their opaque hull metal.
+The [inventory](roster.md) distinguishes changes in a base hull from fittings that appear only near the camera. On Aegis, Valkyrie, Titan and the two Omaha variants, the drive and emitter graphics follow the new physical sockets. The project retains the Build 8 scenario definitions and catalogue data. [Replay checks](../REMASTER_PARITY.md) track simulation behaviour across optimisations. The redesign also separates AU ships' luminous panels from their opaque hull metal.
 
 ## Rendering and checks
 
@@ -71,12 +72,12 @@ Two fixed cameras viewed a 2,208-ship deployment at tick zero. The wide view inc
 
 | Whole scene | Build 8 draw calls | Atlas draw calls | Build 8 triangles | Atlas triangles |
 |---|---:|---:|---:|---:|
-| Wide | 9 | 9 | 2,450,652 | 2,512,764 |
+| Wide | 9 | 9 | 2,450,652 | 2,605,212 |
 | Close | 154 | 143 | 46,783 | 47,430 |
 
-The wide view submits 2.53% more triangles. The close view submits 1.38% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The [full 1,920 × 1,080 run](submissions-hd.json) and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical triangle and draw counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
+The wide view submits 6.31% more triangles. The close view submits 1.38% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The [full 1,920 × 1,080 run](submissions-hd.json) and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical triangle and draw counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
 
-**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,481,272 bytes, down from 39,970,344 bytes for the same Atlas geometry before vertex reuse. That saves 43.76% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
+**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,488,872 bytes, down from 39,936,552 bytes for the same Atlas geometry before vertex reuse. That saves 43.69% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
 
 ### Reproducing the comparisons
 
@@ -86,7 +87,7 @@ Run from a source checkout with Node 24, Git and Chromium. Set `CHROMIUM_EXECUTA
 npm ci
 git worktree add --detach ../convergence 62e77b768de9783358755e110c4484f3d6a2386a
 node scripts/atlas-gallery.mjs
-node scripts/atlas-gallery.mjs alliance_titan alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas axiom_ancient axiom_warden
+node scripts/atlas-gallery.mjs alliance_titan alliance_cruiser alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas axiom_ancient axiom_warden
 node scripts/atlas-roster.mjs
 node --import tsx/esm scripts/fleet-audit.ts
 node scripts/atlas-workload.mjs
@@ -106,6 +107,22 @@ Run `npm run build` first. Both commands below run the production simulation wor
 | `node scripts/worker-pace.mjs dist 120 --four-fleets` | Prime APEX, 5,694 Alliance and 3,551 Cerberus against 1,601 and 1,505 Reapers | 6 s |
 
 The second case reproduces the four reported fleet totals. The original class breakdown and arrival times were unavailable. It uses a synthetic mix with 5,000 fighters and all four groups deployed at once. The live counts change as ships are destroyed and small craft launch. Both cases check the fleet counts, unique ship IDs, per-tick snapshot timing and final positions. For a rendered measurement on your GPU, use the in-game benchmark.
+
+### Replaying the same opening
+
+The [simulation comparison](../../scripts/atlas-replay.mjs) checks the state at deployment and after every tick against [Atlas Build 11](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/5e87e3e08cd2cfcdb2c3c4522201476750ee8fad). Each simulation runs independently with the same seed. Both use the Build 11 encoder for the comparison so the new sparse transport format does not change the data being compared.
+
+| Opening | Simulated time | Matching snapshots | Recorded events |
+|---|---:|---:|---:|
+| 4,096 ships | 15 s | 301 of 301 | 6,618 |
+| 12,351 ships | 6 s | 121 of 121 | 15,120 |
+
+These checks cover the opening of each battle. To repeat them with the default Oculus launch settings, run the following from a full checkout.
+
+```sh
+git worktree add --detach ../build11 5e87e3e08cd2cfcdb2c3c4522201476750ee8fad
+node scripts/atlas-replay.mjs ../build11
+```
 
 ### Windows measurements
 
