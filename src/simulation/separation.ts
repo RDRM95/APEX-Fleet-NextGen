@@ -25,6 +25,10 @@ export class SeparationField {
   private zStride = 0;
   private zBase = 0;
   private cellX: Int32Array; private cellY: Int32Array; private cellZ: Int32Array;
+  /** In grid order, one contiguous record per candidate: position, signed radius
+   * (negative for fighters), velocity and response time. Scanning a column does
+   * not chase eight independent buffers in arbitrary roster order. */
+  private neighbour: Float64Array;
   private order: Int32Array; private scratch: Int32Array; private offsets: Int32Array;
   private index = new Map<string, number>();
   private ids: string[] = [];
@@ -49,6 +53,7 @@ export class SeparationField {
   constructor(ships: readonly ShipState[], byId?: ReadonlyMap<string, ShipState>) {
     // Leave room for launched wings. Reuse the packed snapshot until reinforcements outgrow it.
     const n = ships.length + Math.max(16, ships.length >>> 2);
+    this.neighbour = new Float64Array(n * 8);
     this.slabStart = new Int32Array(Math.max(n, 256) + 1);
     // Cap the optional depth index at 128 bytes per slot regardless of scenario extent.
     this.zStarts = new Int32Array(n * 32);
@@ -126,12 +131,22 @@ export class SeparationField {
     }
     // Each (x, y) column owns a contiguous range of z-sorted members, including same-cell ties.
     let minZ = cellZ[0], maxZ = cellZ[0];
+    const neighbour = this.neighbour;
     this.minX = cellX[order[0]];
     const width = count ? cellX[order[count - 1]] - this.minX + 1 : 0;
     this.spanX = width < this.slabStart.length ? width : 0;
     let cursor = 0, lastX = NaN, lastY = NaN;
     for (let j = 0; j < count; j++) {
       const i = order[j];
+      const row = j * 8;
+      neighbour[row] = this.posX[i];
+      neighbour[row + 1] = this.posY[i];
+      neighbour[row + 2] = this.posZ[i];
+      neighbour[row + 3] = this.fighter[i] ? -this.radius[i] : this.radius[i];
+      neighbour[row + 4] = this.velX[i];
+      neighbour[row + 5] = this.velY[i];
+      neighbour[row + 6] = this.velZ[i];
+      neighbour[row + 7] = this.responseTime[i];
       minZ = Math.min(minZ, cellZ[i]); maxZ = Math.max(maxZ, cellZ[i]);
       if (cellX[i] !== lastX) {
         lastX = cellX[i]; lastY = NaN;
@@ -251,6 +266,8 @@ export class SeparationField {
       && svx * this.aimX[self] + svy * this.aimY[self] + svz * this.aimZ[self] > 0;
     const selfSide = this.side[self];
     const reachSq = reach * reach;
+    const neighbour = this.neighbour;
+    const isFighter = this.fighter[self] === 1;
     let checks = 0;
     // Cells are visited in ascending x, y, z and members in ship order, so forces add up in a fixed order. Only
     // occupied cells are walked: a hull typically has a dozen or two neighbours in a block of several hundred cells.
@@ -271,28 +288,36 @@ export class SeparationField {
       }
       checks += end - start;
       for (let j = start; j < end; j++) {
-        const other = this.order[j];
-        if (other === self) continue;
+        const row = j * 8;
+        const size = neighbour[row + 3];
         // A hull does not give way to a fighter: the fighter is the one that can turn. A carrier's own wing,
         // forming up and landing on it, otherwise pushed it kilometres off its station.
-        if (this.fighter[other] === 1 && this.fighter[self] === 0) continue;
+        if (size < 0 && !isFighter) continue;
         // The broad phase includes many nearby grid cells that are still outside
         // reaction distance. Reject them without a sqrt.
-        const dx = sx - posX[other];
-        const dy = sy - posY[other];
-        const dz = sz - posZ[other];
+        const dx = sx - neighbour[row];
+        const dy = sy - neighbour[row + 1];
+        const dz = sz - neighbour[row + 2];
         const distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq > reachSq) continue;
+        // Look up the roster ID only for coincident positions and active
+        // pushes. Distinct ships can occupy exactly the same point.
+        if (distSq > reachSq || (distSq === 0 && this.order[j] === self)) continue;
         const dist = Math.sqrt(distSq);
-        const clearance = (selfRadius + radii[other]) * 1.08;
+        const clearance = (selfRadius + Math.abs(size)) * 1.08;
         const influence = clearance + Math.max(0.08, clearance * 0.55);
-        const rx = svx - velX[other], ry = svy - velY[other], rz = svz - velZ[other];
+        const rx = svx - neighbour[row + 4], ry = svy - neighbour[row + 5], rz = svz - neighbour[row + 6];
         // If separation is already increasing, closestAt is zero. Only the immediate
         // clearance pressure can matter. Keep the original square root at the boundary.
         const approach = -(dx * rx + dy * ry + dz * rz);
         if (approach <= 0 && dist >= influence) continue;
+        const horizon = Math.min(6, Math.max(1.5, (selfResponse + neighbour[row + 7]) * 0.5));
+        // Project the entire approach onto the current line of centres. If
+        // even at the horizon this projection exceeds influence, the true
+        // distance cannot reach the smaller passing margin anywhere earlier.
+        // Multiplying by dist avoids a divide. The two thresholds are well
+        // separated (influence >= 1.55 * clearance, safe = 1.25 * clearance).
+        if (dist >= influence && distSq - approach * horizon > influence * dist) continue;
         const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
-        const horizon = Math.min(6, Math.max(1.5, (selfResponse + response[other]) * 0.5));
         const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, approach / relativeSpeedSq)) : 0;
         const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
         const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
@@ -310,6 +335,7 @@ export class SeparationField {
         const anticipation = Math.max(warning, evasion);
         const strength = Math.max(pressure, anticipation);
         if (strength <= 0) continue;
+        const other = this.order[j];
         if (pressure >= anticipation) this.passingDirection(self, other, dx, dy, dz);
         else this.passingDirection(self, other, qx, qy, qz);
         const push = selfThrust * Math.min(20, strength);
