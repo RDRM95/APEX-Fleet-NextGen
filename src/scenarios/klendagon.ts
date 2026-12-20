@@ -6,7 +6,7 @@ export function klendagonDuel(seed: number): CustomBattleInput {
   return {
     seed, rulesId: 'prime_apex', rosterMode: 'mass_effect',
     environment: 'deep_space', theatreLayout: 'three_dimensional',
-    startingDistanceKm: 94, maxDuration: 420,
+    startingDistanceKm: 94, engagementRange: 'standard', maxDuration: 420,
     sideA: {
       name: 'Project Klendagon', faction: 'cerberus', formation: 'capital_column',
       counts: { cerberus_klendagon: 1 },

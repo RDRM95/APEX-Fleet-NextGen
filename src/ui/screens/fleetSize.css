@@ -198,3 +198,37 @@
 @container (max-width: 950px) {
   .screen-header.custom-heading .sub { display: none; }
 }
+
+.screen-footer .engagement-range {
+  display: flex;
+  align-items: center;
+  gap: .85em;
+  margin-inline-end: clamp(4px, 1.4cqw, 28px);
+  font: 500 clamp(13px, 1cqw, 19px)/1.2 var(--sans);
+}
+.engagement-range small {
+  display: block;
+  margin-top: .16em;
+  color: var(--text-dim);
+  font-size: .87em;
+}
+.engagement-range select {
+  min-height: 2.65em;
+  border-radius: 3px;
+  padding: .46em .6em;
+  font: inherit;
+  background-color: #071320;
+  color: var(--cyan);
+}
+.engagement-range select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+@container (max-width: 680px) {
+  .screen-footer .engagement-range {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: space-between;
+    margin-inline-end: 0;
+  }
+}

@@ -12,6 +12,14 @@ const base = {
 };
 
 describe('custom battles with united fleets', () => {
+  it('keeps range optional for old saves and independent of the starting positions and seed', () => {
+    const original = buildCustomBattle(base);
+    expect(original).not.toHaveProperty('engagementRange');
+    for (const engagementRange of ['standard', 'extended', 'deep'] as const) {
+      expect(buildCustomBattle({ ...base, engagementRange })).toEqual({ ...original, engagementRange });
+    }
+  });
+
   it('a stale Reaper roster never spawns Reapers in a turian reinforcement wave', () => {
     const cfg = buildCustomBattle({ ...base, reinforcementTime: 60, reinforcementCounts: { reaper_capital: 2, reaper_destroyer: 4, turian_frigate: 6 } });
     const wave = cfg.fleets.find((f) => f.id === 'custom-b-reinforcements')!;

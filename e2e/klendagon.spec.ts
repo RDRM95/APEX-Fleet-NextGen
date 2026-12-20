@@ -16,8 +16,14 @@ test('load the Klendagon duel, enforce each unique count and launch both named s
     app.show('custom');
   });
   const seed = page.locator('[data-option="seed"]');
+  const range = page.getByRole('combobox', { name: 'Engagement range' });
+  await expect(range).toBeInViewport();
+  await expect(range).toHaveValue('extended');
   await seed.fill('52');
+  await range.selectOption('deep');
+  await expect(seed).toHaveValue('52');
   await page.click('[data-action="preset-klendagon"]');
+  await expect(range).toHaveValue('standard');
   await expect(seed).toHaveValue('52');
   await expect(page.locator('[data-action="custom-timeline"]')).toHaveValue('prime_apex');
   const project = page.locator('[data-count="sideA:cerberus_klendagon"]');

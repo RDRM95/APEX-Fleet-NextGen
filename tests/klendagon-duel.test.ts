@@ -7,6 +7,7 @@ describe('Named hulls in the fleet builder', () => {
   it('stages a Prime APEX duel and keeps the selected seed', () => {
     const config = buildCustomBattle(klendagonDuel(52));
     expect(config.seed).toBe(52);
+    expect(config.engagementRange).toBe('standard');
     expect(config.rules.id).toBe('prime_apex');
     expect(config.fleets.flatMap(f => f.ships)).toEqual([
       { classId: 'cerberus_klendagon', count: 1, names: ['Project Klendagon'] },

@@ -693,6 +693,8 @@ export interface CustomBattleInput {
   rosterMode?: 'mass_effect' | 'multiverse';
   environment: Environment;
   startingDistanceKm: number;
+  /** Omitted in older setups so their batteries keep the original ranges. */
+  engagementRange?: BattleConfig['engagementRange'];
   ftlApproach?: BattleConfig['ftlApproach'];
   sideA: CustomFleetInput;
   sideB: CustomFleetInput;
@@ -763,6 +765,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     id: `custom-${r.id}-${input.seed}`,
     name: `Custom: ${sideName(input.sideA, input.extraA)} vs ${sideName(input.sideB, input.extraB)}`,
     scenarioId: 'custom',
+    ...(input.engagementRange ? { engagementRange: input.engagementRange } : {}),
     ...(input.startingDistanceKm >= FTL_MIN_OPENING_KM ? { ftlApproach: input.ftlApproach ?? 'auto' } : {}),
     seed: input.seed,
     rules: r,

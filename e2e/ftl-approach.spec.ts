@@ -25,6 +25,9 @@ test('the builder unlocks FTL at 300 km, remembers the mode and honours Off', as
   await page.locator('[data-action="ftl-range"]').click();
   await expect(slider).toHaveValue('300');
   await expect(mode).toHaveValue('auto');
+  const range = page.getByRole('combobox', { name: 'Engagement range' });
+  await range.selectOption('deep');
+  await expect(slider).toHaveValue('300');
   await mode.selectOption('manual');
   await slider.press('ArrowLeft');
   await expect(slider).toHaveValue('298');
@@ -37,11 +40,13 @@ test('the builder unlocks FTL at 300 km, remembers the mode and honours Off', as
   await builder.click();
   await expect(mode).toHaveValue('manual');
   await expect(slider).toHaveValue('600');
+  await expect(range).toHaveValue('deep');
   await mode.selectOption('off');
   await page.locator('[data-action="launch-custom"]').click();
   await expect(page.locator('[data-action="pause"]')).toBeVisible();
   await expect(page.locator('.ftl-panel')).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { reaperwar: App }).reaperwar.battle!.config.ftlApproach)).toBe('off');
+  const config = await page.evaluate(() => (window as unknown as { reaperwar: App }).reaperwar.battle!.config);
+  expect(config).toMatchObject({ ftlApproach: 'off', engagementRange: 'deep' });
 });
 
 // Drive the paused simulation by battle time. Slow software WebGL frames must

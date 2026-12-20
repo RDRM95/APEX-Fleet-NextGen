@@ -124,7 +124,9 @@ function approachControls(input: Setup) {
 }
 
 export function renderCustom(app: App, params?: { template?: Setup; location?: LocationId }): HTMLElement {
-  let input: Setup = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
+  // Keep this override out of DEFAULT_INPUT because that object is also
+  // merged into legacy saves and used by the reference engagement.
+  let input: Setup = structuredClone<Setup>(params?.template ?? { ...DEFAULT_INPUT, engagementRange: 'extended' });
   // Randomise only on entry. The number on screen is the one the worker gets.
   // Keep this editor preference out of simulation configs and replay files.
   type StoredSetup = Setup & { seedLocked?: boolean };
@@ -273,6 +275,15 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   const sideHulls = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + hulls(f.counts, f.faction), 0);
   const sidePoints = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + points(f.counts, f.faction), 0);
 
+  const rangeHelp = 'Adjust both sides’ main mass accelerators, Thanix and Reaper streams. Fighters, point defence, missiles and torpedoes keep their normal range.';
+  const rangeSelect = el('select', {
+    'data-action': 'engagement-range', 'aria-label': 'Engagement range', 'aria-description': rangeHelp,
+    onchange: () => { input.engagementRange = rangeSelect.value as Setup['engagementRange']; },
+  }, [
+    el('option', { value: 'standard' }, 'Standard'),
+    el('option', { value: 'extended' }, 'Extended (+25%)'),
+    el('option', { value: 'deep' }, 'Deep (+50%)'),
+  ]);
   const subheading = el('span', { class: 'sub', 'data-action': 'fleet-summary' });
   const report = el('div', { class: 'deployment-count', 'data-action': 'deployment-count', role: 'status' });
   // A preset choice must never rewrite a custom or saved scenario on entry.
@@ -462,6 +473,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       ? input.location : input.environment;
     const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
+    rangeSelect.value = input.engagementRange ?? 'standard';
     const linked = linkedToTimeline();
     if (linked) modeSelect.value = input.rulesId;
     modeLabel.textContent = linked ? 'Battle rules' : 'Preset rules';
@@ -626,6 +638,9 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     el('div', { class: 'screen-footer' }, [
       el('button', { class: 'btn', onclick: () => app.show('menu') }, '← Main menu'),
       el('div', { class: 'spacer' }),
+      el('label', { class: 'engagement-range', title: rangeHelp }, [
+        el('span', {}, ['Engagement range', el('small', {}, 'Main batteries · Both sides')]), rangeSelect,
+      ]),
       el('button', { class: 'btn', 'data-action': 'save-custom', onclick: () => {
         normaliseRoster();
         void saveSetup();
