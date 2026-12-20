@@ -173,3 +173,28 @@
 @container (max-width: 540px) {
   .hud .ftl-panel:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
+
+.custom-heading .launch-duel {
+  margin-left: auto;
+  border-color: #cc935b;
+  color: #ffd399;
+  white-space: normal;
+}
+.custom-heading .launch-duel:hover { color: white; background: #693e22; }
+.unique-note, .duel-note small {
+  display: block;
+  color: #ffcd94;
+  font: 500 clamp(11px, .85cqw, 17px)/1.35 var(--sans);
+}
+.duel-note {
+  margin: 0 0 1em;
+  padding: .75em 1em;
+  border-left: 2px solid var(--orange);
+  background: #8e4f191f;
+  font: 500 clamp(13px, .95cqw, 18px)/1.4 var(--sans);
+}
+.duel-note strong { color: #ffcd94; letter-spacing: .05em; }
+.duel-note p { margin: .4em 0; }
+@container (max-width: 950px) {
+  .screen-header.custom-heading .sub { display: none; }
+}

@@ -1,3 +1,4 @@
+import { isUniqueHull, uniqueDeployments } from '@/simulation/uniqueHulls';
 import { FTL_MIN_OPENING_KM } from '@/simulation/constants';
 import { convergence } from './convergence';
 import { v3, type Vec3 } from '@/core/vec3';
@@ -80,6 +81,8 @@ const NAMES: Record<string, string[]> = {
   cerberus_cruiser: CERBERUS_NAMES,
   cerberus_dreadnought: ['Black Fleet Flagship Prometheus'],
   harbinger: ['Harbinger'],
+  sovereign: ['Sovereign'],
+  cerberus_klendagon: ['Project Klendagon'],
   quarian_liveship: ['Rayya', 'Shellen', 'Tonbay'],
   quarian_heavy: ['Qwib-Qwib', 'Alarei', 'Neema', 'Idenna', 'Moreh', 'Iktomi'],
   quarian_cruiser: ['Usela', 'Tesleya', 'Chayym', 'Defrahnz', 'Honorata', 'Konesh', 'Rannoch Hope', 'Tasi', 'Ulnay', 'Yaska'],
@@ -120,7 +123,7 @@ export function fleet(id: string, faction: FactionId, rules: RuleSet, opts: Flee
     const fixed = opts.fixedClasses?.includes(classId);
     // Carriers scale more conservatively than the line.
     const mult = fixed ? 1 : classId.endsWith('carrier') ? Math.min(m, 1.5) : m;
-    const count = scaleCount(base, mult);
+    const count = isUniqueHull(classId) ? 1 : scaleCount(base, mult);
     ships.push({ classId, count, names: NAMES[classId] });
   }
   const side = opts.side ?? (faction === 'reaper' ? 'B' : 'A');
@@ -447,7 +450,7 @@ export const SCENARIOS: ScenarioDef[] = [
         fleet('alliance-5th', 'alliance', rules, { counts: { alliance_dreadnought: 3, alliance_cruiser: 10, alliance_frigate: 16, alliance_frigate_thanix: 0 }, name: 'Alliance Fifth Fleet', position: v3(0, 6, -70), formation: 'strike_wedge', arrivalTime: 40, initialOrder: save ? { order: 'escort', targetId: 'republics-guard-destiny_ascension-1', protectCapitals: true } : undefined, ws } as FleetOpts),
         {
           ...reaperFleet('sovereign', rules, { capitals: 1, destroyers: 0, name: 'Sovereign', position: v3(0, 0, 46), mult: 1, formation: 'capital_column' }),
-          ships: [{ classId: 'reaper_capital', count: 1, names: ['Sovereign'] }],
+          ships: [{ classId: 'sovereign', count: 1, names: ['Sovereign'] }],
         },
         fleet('geth-escort', 'geth', rules, { counts: { geth_dreadnought: 2, geth_cruiser: 14, geth_frigate: 22 }, name: 'Geth escort fleet', side: 'B', position: v3(0, 0, 36), heading: v3(0, 0, -1), formation: 'defensive_screen', ws }),
       ]);
@@ -709,7 +712,7 @@ export function countsForFaction(counts: Record<string, number>, faction: Custom
   const out: Record<string, number> = {};
   for (const [id, n] of Object.entries(counts)) {
     const cls = SHIP_CLASSES[id];
-    if (cls && cls.faction === faction && n > 0) out[id] = Math.floor(n);
+    if (cls && cls.faction === faction && n > 0) out[id] = isUniqueHull(id) ? Math.min(1, Math.floor(n)) : Math.floor(n);
   }
   return out;
 }
@@ -768,7 +771,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     perspectiveSide: 'A',
     objective: 'Destroy the enemy force.',
     worldState: { theatre_layout: input.theatreLayout ?? 'legacy_plane' },
-    fleets: fleets.filter((f) => f.ships.length > 0),
+    fleets: uniqueDeployments(fleets.filter(f => f.ships.length > 0)),
   };
   assertLoreCompatible(config);
   return stageThreeDimensionalTheatre(config);

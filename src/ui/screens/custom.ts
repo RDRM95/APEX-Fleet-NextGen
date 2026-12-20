@@ -1,7 +1,9 @@
 import { freshSeed } from '@/core/rng';
 import { FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS } from '@/simulation/constants';
 import { portrait } from '../portraits';
-import { battleSizes, deploymentSummary, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
+import { klendagonDuel, KLENDAGON_BRIEFING } from '@/scenarios/klendagon';
+import { isUniqueHull } from '@/simulation/uniqueHulls';
+import { battleSizes, deploymentSummary, uniqueAssignments, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
@@ -209,6 +211,18 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   };
   const hasCrossoverFleet = () => [input.sideA, input.sideB, ...(input.extraA ?? []), ...(input.extraB ?? [])]
     .some(f => isCrossoverFaction(f.faction)) || isCrossoverFaction(input.reinforcementFaction ?? input.sideB.faction);
+  let unique = uniqueAssignments(input);
+  const limit = (id: string, counts?: Record<string, number>) => {
+    if (!isUniqueHull(id)) return {};
+    const owner = unique.get(id);
+    return { max: 1, disabled: !!owner && owner.counts !== counts, title: 'One per battle across all fleets and waves' };
+  };
+  const uniqueLabel = (id: string, counts?: Record<string, number>) => {
+    if (!isUniqueHull(id)) return null;
+    const owner = unique.get(id);
+    return el('small', { class: 'unique-note' }, owner && owner.counts !== counts
+      ? `Clear the count in ${owner.label || 'the other fleet'} to transfer` : 'Unique · One per battle');
+  };
   const normaliseRoster = () => {
     const rules = currentRules();
     input.rulesId = rules.id;
@@ -222,7 +236,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       const clean: Record<string, number> = {};
       for (const [id, raw] of Object.entries(counts ?? {})) {
         const n = Math.max(0, Math.floor(Number(raw) || 0));
-        if (allowedClass(id, faction)) clean[id] = n;
+        if (allowedClass(id, faction)) clean[id] = isUniqueHull(id) ? Math.min(n, 1) : n;
         else removedHulls += n;
       }
       return clean;
@@ -243,6 +257,12 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       removedHulls += count(input.reinforcementCounts ?? {}); removedFleets++;
       input.reinforcementFaction = input.sideB.faction; input.reinforcementCounts = {}; input.reinforcementTime = 0;
     } else input.reinforcementCounts = cleanCounts(input.reinforcementCounts ?? {}, reinforcementFaction);
+    unique = uniqueAssignments(input);
+    const rosters = [input.sideA, input.sideB, ...(input.extraA ?? []), ...(input.extraB ?? [])].map(f => f.counts);
+    rosters.push(input.reinforcementCounts);
+    for (const [id, owner] of unique) {
+      for (const counts of rosters) if (counts !== owner.counts && counts[id]) counts[id] = 0;
+    }
     if (removedHulls || removedFleets) rosterNotice = `${currentRules().strictLore ? 'Strict lore' : 'Mass Effect roster'} removed ${removedHulls} excluded hull${removedHulls === 1 ? '' : 's'}${removedFleets ? ` from ${removedFleets} crossover fleet${removedFleets === 1 ? '' : 's'}` : ''}. Any empty side needs permitted ships before launch.`;
   };
   const points = (counts: Record<string, number>, faction: CustomFaction) => Object.entries(counts).reduce((a, [id, n]) => a + ((SHIP_CLASS_LIST.find((c) => c.id === id && c.faction === faction)?.pointValue ?? 0) * n), 0);
@@ -319,7 +339,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       .reduce((n, [id, count]) => n + (getShipClass(id).role === 'fighter' ? count : 0), 0), 0);
     subheading.textContent = fighters
       ? `${immediate.length} FLEET${immediate.length === 1 ? '' : 'S'} AT LAUNCH · ${formatCount(fighters)} FIGHTER${fighters === 1 ? '' : 'S'} DEPLOYED`
-      : 'SCENARIO BUILDER · UNITED FLEETS · NO HULL CAP';
+      : 'SCENARIO BUILDER · UNITED FLEETS';
     // Later launches from hangars are intentionally absent from the starting count.
     const summary = formatCount(starting) + ' at launch' + (later ? ' + ' + formatCount(later) + ' scheduled' : '');
     report.replaceChildren(
@@ -335,7 +355,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     // Only explicitly deployed fighters belong in the editor. Embarked
     // craft still launch through their carrier's normal simulation rules.
     const classes = SHIP_CLASS_LIST.filter((c) => c.faction === f.faction &&
-      (c.role !== 'fighter' || Object.hasOwn(f.counts, c.id)) && isShipAllowedInRules(c, currentRules()));
+      (c.role !== 'fighter' || Object.hasOwn(f.counts, c.id)) && isShipAllowedInRules(c, currentRules()))
+      .sort((a, b) => Number(isUniqueHull(b.id)) - Number(isUniqueHull(a.id)));
     return el('div', { class: 'entry-block', 'data-fleet-card': key, tabIndex: -1 }, [
       el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${formatCount(hulls(f.counts, f.faction))} hulls · ${power(points(f.counts, f.faction))}`)]),
       el('div', { class: 'row' }, [
@@ -362,8 +383,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         el('option', { value, selected: value === (f.oculus === undefined ? 'setting' : String(f.oculus)) }, label)))]) : null,
       el('table', {}, [
         el('tbody', {}, classes.map((c) => el('tr', {}, [
-          el('td', {class:'hull-line'}, [portrait(c.id),el('span',{},[c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, c.role === 'fighter' ? 'Deployed with fleet' : `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)])]),
-          el('td', { class: 'num', style: { width: '6.2em' } }, el('input', { type: 'number', 'aria-label':c.name+' count', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '5.8em' }, onchange: (e: Event) => {
+          el('td', {class:'hull-line'}, [portrait(c.id),el('span',{},[c.name, uniqueLabel(c.id, f.counts), el('div', { class: 'dim', style: { fontSize: '10px' } }, c.role === 'fighter' ? 'Deployed with fleet' : `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)])]),
+          el('td', { class: 'num', style: { width: '6.2em' } }, el('input', { type: 'number', ...limit(c.id, f.counts), 'aria-label':c.name+' count', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '5.8em' }, onchange: (e: Event) => {
             f.counts[c.id] = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0));
             render();
           } })),
@@ -454,6 +475,11 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         el('div', { class: 'col' }, [
           el('div', { class: 'panel orange' }, [
             el('div', { class: 'panel-title' }, 'CONDITIONS'),
+            input.sideA.counts.cerberus_klendagon && input.sideB.counts.sovereign ? el('section', { class: 'duel-note' }, [
+              el('strong', {}, 'PROJECT KLENDAGON · AU'),
+              el('p', {}, KLENDAGON_BRIEFING),
+              el('small', {}, 'After launch, select the prototype and press 3 to follow it.'),
+            ]) : null,
             el('label', { class: 'field' }, ['Faction roster', el('select', { 'data-action': 'roster-mode', onchange: (e: Event) => {
               input.rosterMode = (e.target as HTMLSelectElement).value as 'mass_effect' | 'multiverse';
               if (input.rosterMode === 'multiverse' && (currentRules().category === 'canon' || currentRules().strictLore)) input.rulesId = 'multiverse_crossover';
@@ -512,7 +538,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
               input.reinforcementCounts = {};
               render();
             } }, allowedFactions().map((fac) => el('option', { value: fac, selected: rf === fac }, FACTIONS[fac].name)))]),
-            ...SHIP_CLASS_LIST.filter((c) => c.faction === rf && c.role !== 'fighter' && isShipAllowedInRules(c, currentRules())).map((c) => el('label', { class: 'field' }, [c.name, el('input', { type: 'number', min: 0, value: input.reinforcementCounts?.[c.id] ?? 0, 'data-count': `reinforcements:${c.id}`, onchange: (e: Event) => {
+            ...SHIP_CLASS_LIST.filter((c) => c.faction === rf && c.role !== 'fighter' && isShipAllowedInRules(c, currentRules())).map((c) => el('label', { class: 'field' }, [c.name, uniqueLabel(c.id, input.reinforcementCounts), el('input', { type: 'number', ...limit(c.id, input.reinforcementCounts), min: 0, value: input.reinforcementCounts?.[c.id] ?? 0, 'data-count': `reinforcements:${c.id}`, onchange: (e: Event) => {
               input.reinforcementCounts = { ...(input.reinforcementCounts ?? {}), [c.id]: Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0)) };
               render();
             } })])),
@@ -584,7 +610,14 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   render();
 
   return el('div', { class: 'screen' }, [
-    el('div', { class: 'screen-header' }, [el('h1', {}, 'CUSTOM BATTLE'), subheading]),
+    el('div', { class: 'screen-header custom-heading' }, [
+      el('h1', {}, 'CUSTOM BATTLE'), subheading,
+      el('button', {
+        class: 'btn small launch-duel', 'data-action': 'preset-klendagon',
+        title: 'Load a Prime APEX duel at 94 km. Keeps your seed and replaces both fleets.',
+        onclick: () => loadDeployment(klendagonDuel(input.seed)),
+      }, 'Klendagon vs Sovereign · AU'),
+    ]),
     presets,
     body,
     el('div', { class: 'screen-footer' }, [

@@ -1,3 +1,4 @@
+import { isUniqueHull } from '@/simulation/uniqueHulls';
 import { portrait } from '../portraits';
 import type { App } from '../app';
 import { el, fmtNum, provenanceBadge, setChildren } from '../dom';
@@ -40,7 +41,7 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
     setChildren(bodyPane,
       el('header', { class: 'yard-heading' }, [
         el('h2', { 'aria-live': 'polite' }, c.name),
-        el('div', { class: 'dim mono' }, `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}`),
+        el('div', { class: 'dim mono' }, `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}${isUniqueHull(c.id) ? ' · UNIQUE · ONE PER BATTLE' : ''}`),
       ]),
       yard.host,
       el('p', {}, [provenanceBadge(c.designProvenance.provenance), ' ', c.designProvenance.value]),
@@ -132,7 +133,7 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
         renderEntry();
       } }, [portrait(c.id),el('span',{},c.name)]);
       nav.append(button);
-      entries.push({ ship: c, button, terms: [c.name, c.id, c.shortName, c.role, FACTIONS[fid].name].join(' ').toLowerCase() });
+      entries.push({ ship: c, button, terms: [c.name, c.id, c.shortName, c.role, FACTIONS[fid].name, isUniqueHull(c.id) ? 'unique' : ''].join(' ').toLowerCase() });
     }
   }
   nav.append(empty);
@@ -147,8 +148,11 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
     count.textContent = shown.length + ' / ' + entries.length;
     empty.hidden = shown.length > 0;
     nav.scrollTop = 0;
-    if (shown.length && !shown.some(({ ship }) => ship === current)) {
-      current = shown[0].ship;
+    // Sovereign shares its name with a class. Prefer a direct match.
+    const query = words.join(' ');
+    const exact = shown.find(({ship}) => ship.id === query || ship.name.toLowerCase() === query);
+    if (shown.length && (exact ? exact.ship !== current : !shown.some(({ ship }) => ship === current))) {
+      current = (exact ?? shown[0]).ship;
       renderEntry();
     }
   }
