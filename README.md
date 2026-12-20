@@ -31,6 +31,28 @@ To load the 12,351-ship battle, select **Fleet builder → Prime APEX**. Its fou
 
 For a custom engagement, open **Fleet builder → Convergence AU · vs Reapers**. Pick one navy or **All four fleets · Temporary truce**. This replaces both fleets and their reinforcements, keeping your chosen battlefield. The crossover uses alternate-universe balance estimates.
 
+## Custom battles
+
+### Choose a seed
+
+Open **Fleet builder**. The **Battle seed** is the starting number for random choices like AI timing and hit rolls. The number you see is used for that launch. Changing the roster or visiting a different part of the editor keeps it stable. Each fresh setup rolls again unless **Lock seed** is checked. Typing a number locks it, including zero. **Randomise** gives you a new number and unlocks it. **Save setup** remembers the lock. Older saves with the previous default of 42 start in automatic mode. Other saved seed values stay locked.
+
+The clock tooltip and results show the seed. For a repeatable comparison use the same build, fleets, rules, orders and timing. Choose **Replay battle** to keep the seed or **Re-run with new seed** to roll again.
+
+### Defend a line
+
+Fixed gun platforms, batteries and orbital stations deploy ahead of the fleet, including on the second side and in later waves. When only one side has a fortified line, its supporting ships on the default attack order wait for an approaching opponent until contact. Select **Advance past defences** to release them early. If both sides have installations, mobile forces can close normally. Fixed installations stay put. If both sides consist only of installations, set a close start within their firing range.
+
+### Cross a long opening
+
+1. Choose **Set 300 km for FTL approach**, or drag **Starting distance** to 300–600 km. Shorter starts use sublight.
+2. **Auto** charges eligible fleets on both sides. **Manual** lets you press **Engage FTL** while the AI charges its own fleets. **Off** disables opening jumps for both sides.
+3. Watch the six-second countdown in the orders panel. **Abort FTL** cancels the charge. Starting again takes the full six seconds. A fleet gets one completed jump, preserving its formation and fighters. Both sides drop out at least 80 km apart and close under normal power.
+
+A fleet with fixed installations or only fighters cannot jump. Put a mobile wing in a separate allied fleet if you want it to jump away from the line after **Advance past defences**. Holding position, guarding, individual ship orders, engine damage or combat can block the jump. A short remaining gap below 180 km also ends the opportunity. Opposing fleets share the corridor on simultaneous jumps. An obstructed exit can shorten or cancel the approach.
+
+**Reinforcements** use their scheduled arrival and visual effect independently of this setting. To see the effect without a long approach, add a second fleet, give it a delay and use Director view. Only mobile hulls leave wakes. [Alliance arrival](atlas/arrival-alliance.png) · [Reaper arrival](atlas/arrival-reaper.png)
+
 ## Fleet command and cameras
 
 Click a fleet name to select the group. **Show ships** lets you find individuals. Click **Flagship** to ride with either fleet and press **1** to return. The number beside **Simulation** shows the actual pace. Reduce the battle size if it consistently falls below your requested speed.
