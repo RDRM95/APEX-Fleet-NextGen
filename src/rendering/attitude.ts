@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIM_DT } from '@/simulation/battle';
 import type { ShipState } from '@/simulation/types';
 
 /**
@@ -92,23 +93,109 @@ const EULER = new THREE.Euler();
  * use this, so a hull does not change attitude when it changes level of detail.
  */
 export function attitudeOffset(ship: Pick<ShipState, 'id' | 'role' | 'faction'>, seconds: number, bank = 0): THREE.Quaternion | null {
+  // Crossing the vertical can turn the level frame upside down. Roll the
+  // visible model back by that amount without bending the actual drive jet.
+  if (ship.role === 'fighter') bank += rolls.get(ship)?.horizon ?? 0;
+  // Do not allocate a zero-valued trim per conventional hull on a fleet frame.
+  if (ship.role !== 'reaper_capital' && ship.role !== 'reaper_destroyer')
+    return bank ? OFFSET.setFromEuler(EULER.set(0, 0, bank, 'YXZ')) : null;
   const roll = bank + hullRoll(ship, seconds);
-  const trim = heldTrim(ship);
-  if (roll === 0 && trim.yaw === 0 && trim.pitch === 0) return null;
+  const trim = held.get(ship)!;
   return OFFSET.setFromEuler(EULER.set(trim.pitch, trim.yaw, roll, 'YXZ'));
 }
 
-/**
- * The roll a turning hull is drawn at, in radians: fighters bank hard, escorts a little, dreadnoughts and Reaper
- * capitals not at all. `hx`, `hz` are the hull's heading as it is drawn (between simulation steps).
- */
-export function turnBank(s: Pick<ShipState, 'role' | 'prevHeading' | 'heading' | 'vel'>, hx: number, hz: number): number {
+type Flight = Pick<ShipState, 'role' | 'prevHeading' | 'heading' | 'vel'> & Partial<Pick<ShipState, 'maxSpeed' | 'turnRate'>>;
+
+// Maximum lean about the hull axis and response rate (rad, 1/s). These are
+// animating the model only. A frigate can heel into a turn, while the same
+// manoeuvre takes a capital several seconds to shift through a few degrees.
+const RESPONSE = {
+  fighter:          { limit: 1.17, rate: 12.5 },
+  frigate:          { limit: .31,  rate: 5.8 },
+  cruiser:          { limit: .11,  rate: 3.2 },
+  dreadnought:      { limit: .032, rate: 1.55 },
+  carrier:          { limit: .042, rate: 1.7 },
+  reaper_destroyer: { limit: .135, rate: 3.6 },
+  reaper_capital:   { limit: .048, rate: 1.35 },
+};
+
+interface RollState { at: number; angle: number; velocity: number; x: number; z: number; horizon: number }
+const rolls = new WeakMap<object, RollState>();
+
+/** Near a vertical loop, a tiny change in course can move the bow's bearing
+ * through half a circle. Remove the rotation this adds about the long axis.
+ * The fighter then rolls out of the loop at a bounded rate on the way down. */
+function carryHorizon(state: RollState, hx: number, hz: number, hy: number, dt: number): void {
+  const pole = THREE.MathUtils.smoothstep(Math.abs(hy), .76, .96);
+  // At exactly vertical hullAttitude uses bearing zero.
+  if (Math.abs(hx) + Math.abs(hz) <= 1e-9) { hx = 0; hz = 1; }
+  if (pole) {
+    const bearing = Math.atan2(state.z * hx - state.x * hz, state.x * hx + state.z * hz);
+    state.horizon -= pole * hy * bearing;
+    if (state.horizon > Math.PI) state.horizon -= 2 * Math.PI;
+    if (state.horizon < -Math.PI) state.horizon += 2 * Math.PI;
+  }
+  state.x = hx;
+  state.z = hz;
+  if (state.horizon) {
+    const recover = Math.min(2.3, Math.abs(state.horizon) * 4.5) * (1 - pole) * dt;
+    state.horizon = Math.sign(state.horizon) * Math.max(0, Math.abs(state.horizon) - recover);
+    if (Math.abs(state.horizon) < 1e-5) state.horizon = 0;
+  }
+}
+
+/** Track yaw relative to the hull's available turn rate. A hull rotating on
+ * station stays upright. In flight the velocity vector lags the bow, so the
+ * hull gradually levels as it accelerates onto the new course. */
+function bankDemand(s: Flight, hx: number, hz: number): number {
+  const vx = s.vel.x, vy = s.vel.y, vz = s.vel.z;
+  const speedSq = vx * vx + vy * vy + vz * vz;
+  if (speedSq < 1e-10) return 0;
+  const top = s.maxSpeed ?? Math.sqrt(speedSq);
+  const underway = Math.min(1, Math.sqrt(speedSq) / (.65 * top));
   const turn = s.prevHeading.x * s.heading.z - s.prevHeading.z * s.heading.x;
-  // Speed across the heading, to the hull's level right (hz, 0, −hx).
-  const lateral = s.vel.x * hz - s.vel.z * hx;
-  const factor = s.role === 'fighter' ? .36 : s.role === 'frigate' ? .12 :
-    s.role === 'cruiser' ? .025 : s.role === 'reaper_destroyer' ? .015 : 0;
-  return THREE.MathUtils.clamp(turn * 3.5 + lateral * factor * .12, -factor, factor);
+  const authority = Math.max(1e-5, (s.turnRate ?? 1) * SIM_DT);
+  const yaw = THREE.MathUtils.clamp(turn / authority, -1, 1);
+  const slip = (vx * hz - vz * hx) / top;
+  return RESPONSE[s.role].limit * underway * THREE.MathUtils.clamp(yaw * 1.08 + slip * .48, -1, 1);
+}
+
+/** Exact critically damped step on the battle clock. The camera, the fully
+ * detailed ship and the instanced copy all sample the same response. Repeated
+ * draws at one simulation time, including a pause, cannot wind the bank up.
+ * Without a clock return the steady bank requested by the current turn. */
+export function turnBank(s: Flight, hx: number, hz: number, seconds?: number, alpha = 1): number {
+  if (!s.role || !s.vel || s.maxSpeed === 0) return 0;
+  if (seconds === undefined) return bankDemand(s, hx, hz);
+  const at = seconds - (1 - alpha) * SIM_DT;
+  const prior = rolls.get(s);
+  if (prior && at <= prior.at && prior.at - at <= SIM_DT + 1e-8) return prior.angle;
+  const target = bankDemand(s, hx, hz);
+  if (!prior) {
+    // A new sighting in the middle of a turn should already be leaning.
+    // A hull seen pulling away from rest first takes up the load.
+    const angle = seconds <= SIM_DT ? 0 : target;
+    const vertical = Math.abs(hx) + Math.abs(hz) <= 1e-9;
+    rolls.set(s, { at, angle, velocity: 0, x: vertical ? 0 : hx, z: vertical ? 1 : hz, horizon: 0 });
+    return angle;
+  }
+  const dt = at - prior.at;
+  prior.at = at;
+  if (dt < 0 || dt > 2) {
+    prior.velocity = prior.horizon = 0;
+    prior.x = hx;
+    prior.z = hz;
+    return prior.angle = target;
+  }
+  if (s.role === 'fighter') carryHorizon(prior, hx, hz, s.heading.y, dt);
+  if (!target && Math.abs(prior.angle) + Math.abs(prior.velocity) < 1e-5)
+    return prior.angle = prior.velocity = 0;
+  const rate = RESPONSE[s.role].rate;
+  const error = prior.angle - target;
+  const momentum = (prior.velocity + error * rate) * dt;
+  const decay = Math.exp(-rate * dt);
+  prior.velocity = (prior.velocity - momentum * rate) * decay;
+  return prior.angle = target + (error + momentum) * decay;
 }
 
 const DRAWN = new THREE.Quaternion();
@@ -118,9 +205,9 @@ const DRAWN = new THREE.Quaternion();
  * its deck up (hullAttitude), then its bank and any held roll, so a banking fighter or a Reaper holding its own
  * roll is not level. A seat placed "above" such a hull by the battle's level is beside it.
  */
-export function drawnUp(ship: Pick<ShipState, 'id' | 'role' | 'faction' | 'prevHeading' | 'heading' | 'vel'>, heading: THREE.Vector3, seconds: number, out: THREE.Vector3): THREE.Vector3 {
+export function drawnUp(ship: Pick<ShipState, 'id' | 'role' | 'faction' | 'prevHeading' | 'heading' | 'vel'>, heading: THREE.Vector3, seconds: number, out: THREE.Vector3, alpha = 1): THREE.Vector3 {
   hullAttitude(heading, DRAWN);
-  const offset = attitudeOffset(ship, seconds, turnBank(ship, heading.x, heading.z));
+  const offset = attitudeOffset(ship, seconds, turnBank(ship, heading.x, heading.z, seconds, alpha));
   if (offset) DRAWN.multiply(offset);
   out.set(0, 1, 0).applyQuaternion(DRAWN);
   // A Reaper's trim holds its bow a few degrees off its heading: keep only what is across the heading.

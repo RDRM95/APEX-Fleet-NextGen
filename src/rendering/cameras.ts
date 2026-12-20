@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ShipRole } from '@/data/types';
 import { CHASE_VIEWS, COCKPIT_FOV, type Seat } from './cockpit';
 
 /**
@@ -16,6 +17,19 @@ function hullFrame(heading: THREE.Vector3, up?: THREE.Vector3): { right: THREE.V
   if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
   right.normalize();
   return { right, up: new THREE.Vector3().crossVectors(right, heading).normalize() };
+}
+
+/** Keep part of a fighter's bank on screen. During the inverted part of
+ * a loop the horizon is ambiguous, so ride with the hull until it levels. */
+function fighterFrame(s: CameraSubject, share: number) {
+  const frame = hullFrame(s.heading);
+  if (s.up) {
+    const level = (1 - THREE.MathUtils.smoothstep(Math.abs(s.heading.y), .65, .93)) *
+      THREE.MathUtils.smoothstep(frame.up.dot(s.up), -.55, .4);
+    frame.up.lerp(s.up, 1 - (1 - share) * level).normalize();
+    frame.right.crossVectors(s.heading, frame.up).normalize();
+  }
+  return frame;
 }
 
 /** How far the head turns from straight ahead in a seat, in radians: to either side, up, and down. */
@@ -50,6 +64,7 @@ export const REAPER_VIEW = {
 export interface CameraSubject {
   /** Which hull this is, so the rig knows when it has been given another one. */
   id?: string;
+  role?: ShipRole;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   heading: THREE.Vector3;
@@ -390,11 +405,24 @@ export class CameraRig {
         if (!s) return this.fallback(dt, opts.fleetCentre);
         // Free orbit around the followed ship: yaw and pitch rotate the chase offset relative to its heading,
         // so dragging looks at it from any side, above or below; the wheel scales the chase distance.
-        const h = Math.atan2(s.heading.x, s.heading.z);
-        const dist = (s.size * followLengths(s.size) + 3) * THREE.MathUtils.clamp(this.distance / 320, 0.35, 5);
-        const a = h + Math.PI + this.yaw;
-        const off = new THREE.Vector3(Math.sin(a) * Math.cos(this.pitch), Math.sin(this.pitch) + 0.25, Math.cos(a) * Math.cos(this.pitch)).normalize().multiplyScalar(dist);
-        this.desiredPos.copy(s.position).add(off);
+        const fighter = s.role === 'fighter';
+        // The old three-unit standoff was nine times the length of a fighter.
+        const standoff = fighter ? Math.min(3, s.size * 2.3) : 3;
+        const dist = (s.size * followLengths(s.size) + standoff) * THREE.MathUtils.clamp(this.distance / 320, 0.35, 5);
+        let off: THREE.Vector3;
+        if (fighter) {
+          const frame = fighterFrame(s, .12);
+          // Tilt the orbit over a diving tail while keeping manual yaw and pitch.
+          off = s.heading.clone().multiplyScalar(-Math.cos(this.yaw) * Math.cos(this.pitch))
+            .addScaledVector(frame.right, Math.sin(this.yaw) * Math.cos(this.pitch))
+            .addScaledVector(frame.up, Math.sin(this.pitch) + .25);
+          cam.up.lerp(frame.up, 1 - Math.exp(-Math.max(0, dt) * 7)).normalize();
+        } else {
+          const a = Math.atan2(s.heading.x, s.heading.z) + Math.PI + this.yaw;
+          off = new THREE.Vector3(Math.sin(a) * Math.cos(this.pitch), Math.sin(this.pitch) + 0.25, Math.cos(a) * Math.cos(this.pitch));
+          cam.up.copy(UP);
+        }
+        this.desiredPos.copy(s.position).addScaledVector(off.normalize(), dist);
         const lead = this.flagshipId && this.flagshipId === s.id ? .06 : .6;
         this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * lead);
         return this.apply(dt, false, s);
@@ -412,7 +440,8 @@ export class CameraRig {
         // turns the picture over a second, not in a frame; in a new seat it is right at once.
         if (!this.seated || this.seatedIn !== s.id) { this.seatUp.copy(frame.up); this.seated = true; this.seatedIn = s.id; }
         else {
-          this.seatUp.lerp(frame.up, 1 - Math.exp(-Math.max(0, dt) * SEAT_ROLL_RATE));
+          const rate = s.role === 'fighter' ? 7.5 : SEAT_ROLL_RATE;
+          this.seatUp.lerp(frame.up, 1 - Math.exp(-Math.max(0, dt) * rate));
           this.seatUp.addScaledVector(s.heading, -this.seatUp.dot(s.heading));
           // Exactly opposite: the way round is not defined, so take one.
           if (this.seatUp.lengthSq() < 1e-6) this.seatUp.copy(frame.right);
@@ -436,10 +465,15 @@ export class CameraRig {
         const s = opts.subject;
         if (!s) return this.fallback(dt, opts.fleetCentre);
         // A fixed place behind the hull, in the hull's own frame: it turns, climbs and dives with the ship.
-        const frame = hullFrame(s.heading), view = CHASE_VIEWS[this.chaseIndex % CHASE_VIEWS.length];
-        this.desiredPos.copy(s.position).addScaledVector(s.heading, -(s.size * view.back + 1.5))
-          .addScaledVector(frame.up, s.size * view.up + 0.5).addScaledVector(frame.right, s.size * view.side);
-        this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * 2.5);
+        const view = CHASE_VIEWS[this.chaseIndex % CHASE_VIEWS.length];
+        const fighter = s.role === 'fighter';
+        const frame = fighter ? fighterFrame(s, .4) : hullFrame(s.heading);
+        if (fighter) cam.up.lerp(frame.up, 1 - Math.exp(-Math.max(0, dt) * 7)).normalize();
+        else cam.up.copy(UP);
+        const clearance = fighter ? Math.min(1.5, 1.4 * s.size) : 1.5;
+        this.desiredPos.copy(s.position).addScaledVector(s.heading, -(s.size * view.back + clearance))
+          .addScaledVector(frame.up, s.size * view.up + clearance / 3).addScaledVector(frame.right, s.size * view.side);
+        this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * (fighter ? 1.75 : 2.5));
         return this.apply(dt, false, s);
       }
       case 'reaper': {
@@ -643,7 +677,8 @@ export class CameraRig {
     const d = cam.position.distanceTo(this.currentLook);
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
-    cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
+    const closeFighter = ride?.role === 'fighter' && (this.mode === 'chase' || this.mode === 'follow');
+    cam.near = closeFighter || this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
     cam.updateProjectionMatrix();
   }
 

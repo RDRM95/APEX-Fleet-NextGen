@@ -1,4 +1,4 @@
-import { attitudeOffset, hullAttitude } from './attitude';
+import { attitudeOffset, hullAttitude, turnBank } from './attitude';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ShipState } from '@/simulation/types';
@@ -194,15 +194,9 @@ export class InstancedFleet {
       ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * alpha
     ).normalize();
     hullAttitude(this.dir, this.quat);
-    // ME-style screen behaviour: fighters bank hard during attack passes,
-    // escorts bank slightly, while dreadnoughts/Reapers stay massive and level.
-    // This is visual only; no change to heading, velocity, physics or AI.
-    const turn=ship.prevHeading.x*ship.heading.z-ship.prevHeading.z*ship.heading.x;
-    const factor=ship.role==='fighter'?.36:ship.role==='frigate'?.12:
-      ship.role==='cruiser'?.025:ship.role==='reaper_destroyer'?.015:0;
-    const bank=Math.max(-factor,Math.min(factor,turn*3.5));
-    // A Reaper holds its own roll and trim: the same ones the detailed model of the same hull is drawn at.
-    const offset=attitudeOffset(ship,this.seconds,bank);
+    // Keep the bank continuous when moving between an inspected and a batched hull.
+    const bank = turnBank(ship, this.dir.x, this.dir.z, this.seconds, alpha);
+    const offset = attitudeOffset(ship, this.seconds, bank);
     if(offset)this.quat.multiply(offset);
     this.matrix.compose(this.pos, this.quat, IDENTITY);
     if (distant) {

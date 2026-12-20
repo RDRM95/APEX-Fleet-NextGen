@@ -62,11 +62,11 @@ export function plumeLight(thrust: number): number {
 
 export function plumeMaterial(colour: number, hdr: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColour: { value: new THREE.Color(colour) }, uReach: { value: 1 }, uLight: { value: 1 }, uTime: { value: 0 } },
+    uniforms: { uColour: { value: new THREE.Color(colour) }, uReach: { value: 1 }, uLight: { value: 1 }, uTime: { value: 0 }, uSweep: { value: new THREE.Vector2() } },
     defines: sceneDefines(hdr),
     vertexShader: `
       attribute vec3 aBase; attribute float aAlong;
-      uniform float uReach; uniform float uTime;
+      uniform float uReach; uniform float uTime; uniform vec2 uSweep;
       varying float vAlong; varying float vRadial;
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -82,12 +82,15 @@ export function plumeMaterial(colour: number, hdr: boolean): THREE.ShaderMateria
         vRadial = dot(across,offset)/scale;
         // Drawn out with thrust, and never quite still: the far end shivers.
         float shiver = 1.0 + 0.05 * aAlong * sin(uTime * 37.0 + aBase.x * 11.0 + aBase.y * 7.0);
-        vec3 at = aBase + vec3(position.xy, position.z * uReach * shiver);
+        // Older exhaust was emitted before the bow turned. Its centreline
+        // bends away from the nozzle tangent, quadratically with distance.
+        float lengthwise = -position.z * uReach * shiver;
+        vec3 at = aBase + vec3(position.xy + uSweep * lengthwise * aAlong, -lengthwise);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `${SCENE_COLOUR_GLSL}
-      uniform vec3 uColour; uniform float uLight;
+      uniform vec3 uColour; uniform float uLight; uniform float uTime;
       varying float vAlong; varying float vRadial;
       #include <logdepthbuf_pars_fragment>
       void main() {
@@ -97,7 +100,8 @@ export function plumeMaterial(colour: number, hdr: boolean): THREE.ShaderMateria
         float d = vRadial * vRadial;
         float core = exp(-d * (27.0 + vAlong * 96.0));
         float vapour = exp(-d*5.5)*fade*fade;
-        float shock = .85+.15*cos(vAlong*46.0);
+        float phase = vAlong * (36.0 + 11.0 * vAlong) - uTime * 13.0;
+        float shock = .90 + .10 * cos(phase) + .08 * cos(phase * 1.91);
         float body = uLight * (core*fade*.75*shock + vapour*.32);
         vec3 rgb = mix(uColour, vec3(1.0), core*.52*fade*fade);
         gl_FragColor = additiveOut(rgb,body);
@@ -120,6 +124,11 @@ export function buildPlume(nodes: readonly THREE.Vector3[], sizes: readonly numb
     material.uniforms.uReach.value = plumeReach(mesh.userData.thrust as number);
     material.uniforms.uLight.value = plumeLight(mesh.userData.thrust as number) * ((mesh.userData.fade as number | undefined) ?? 1);
     material.uniforms.uTime.value = clock.seconds;
+    const bank = (mesh.userData.bank as number | undefined) ?? 0;
+    // Express the lateral lag in the rolled drive frame. All drives remain
+    // firmly seated, including the two sides of a multi-engine fighter.
+    const sweep = -.12 * bank * material.uniforms.uReach.value;
+    material.uniforms.uSweep.value.set(sweep * Math.cos(bank), -sweep * Math.sin(bank));
     material.uniformsNeedUpdate = true;
   };
   return mesh;

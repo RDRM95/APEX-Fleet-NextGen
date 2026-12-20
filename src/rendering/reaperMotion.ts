@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIM_DT } from '@/simulation/battle';
 import type { ShipState } from '@/simulation/types';
 /** Match the Reaper beam emitter only; this is never weapon control. */
 const primaryGunneryMount = (ship: ShipState) =>
@@ -19,6 +20,9 @@ export interface ReaperRig {
   phase: number;
   /** Per-limb stance, 0 = travel (limbs gathered), 1 = combat (limbs splayed, claws curled in). Render state only. */
   stance: number[];
+  /** Actuator lag, battle visuals only. Positive steering gathers the +x limbs. */
+  steering?: number;
+  flare?: number;
 }
 
 /**
@@ -80,16 +84,29 @@ export interface ReaperPose {
   engaged: boolean;
   fire: boolean;
   charging: boolean;
+  /** A static firing pose defaults to full extension. Live hulls ease into it. */
+  flare?: number;
+  steering?: number;
 }
 
 export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, dt: number, engaged = false): void {
   const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z);
   const primary = primaryGunneryMount(ship);
   const beam = primary?.def.kind === 'reaper_beam' || primary?.def.kind === 'thanix';
+  const small = ship.role === 'reaper_destroyer';
+  const underway = speed / Math.max(.1, ship.maxSpeed);
+  const fire = ship.weapons.some(w => w.beamRemaining > 0 && w.def.kind === 'reaper_beam');
+  const step = Math.min(.1, Math.max(0, dt));
+  const ease = (prior: number, goal: number, rate: number) => prior + (goal - prior) * (1 - Math.exp(-step * rate));
+  // The inside arms curl in during a turn and trail the hull as it levels.
+  // The lens can brighten instantly, the shoulders need time to flare.
+  const yaw = ship.prevHeading && ship.heading && ship.turnRate > 0
+    ? (ship.prevHeading.z * ship.heading.x - ship.prevHeading.x * ship.heading.z) / (ship.turnRate * SIM_DT) : 0;
+  rig.steering = ease(rig.steering ?? 0, THREE.MathUtils.clamp(yaw, -1, 1) * Math.min(1, underway * 2), small ? 2.4 : 1.2);
+  rig.flare = ease(rig.flare ?? 0, fire ? 1 : 0, (small ? 7 : 4) * (fire ? 1 : .45));
   applyReaperPose(rig, {
-    small: ship.role === 'reaper_destroyer',
-    drive: Math.min(1.15, .62 + speed / Math.max(.1, ship.maxSpeed) * .42),
-    fire: ship.weapons.some(w => w.beamRemaining > 0 && w.def.kind === 'reaper_beam'),
+    small, fire, steering: rig.steering, flare: rig.flare,
+    drive: Math.min(1.15, .62 + underway * .42),
     charging: beam && !!ship.targetId && primary!.cooldown < .9,
     engaged,
   }, time, dt);
@@ -124,7 +141,9 @@ export function applyReaperPose(rig: ReaperRig, input: ReaperPose, time: number,
       side*shoulderAmplitude*.48*Math.cos(phase*.63));
     const reach = 1 + .12 * limbVariation(rig, i, 1.7);
     const s = eased(i);
-    applyHinge(part, pose.travelShoulder + (pose.combatShoulder * reach - pose.travelShoulder) * s + (fire ? pose.fireFlare * s : 0));
+    const tuck = Math.max(0, side * (input.steering ?? 0)) * (small ? .054 : .043);
+    const flare = input.flare ?? (fire ? 1 : 0);
+    applyHinge(part, pose.travelShoulder + (pose.combatShoulder * reach - pose.travelShoulder) * s + pose.fireFlare * s * flare + tuck);
   }
   for(let i=0;i<rig.elbows.length;i++){
     const part=rig.elbows[i];
@@ -134,7 +153,8 @@ export function applyReaperPose(rig: ReaperRig, input: ReaperPose, time: number,
       (part.userData.side as number || 1)*elbowAmplitude*.22*Math.cos(phase*.71),
       0);
     const reach = 1 + .12 * limbVariation(rig, i, 4.1);
-    applyHinge(part, pose.travelElbow + (pose.combatElbow * reach - pose.travelElbow) * eased(i));
+    const tuck = Math.max(0, (part.userData.side as number || 1) * (input.steering ?? 0));
+    applyHinge(part, pose.travelElbow + (pose.combatElbow * reach - pose.travelElbow) * eased(i) + tuck * .03);
   }
   // Move the five rigid facial feelers down and apart as the shutters
   // retract. Match the damped shutter position rather than snapping on fire.
