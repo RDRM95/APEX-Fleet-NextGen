@@ -63,17 +63,21 @@ describe('the catalogue', () => {
 
   it('the two hulls are different ships: one layered and slab-sided, one tall and winged', () => {
     const [titan, imperator] = HYPER.map(id => getShipTemplate(id));
-    // The five-keel Titan is broad through the shoulders and well forward.
+    // The Titan tapers from separated engine banks to a single leading blade.
     // The Imperator's great wings and vertical fins peak together aft.
     const tAft = hullSection(titan, -0.30), iAft = hullSection(imperator, -0.30);
     const tFore = hullSection(titan, 0.20), iFore = hullSection(imperator, 0.20);
-    expect(tAft.beam).toBeGreaterThan(0.50);
-    expect(tFore.beam).toBeGreaterThan(tAft.beam * 0.85);
-    expect(tFore.beam).toBeGreaterThan(iFore.beam * 6);
+    expect(tAft.beam).toBeGreaterThan(0.30);
+    expect(tAft.beam).toBeLessThan(0.35);
+    expect(tFore.beam / tAft.beam).toBeGreaterThan(0.48);
+    expect(tFore.beam / tAft.beam).toBeLessThan(0.58);
+    expect(tFore.beam).toBeGreaterThan(iFore.beam * 3);
+    expect(hullSection(titan, 0.40).beam).toBeLessThan(0.07);
     expect(iAft.beam).toBeGreaterThan(0.45);
     expect(iAft.beam).toBeGreaterThan(iFore.beam * 6);
     expect(iAft.height).toBeGreaterThan(tAft.height * 1.5);
-    expect(iAft.height / iAft.beam).toBeGreaterThan(1.6 * tAft.height / tAft.beam);
+    expect(iAft.height / iAft.beam).toBeGreaterThan(.72);
+    expect(tAft.height / tAft.beam).toBeLessThan(.60);
   });
 
   it('the KRONOS Lance is the heaviest round in the catalogue: a magazine gun that the refit leaves alone, with a blast', () => {

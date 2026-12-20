@@ -163,53 +163,58 @@ const PLANS: Record<Variant, CapitalPlan> = {
     ],
     muzzleY: -0.025,
   },
-  // Capital parity in the AU: a compact protected command citadel integrated
-  // into a multi-keel heavy hull; shoulders read as city-sized armour belts.
+  // Titan. The high blade and the two low keels have independent sheer
+  // lines. Leave space for the KRONOS spine and its nine frames between them.
   titan: {
     length: 52,
     name: 'Titan-class hyper-dreadnought - Systems Alliance / APEX',
     spine: [
-      [-0.465, 0.086, 0.06, 0.06],
-      [-0.3, 0.115, 0.073, 0.079],
-      [-0.07, 0.127, 0.089, 0.093],
-      [0.12, 0.101, 0.077, 0.084],
-      [0.3, 0.072, 0.052, 0.063],
-      [0.41, 0.032, 0.027, 0.037],
+      [-0.452, 0.048, 0.018, 0.021, 0.039],
+      [-0.350, 0.054, 0.028, 0.027, 0.040],
+      [-0.130, 0.055, 0.032, 0.029, 0.040],
+      [0.082, 0.046, 0.029, 0.027, 0.038],
+      [0.254, 0.039, 0.024, 0.023, 0.036],
+      [0.387, 0.032, 0.020, 0.017, 0.034],
+      [0.443, 0.023, 0.013, 0.013, 0.029],
+      [0.454, 0.016, 0.006, 0.008, 0.027],
     ],
     shoulder: [
-      [-0.456, 0.043, 0.045, 0.048, -0.015, 0.163],
-      [-0.35, 0.063, 0.056, 0.066, -0.025, 0.187],
-      [-0.14, 0.071, 0.058, 0.075, -0.019, 0.203],
-      [0.06, 0.054, 0.055, 0.068, -0.022, 0.211],
-      [0.2, 0.033, 0.04, 0.044, -0.025, 0.205],
-      [0.29, 0.015, 0.021, 0.026, -0.029, 0.196],
-      [0.352, 0.006, 0.013, 0.015, -0.028, 0.184],
+      [-0.457, 0.039, 0.028, 0.026, -0.058, 0.111],
+      [-0.372, 0.046, 0.035, 0.033, -0.057, 0.119],
+      [-0.269, 0.047, 0.034, 0.036, -0.054, 0.120],
+      [-0.164, 0.038, 0.030, 0.035, -0.052, 0.113],
+      [0.033, 0.025, 0.022, 0.025, -0.043, 0.091],
+      [0.191, 0.017, 0.014, 0.019, -0.034, 0.075],
+      [0.282, 0.010, 0.010, 0.011, -0.029, 0.060],
+      [0.335, 0.004, 0.005, 0.005, -0.025, 0.044],
     ],
     fairing: [
-      [-0.06, 0.024, 0.028, 0.026, -0.012, 0.132],
-      [0.09, 0.033, 0.032, 0.028, -0.02, 0.137],
-      [0.25, 0.024, 0.023, 0.024, -0.028, 0.123],
-      [0.39, 0.018, 0.021, 0.021, -0.023, 0.103],
-      [0.471, 0.009, 0.013, 0.013, -0.016, 0.088],
+      [-0.376, 0.014, 0.011, 0.012, -0.014, 0.027],
+      [-0.157, 0.014, 0.016, 0.016, -0.014, 0.023],
+      [0.182, 0.013, 0.014, 0.014, -0.014, 0.022],
+      [0.367, 0.008, 0.010, 0.010, -0.014, 0.019],
+      [0.407, 0.003, 0.006, 0.006, -0.014, 0.018],
     ],
     nose: [
-      [0.12, 0.052, 0.049, 0.048, -0.012],
-      [0.31, 0.054, 0.048, 0.05, -0.012],
-      [0.428, 0.045, 0.042, 0.047, -0.013],
-      [0.456, 0.032, 0.031, 0.033, -0.014],
+      [-0.452, 0.023, 0.038, 0.022, -0.014],
+      [-0.328, 0.026, 0.041, 0.025, -0.014],
+      [0.112, 0.023, 0.021, 0.021, -0.014],
+      [0.361, 0.018, 0.017, 0.017, -0.014],
+      [0.448, 0.015, 0.015, 0.015, -0.014],
     ],
     bridge: [
-      [-0.265, 0.043, 0.015, 0.015, 0.094],
-      [-0.21, 0.062, 0.035, 0.016, 0.102],
-      [-0.15, 0.056, 0.041, 0.024, 0.102],
-      [0.04, 0.027, 0.017, 0.012, 0.091],
+      [-0.324, 0.022, 0.017, 0.014, 0.072],
+      [-0.251, 0.037, 0.031, 0.018, 0.075],
+      [-0.154, 0.033, 0.026, 0.015, 0.074],
+      [-0.071, 0.023, 0.008, 0.009, 0.071],
+      [0.006, 0.014, 0.003, 0.006, 0.068],
     ],
     drivePairs: [
-      [0.034, 0.035, 0.025, -0.32],
-      [0.101, 0.033, 0.026, -0.31],
-      [0.174, 0.004, 0.025, -0.35],
-      [0.133, -0.053, 0.028, -0.34],
-      [0.216, -0.045, 0.021, -0.36],
+      [0.016, 0.038, 0.014, -0.366],
+      [0.048, 0.038, 0.013, -0.360],
+      [0.089, -0.062, 0.017, -0.353],
+      [0.131, -0.062, 0.017, -0.353],
+      [0.110, -0.025, 0.016, -0.344],
     ],
     muzzleY: -0.014,
   },
@@ -377,9 +382,7 @@ function windows(rows: Station[], side: number, count: number, levels: number[],
 /** Independent upper and lower armour lips expose a continuous shadow line.
  * Only the solid casing and the internal belt survive reduced detail. */
 function shoulder(add: Add, rows: Station[], side: number, variant: Variant) {
-  const titan = variant === 'titan';
-  const gap = titan ? 0.011 : 0.006,
-    inset = titan ? 0.005 : 0.003;
+  const gap = 0.006, inset = 0.003;
   add(
     'hullDark',
     body(
@@ -406,7 +409,7 @@ function shoulder(add: Add, rows: Station[], side: number, variant: Variant) {
   );
   add(
     'windows',
-    windows(rows, side, titan ? 72 : 44, titan ? [-0.006, 0.0015] : [-0.001], inset, titan ? 0.0012 : 0.0022),
+    windows(rows, side, 44, [-0.001], inset, 0.0022),
   );
 
   const paint = variant === 'black' ? 'hullDark' : 'hull';
@@ -452,7 +455,7 @@ function outlet(add: Add, x: number, y: number, r: number, start: number) {
 // A dark recess around the central emitter. Its collar ends short of the
 // marker. The visor and visible aperture stay on the original AU datum.
 function aperture(add: Add, variant: Variant, y: number, z: number) {
-  const radius = variant === 'titan' || variant === 'valkyrie' ? 0.025 : variant === 'omaha' ? 0.017 : 0.012;
+  const radius = variant === 'titan' ? 0.014 : variant === 'valkyrie' ? 0.025 : variant === 'omaha' ? 0.017 : 0.012;
   add('hullDark', at(zCylinder(radius * 1.1, radius * 1.25, 0.067, 12, true), 0, y, z - 0.034));
   add('accent', at(new THREE.RingGeometry(radius * 0.85, radius * 1.13, 12, 1, Math.PI / 2), 0, y, z - 0.00035));
   add('hullDark', at(new THREE.CircleGeometry(radius * 0.88, 12), 0, y, z - 0.00025));
@@ -460,79 +463,121 @@ function aperture(add: Add, variant: Variant, y: number, z: number) {
   add('windows', at(new THREE.CircleGeometry(radius * (variant === 'valkyrie' ? 0.42 : 0.18), 12), 0, y, z));
 }
 
-/** The Titan's hull is five joined ships in cross section. The two inner
- * keels leave the wider outboard hulls amidships and slope down and inward.
- * A pair of dark lower spars flank the exposed service channel below. */
-function titanKeels(add: Add, side: number) {
-  const rail = PLANS.titan.fairing;
-  add('hull', body(rail, side, 0.58));
-  add('hullDark', course(rail, side, 0.088, 0.465, 0, 0.49, 0.001, 0.004));
-  add('accent', course(rail, side, 0.165, 0.43, 0, 0.26, 0.005, 0.0015));
-  add('hullDark', course(rail, side, 0.115, 0.431, 0, 0.4, 0.001, 0.003, true));
-  add('windows', windows(rail, side, 28, [-0.005], 0, 0.0015));
-  add(
-    'hullDark',
-    body(
-      [
-        [-0.407, 0.024, 0.026, 0.028, -0.064, 0.097],
-        [-0.23, 0.044, 0.029, 0.044, -0.081, 0.121],
-        [0.065, 0.03, 0.026, 0.044, -0.082, 0.105],
-        [0.264, 0.017, 0.016, 0.017, -0.055, 0.089],
-      ],
-      side,
-      0.45,
-    ),
-  );
-  add(
-    'hull',
-    body(
-      [
-        [-0.372, 0.009, 0.007, 0.005, -0.095, 0.105],
-        [-0.236, 0.023, 0.009, 0.009, -0.118, 0.116],
-        [0.057, 0.017, 0.009, 0.008, -0.121, 0.103],
-        [0.162, 0.013, 0.014, 0.009, -0.087, 0.09],
-      ],
-      side,
-      0.46,
-    ),
-  );
-  // Elevated command galleries are mounted on descending buttresses.
-  add(
-    'hullDark',
-    body(
-      [
-        [-0.292, 0.013, 0.017, 0.028, 0.071, 0.077],
-        [-0.194, 0.032, 0.026, 0.016, 0.077, 0.073],
-        [-0.096, 0.031, 0.026, 0.015, 0.084, 0.072],
-        [0.019, 0.008, 0.013, 0.013, 0.079, 0.058],
-      ],
-      side,
-    ),
-  );
-  add(
-    'hull',
-    body(
-      [
-        [-0.218, 0.014, 0.012, 0.009, 0.099, 0.068],
-        [-0.139, 0.016, 0.021, 0.016, 0.104, 0.066],
-        [-0.026, 0.011, 0.014, 0.012, 0.101, 0.057],
-        [0.005, 0.009, 0.007, 0.008, 0.092, 0.052],
-      ],
-      side,
-      0.34,
-    ),
-  );
-  // A serrated belt of raised ivory blocks on each great shoulder.
-  const deck = PLANS.titan.shoulder;
-  for (let i = 0; i < 5; i++) {
-    const z = -0.346 + i * 0.12;
-    add('hull', course(deck, side, z, z + 0.108, -0.02, 0.55, 0.021, 0.011));
-    add(i === 1 ? 'accent' : 'hullDark', course(deck, side, z + 0.009, z + 0.086, -0.14, 0.26, 0.033, 0.003));
+/** Separate longitudinal members keep the silhouette open at fleet LOD.
+ * The line ships have a continuous web. Titan carries an open frame,
+ * a stepped dorsal citadel and three distinct banks of recessed drives. */
+function titanHull(add: Add, plan: CapitalPlan) {
+  const { spine, nose, bridge, shoulder: keels, fairing } = plan;
+  add('hull', body(spine, 1, 0.48));
+  // Recessed casing under the ram.
+  add('hullDark', body([
+    [0.314, 0.021, 0.006, 0.018, 0.014],
+    [0.384, 0.026, 0.005, 0.023, 0.014],
+    [0.425, 0.018, 0.007, 0.010, 0.014],
+  ]));
+  add('hullDark', body(nose, 1, 0.56));
+  add('hull', body(bridge, 1, 0.52));
+  add('hullDark', body([
+    [-0.296, 0.018, 0.004, 0.009, 0.097],
+    [-0.250, 0.025, 0.007, 0.005, 0.106],
+    [-0.154, 0.025, 0.005, 0.006, 0.100],
+    [-0.113, 0.017, 0.001, 0.010, 0.091],
+  ]));
+  add('hull', body([
+    [-0.279, 0.013, 0.002, 0.004, 0.106],
+    [-0.248, 0.022, 0.005, 0.003, 0.113],
+    [-0.159, 0.021, 0.004, 0.004, 0.105],
+    [-0.123, 0.012, 0.001, 0.003, 0.096],
+  ]));
+  for (const z of [-0.391, -0.313, -0.227, -0.141, -0.038, 0.061, 0.155, 0.246, 0.309]) {
+    const [, , , , , x = 0] = sample(keels, z);
+    const span = 2 * x, wide = z < -0.1;
+    add('hullDark', box(span, wide ? 0.018 : 0.012, wide ? 0.033 : 0.018, 0, -0.029, z));
+    add('hullDark', box(wide ? 0.062 : 0.037, 0.043, 0.016, 0, 0.001, z));
+    add('hull', box(span, 0.003, wide ? 0.019 : 0.009, 0, wide ? -0.038 : -0.035, z));
+  }
+  // Four raised housings on the long dorsal deck.
+  for (const z of [0.051, 0.145, 0.236, 0.323]) {
+    const [, , h, , y = 0] = sample(spine, z);
+    const top = h + y;
+    add('hullDark', box(0.023, 0.006, 0.037, 0, top, z));
+    add('hull', body([
+      [z - 0.016, 0.010, 0.006, 0.002, top + 0.003],
+      [z + 0.007, 0.010, 0.006, 0.002, top + 0.003],
+      [z + 0.014, 0.007, 0.002, 0.002, top + 0.003],
+    ]));
+    for (const x of [-0.0045, 0.0045]) add('hullDark', box(0.003, 0.0035, 0.027, x, top + 0.005, z + 0.023));
+  }
+  for (const s of [-1, 1]) {
+    add('hullDark', body(fairing, s));
+    add('accent', course(fairing, s, -0.311, 0.354, 0, 0.32, 0.001, 0.0015));
+    add('hull', body(keels, s, 0.44));
+    add('windows', windows(spine, s, 86, [-0.009, -0.005], 0, 0.001));
+    add('windows', windows(keels, s, 74, [0.005], 0, 0.001));
+    add('windows', windows(bridge, s, 30, [0.006], 0, 0.001));
+    add('hullDark', box(0.0025, 0.015, 0.005, s * 0.013, 0.116, -0.236));
+    // Recesses run down the actuator housing underneath the nose.
+    add('accent', box(0.002, 0.003, 0.049, s * 0.016, -0.014, 0.447));
+    // A long blue flash on the outside face of each lower keel.
+    // Only the outward face is visible. Trace each change in the slope.
+    const ribbon: number[] = [];
+    const edge = ([z, w, t, b, y = 0, x = 0]: Station) => {
+      const outer = s * (x + w + 0.0006);
+      return [[outer, y - b * 0.36, z], [outer, y + t * 0.16, z]];
+    };
+    for (let i = 1; i < keels.length; ++i) {
+      const [a, b] = edge(keels[s > 0 ? i - 1 : i]);
+      const [c, d] = edge(keels[s > 0 ? i : i - 1]);
+      ribbon.push(...a, ...b, ...d, ...a, ...d, ...c);
+    }
+    add('accent', new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ribbon, 3)));
+    add('hullDark', course(keels, s, -0.429, 0.295, -0.18, 0.32, 0.001, 0.002));
+    add('accent', course(keels, s, -0.310, 0.305, 0.39, 0.118, 0.001, 0.002));
+    add('hullDark', course(keels, s, -0.418, 0.28, 0, 0.34, 0.001, 0.002, true));
+    add('accent', course(keels, s, -0.359, 0.284, 0.37, 0.12, 0.001, 0.002, true));
+    // A stepped nacelle. The white jacket steps back from the exposed
+    // exchanger below it, leaving the exhaust rings clear from astern.
+    const pod: Station[] = [
+      [-0.462, 0.026, 0.011, 0.012, -0.020, 0.110],
+      [-0.394, 0.034, 0.014, 0.015, -0.014, 0.114],
+      [-0.295, 0.033, 0.012, 0.015, -0.013, 0.116],
+      [-0.184, 0.019, 0.007, 0.012, -0.021, 0.108],
+    ];
+    add('hullDark', body(pod, s, 0.43));
+    add('hull', body([
+      [-0.448, 0.018, 0.007, 0.006, -0.009, 0.112],
+      [-0.393, 0.028, 0.010, 0.010, -0.001, 0.114],
+      [-0.287, 0.025, 0.011, 0.011, 0.001, 0.115],
+      [-0.221, 0.017, 0.005, 0.004, -0.010, 0.111],
+      [-0.151, 0.007, 0.002, 0.003, -0.023, 0.105],
+    ], s));
+    // A glacis covers the two aft frame roots. It sweeps down to the
+    // inner edge of the low hull without closing the long opening ahead.
+    add('hullDark', body([
+      [-0.396, 0.024, 0.021, 0.028, 0.002, 0.050],
+      [-0.299, 0.029, 0.029, 0.039, 0.001, 0.052],
+      [-0.189, 0.014, 0.022, 0.013, 0.002, 0.045],
+    ], s));
+    add('hull', body([
+      [-0.371, 0.014, 0.010, 0.018, 0.012, 0.059],
+      [-0.285, 0.019, 0.019, 0.019, 0.009, 0.060],
+      [-0.227, 0.016, 0.015, 0.015, 0.010, 0.056],
+      [-0.116, 0.005, 0.006, 0.005, 0.014, 0.051],
+    ], s));
+    add('hullDark', course(spine, s, -0.429, 0.375, 0.47, 0.10, 0.001, 0.002));
+    add('accent', course(spine, s, -0.341, 0.372, 0.47, 0.048, 0.003, 0.001));
+    add('accent', course(bridge, s, -0.272, -0.013, 0.68, 0.095, 0.001, 0.001));
+    // Three groups of four casemates follow the rake of the upper face.
+    for (let i = 0; i < 12; ++i) {
+      const z = -0.161 + i * 0.031 + Math.floor(i / 4) * 0.013;
+      const [, w, t, , y = 0, x = 0] = sample(keels, z);
+      add('hullDark', box(0.011, 0.008, 0.019, s * (x + w * 0.55), y + t, z));
+      add('hull', box(0.010, 0.005, 0.014, s * (x + w * 0.55), y + t + 0.004, z - 0.002));
+    }
   }
 }
 
 function special(add: Add, side: number, variant: Variant, plan: CapitalPlan) {
-  if (variant === 'titan') return titanKeels(add, side);
   if (variant === 'omaha') {
     // The heavy bow has a stepped cheek and two short outer rakes.
     const cheeks = plan.fairing;
@@ -619,22 +664,11 @@ function special(add: Add, side: number, variant: Variant, plan: CapitalPlan) {
   }
 }
 
-export function buildApexCapital(variant: Variant): BuiltShip {
-  const plan = PLANS[variant],
-    L = plan.length;
-  const parts = newParts(),
-    nodes: THREE.Vector3[] = [];
-  const add: Add = (layer, geom) => {
-    parts[layer].push(geom.scale(L, L, L));
-  };
-  const dark = variant === 'black',
-    titan = variant === 'titan';
-  const palette = dark ? 'cerberus_black_fleet' : 'alliance';
-  const muzzleZ = variant === 'valkyrie' ? 0.48 : 0.497;
+function armouredHull(add: Add, plan: CapitalPlan, variant: Variant, drives: (side: number) => void) {
   add('hullDark', body(plan.spine.map(([z, w, t, b, y, x]) => [z, w * 0.88, t * 0.92, b * 1.05, y, x])));
   add('hull', body(plan.spine, 1, 0.44));
   add('hullDark', body(plan.nose, 1, 0.32));
-  aperture(add, variant, plan.muzzleY, muzzleZ);
+  aperture(add, variant, plan.muzzleY, variant === 'valkyrie' ? 0.48 : 0.497);
   add(
     'hullDark',
     body(
@@ -658,7 +692,7 @@ export function buildApexCapital(variant: Variant): BuiltShip {
     add('hullDark', course(plan.spine, side, -0.421, Math.min(end, 0.262), 0.54, 0.09, 0.001, 0.002));
     add('accent', course(plan.spine, side, -0.358, Math.min(end, 0.237), 0.535, 0.05, 0.003, 0.001));
     add('hull', course(plan.spine, side, -0.397, Math.min(end, 0.29), 0.45, 0.16, 0.002, 0.004, true));
-    add('windows', windows(plan.spine, side, titan ? 66 : 36, [0.005, -0.008], 0, titan ? 0.0011 : 0.0019));
+    add('windows', windows(plan.spine, side, 36, [0.005, -0.008], 0, 0.0019));
     for (const z of variant === 'valkyrie' ? [-0.3, -0.16] : [-0.3, -0.095, 0.09]) {
       const [, w, , , y = 0, x = 0] = sample(plan.shoulder, z);
       const outer = x - w * 0.46,
@@ -666,11 +700,33 @@ export function buildApexCapital(variant: Variant): BuiltShip {
       if (outer > inner)
         add('hullDark', box(outer - inner + 0.028, 0.025, 0.038, (side * (inner + outer)) / 2, y - 0.01, z));
     }
+    drives(side);
+  }
+}
+
+export function buildApexCapital(variant: Variant): BuiltShip {
+  const plan = PLANS[variant],
+    L = plan.length;
+  const parts = newParts(),
+    nodes: THREE.Vector3[] = [];
+  const add: Add = (layer, geom) => {
+    parts[layer].push(geom.scale(L, L, L));
+  };
+  const dark = variant === 'black';
+  const palette = dark ? 'cerberus_black_fleet' : 'alliance';
+  const muzzleZ = variant === 'valkyrie' ? 0.48 : 0.497;
+  const drives = (side: number) => {
     for (const [x, y, r, start] of plan.drivePairs) {
       outlet(add, side * x, y, r, start);
       nodes.push(new THREE.Vector3(side * x * L, y * L, -0.496 * L));
     }
-  }
+  };
+  if (variant === 'titan') {
+    titanHull(add, plan);
+    aperture(add, variant, plan.muzzleY, muzzleZ);
+    drives(-1);
+    drives(1);
+  } else armouredHull(add, plan, variant, drives);
   const result = assemble(
     parts,
     palette,

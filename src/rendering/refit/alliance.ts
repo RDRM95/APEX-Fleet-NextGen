@@ -552,13 +552,144 @@ function drawings(rows: CapitalPlan['spine']) {
   };
 }
 
-function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
+// Titan has a raised dorsal hull separated from both drive keels. Fit the
+// drawing to each member independently so the nine open frames stay visible.
+function titanDrawings(r: Relief, plan: CapitalPlan) {
+  const blade = drawings(plan.spine), keel = drawings(plan.shoulder);
+  const tower = drawings(plan.bridge), trunk = drawings(plan.nose);
+  const deck = blade.roof(1), under = trunk.belly(1);
+  bowMark(r, deck, 10, 343, 384);
+  bowMark(r, deck, 8, -433, -368);
+  r.panel(deck, steel, -15, 15, -344, -300, 1.3);
+  r.exchanger(deck, 0, 20, -340, -309, 2.3, 7);
+  const crown: Surface = (x, z, h) => [x, 118 - 9 * (z + 248) / 89 + h, z];
+  r.panel(crown, alloy, -13, 13, -236, -163, 1.5);
+  r.exchanger(crown, 0, 17, -230, -178, 2.5, 11);
+  for (const [a, b, w] of trunk.bounds) {
+    const n = Math.ceil((b - a) / 88);
+    for (let i = 0; i < n; i++) {
+      const z = a + (b - a) * i / n, end = z + (b - a) / n;
+      r.panel(under, steel, -w * 0.49, w * 0.49, z, end - 4, 1.7);
+      r.exchanger(under, 0, w * 0.57, z + 5, end - 11, 2.6, 9);
+      r.strip(under, ice, -w * 0.29, w * 0.29, end - 9, end - 8, 2.8, 0, true);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const flank = blade.wall(side), balcony = tower.wall(side);
+    for (const [a, b, w] of tower.bounds) {
+      if (b - a > 52) r.gallery(balcony, 0, a, b, 1.4, 5.4, 3);
+      if (w >= 30) {
+        r.panel(balcony, frost, 5, 13, a, b, 1.4);
+        r.strip(balcony, navy, 6, 11, a + 6, b - 9, 1.65, -4);
+      }
+    }
+    for (const [a, b, w] of blade.bounds) {
+      if (w < 22 || b - a < 32) continue;
+      const mid = (a + b) / 2;
+      if (w >= 32) {
+        r.gallery(flank, -7, a + 14, b - 10, 1.2, 4.6, 3.4);
+        // The diagonals follow the direction of the bow flash. Short
+        // pairs of witness marks give the long chamfer a scale reference.
+        const bevel: Surface = (u, z, h) => {
+          const [x] = flank(0, z, 0);
+          const y = blade.roof(side)(0, z, 0)[1];
+          const cut = 0.48 * (y - blade.belly(side)(0, z, 0)[1]) / 2;
+          return [x - side * (u * cut - h), y - (1 - u) * cut + h, z];
+        };
+        r.strip(bevel, alloy, 0.05, 0.94, a, a + 2, 0.35, 10);
+        r.strip(bevel, snow, 0.08, 0.89, a + 7, mid - 9, 0.48, 10);
+        r.strip(bevel, steel, 0.09, 0.32, mid, b - 8, 0.3, 4);
+        for (let i = 0; i < 3; ++i)
+          r.strip(bevel, navy, 0.18, 0.9, mid + i * 5, mid + i * 5 + 2.4, 0.56, 9);
+        if (a > -350 && b < 250) {
+          r.strip(bevel, blue, 0.38, 0.88, mid + 16, b - 14, 0.5, 7);
+        }
+        // Sloping butt straps over the joins between two armour courses.
+        r.strip(flank, seam, -10, 10, a + 1, a + 13, 1.45, 12);
+        r.strip(flank, frost, -10, 10, a + 4, a + 11, 1.8, 12);
+        if (a < 0) {
+          if (a < -400) r.exchanger(flank, 4, 10, a + 22, b - 6, 2.4, 13);
+          else r.bay(flank, 5, a + 25, mid - 4, 10, 2.4);
+          if (a < -400) continue;
+          r.panel(flank, frost, -1, 13, mid + 1, b, 2.2);
+          r.strip(flank, blue, 2, 10, mid + 5, b - 10, 2.6, 6);
+          for (let i = 0; i < 3; ++i)
+            r.strip(flank, snow, 2, 10, mid + 11 + i * 4, mid + 13 + i * 4, 2.9, 6);
+        } else {
+          r.panel(flank, frost, -1, 11, a + 21, b, 1.2);
+          r.strip(flank, navy, 0, 9, a + 26, b - 4, 1.6, 2);
+          r.strip(flank, steel, 1, 8, a + 29, b - 6, 2.0, 2);
+          r.exchanger(flank, 4, 6, a + 30, mid - 3, 2.6, 8);
+          r.strip(flank, blue, 0, 9, mid, b - 9, 2.5, 7);
+          for (const z of [mid + 5, mid + 10]) r.strip(flank, snow, 0, 9, z, z + 2, 2.8, 7);
+        }
+      } else {
+        r.strip(flank, navy, -5, 6, a, b - 8, 1, 7);
+        r.strip(flank, blue, -4, 5, a + 2, b - 10, 1.2, 7);
+        r.strip(flank, ice, -5, -3.9, a + 2, b - 12, 1.4, 0, true);
+      }
+      // Paired shoulder panels run outboard of the central deck housings.
+      const edge = blade.roof(side);
+      const stripe: Surface = (u, z, h) => edge(blade.width(z) * u, z, h);
+      if (w > 33) {
+        r.strip(stripe, steel, 0.595, 0.703, a, b - 5, 0.55, -3);
+        r.strip(stripe, frost, 0.615, 0.689, a + 3, b - 9, 0.85, -3);
+        for (const z of [a + 13, mid, b - 18]) r.strip(stripe, seam, 0.6, 0.7, z, z + 1.6, 1.12, -3);
+      }
+    }
+    // Uninterrupted cooling banks and feed lines beside the main drives.
+    const cheek: Surface = (y, z, h) => [side * (148 + (z + 394) / 99 + h), -14 + (z + 394) / 99 + y, z];
+    r.exchanger(cheek, 0, 11, -386, -302, 1.3, 16);
+    r.strip(cheek, ice, -8, -7, -378, -318, 1.45, 0, true);
+    const pod: Surface = (x, z, h) => [x, 9 + (z + 393) * 3 / 106 + h, z];
+    r.panel(pod, navy, side * 115 - 14, side * 115 + 14, -388, -292, 1);
+    r.exchanger(pod, side * 115, 18, -379, -316, 2.3, 13);
+    for (const z of [-310, -305]) r.strip(pod, snow, side * 115 - 9, side * 115 + 9, z, z + 2.4, 1.4);
+    // Raked command deck. The lighted slit sits on the dark interdeck.
+    const visor: Surface = (y, z, h) => [side * (25 + h), 106 - (z + 250) / 16 + y, z];
+    r.gallery(visor, 2, -245, -161, 0.85, 3, 3);
+    r.strip(visor, gold, 1, 3.3, -164, -161, 1.5, 0, true);
+    const belt = keel.wall(side), roof = keel.roof(side), sole = keel.belly(side);
+    for (const [a, b, w] of keel.bounds) {
+      if (w < 10) continue;
+      const mid = (a + b) / 2, width = Math.min(w * 0.48, 16);
+      r.gallery(belt, w > 22 ? 8 : 5, a, b, 1.3, w > 22 ? 5.2 : 3.5, 3.3);
+      // Break the cobalt band with a recessed dock and paired clearance bars.
+      if (w > 18) {
+        r.bay(belt, -3, mid - 22, mid + 17, 10, 3.3);
+        for (const z of [mid - 32, mid - 27]) r.strip(belt, snow, -8, 1, z, z + 2, 2, -5);
+        r.strip(belt, navy, -11, -10, a + 1, b - 6, 1.3, -3);
+      }
+      r.panel(sole, steel, -width, width, a, b - 2, 3.3);
+      r.exchanger(sole, 0, width * 1.27, a + 10, mid - 5, 4.5, 9);
+      r.strip(sole, navy, -width * 0.6, width * 0.6, mid + 4, b - 11, 3.8, 5);
+      for (const z of [mid + 7, mid + 13]) r.strip(sole, snow, -width * 0.6, width * 0.6, z, z + 2.5, 4, 5);
+      const returnSkin: Surface = (u, z, h) => {
+        const [x] = belt(0, z, 0), y = sole(0, z, 0)[1];
+        const cut = 0.44 * Math.min(keel.width(z), (roof(0, z, 0)[1] - y) / 2);
+        return [x - side * (u * cut - h), y + (1 - u) * cut - h, z];
+      };
+      r.strip(returnSkin, navy, 0.07, 0.23, a, b - 4, 0.55, 2);
+      r.strip(returnSkin, steel, 0.36, 0.65, a, mid, 0.47, 4);
+      for (let k = 0; k < 5; ++k)
+        r.strip(returnSkin, alloy, 0.33, 0.71, mid + 3 + k * 4, mid + 5 + k * 4, 0.56, 3);
+      if (a > -160) {
+        const rail: Surface = (u, z, h) => roof(keel.width(z) * (-0.18) + u, z, h);
+        r.exchanger(rail, 0, width, a + 4, mid - 4, 3.9, 15);
+        r.panel(rail, steel, -width / 2, width / 2, mid, b, 3.6);
+        r.strip(rail, soot, -width * 0.34, width * 0.34, mid + 4, b - 3, 4.1);
+        r.strip(rail, ice, -0.9, 0.9, mid + 8, b - 8, 4.5, 0, true);
+      }
+    }
+  }
+}
+
+function capitalDrawings(r: Relief, plan: CapitalPlan) {
   const middle = drawings(plan.spine),
     pod = drawings(plan.shoulder),
     fairing = drawings(plan.fairing),
     tower = drawings(plan.bridge);
-  const titan = id === 'alliance_titan',
-    gap = titan ? 11 : 6;
+  const gap = 6;
   const [cz, cw, ct, , cy = 0] = plan.bridge[1];
   const zc = cz * 1000,
     top = flat((ct + cy) * 1000 + 6.5);
@@ -567,7 +698,7 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
   const deck = middle.roof(1);
   const [from, to, width] = middle.bounds[middle.bounds.length - 2];
   const start = Math.max(from, plan.bridge.at(-1)![0] * 1000 + 11);
-  if (to - start > 52) bowMark(r, deck, Math.min(titan ? 22 : 15, width * 0.29), start + 9, to - 3);
+  if (to - start > 52) bowMark(r, deck, Math.min(15, width * 0.29), start + 9, to - 3);
   for (const [a, b, w] of middle.bounds) {
     const stern = Math.min(b, plan.bridge[0][0] * 1000 - 7);
     if (stern - a > 44) {
@@ -581,11 +712,10 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
     if (end - a > 60) r.bay(below, 0, a + 4, end - 4, Math.min(w * 0.49, 36), 1.7);
   }
   for (const side of [-1, 1]) {
-    // Each design carries one extra station set. On the Valkyrie and
-    // Titan these are prongs, elsewhere raised cheeks or banked vanes.
+    // The Valkyrie's prongs, or the raised cheeks and banked vanes of its peers.
     for (const [a, b, w] of fairing.bounds) {
       const flank = fairing.wall(side);
-      r.gallery(flank, 0, a, b, 1.1, w < 14 ? 3.6 : 5.2, titan ? 3.2 : 5.5);
+      r.gallery(flank, 0, a, b, 1.1, w < 14 ? 3.6 : 5.2, 5.5);
       if (w >= 15) {
         const mid = (a + b) / 2;
         const cap = fairing.roof(side);
@@ -602,7 +732,7 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
     }
     const wall = tower.wall(side);
     for (const [a, b] of tower.bounds) {
-      r.gallery(wall, 3, a, b, 1.75, 6.4, titan ? 3.5 : 5);
+      r.gallery(wall, 3, a, b, 1.75, 6.4, 5);
       if (b - a > 60) {
         r.strip(wall, blue, 7.8, 12, a, b - 5, 0.5, 4);
         for (let i = 0; i < 3; i++) r.strip(wall, snow, 7.8, 12, a + 5 + i * 4, a + 7 + i * 4, 0.8, 3);
@@ -617,7 +747,7 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
         r.panel(above, frost, x - 10, x - 2, a, b, 1.7);
         for (let z = a + 8; z < b - 9; z += 14) r.strip(above, alloy, x - 9, x - 3, z, z + 1.5, 2);
       }
-      r.gallery(middle.wall(side), -6, a, b, 1.4, 6, titan ? 4 : 6.2);
+      r.gallery(middle.wall(side), -6, a, b, 1.4, 6, 6.2);
       // Tapered plates on the bevel between deck and flank. The corner
       // cut is .44 times the smaller radius at each of the two stations.
       const bevel: Surface = (u, z, h) => {
@@ -644,13 +774,13 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
     for (const [a, b, w] of pod.bounds) {
       if (w < 16) continue;
       const mid = (a + b) / 2;
-      const inset = titan ? 5 : 3;
+      const inset = 3;
       const glass: Surface = (u, z, h) => belt(u, z, h - inset);
-      r.gallery(glass, 0, a, b, 1.15, titan ? 10 : 5, titan ? 3.5 : 5.5);
-      const y = -gap - (titan ? 13 : 8);
+      r.gallery(glass, 0, a, b, 1.15, 5, 5.5);
+      const y = -gap - 8;
       r.panel(belt, frost, y - 6, y + 5, a, mid - 2, 1.2);
       r.strip(belt, blue, y - 4, y + 3, a + 4, mid - 10, 1.7, 4);
-      if (w > 30) r.bay(belt, y, mid + 5, b - 3, titan ? 16 : 10, 2);
+      if (w > 30) r.bay(belt, y, mid + 5, b - 3, 10, 2);
       else r.exchanger(belt, y, 6, mid + 4, b - 3, 1.65, 7);
       if (w > 28) {
         r.exchanger(belly, -w * 0.11, w * 0.25, a + 6, mid - 4, gap + 5.5, 12);
@@ -660,42 +790,21 @@ function capitalDrawings(r: Relief, plan: CapitalPlan, id: string) {
       if (w > 28) {
         // Raised service deck above the long window run. Cut the stripe at
         // changing slopes, and pick out alternating metal catches.
-        const top = gap + (titan ? 14 : 8);
+        const top = gap + 8;
         r.panel(belt, frost, top - 4, top + 5, a, b, 1.2);
         r.strip(belt, seam, top - 2, top + 2, a + 3, b - 6, 1.58, 3);
         for (let z = a + 8; z < b - 6; z += 9)
           r.strip(belt, z < mid ? steel : blue, top - 3, top + 3, z, z + 4, 1.93, 2);
-        if (titan) r.gallery(belt, top + 10, a + 3, b - 3, 1.52, 5, 3.5);
       }
-      if (!titan) {
-        const w0 = pod.width(a),
-          w1 = pod.width(b);
-        const band: Surface = (u, z, h) => roof(u * pod.width(z), z, h);
-        if (w0 > 25 && w1 > 25) {
-          r.strip(band, snow, 0.03, 0.18, a + 6, a + 9, gap + 5, 4);
-          r.strip(band, snow, 0.03, 0.18, a + 12, a + 13.5, gap + 5, 4);
-          r.strip(band, alloy, -0.34, -0.29, a + 4, b - 6, gap + 8.5);
-          r.exchanger(roof, -w * 0.32, w * 0.14, a + 14, mid - 3, gap + 9, 10);
-        }
+      const w0 = pod.width(a),
+        w1 = pod.width(b);
+      const band: Surface = (u, z, h) => roof(u * pod.width(z), z, h);
+      if (w0 > 25 && w1 > 25) {
+        r.strip(band, snow, 0.03, 0.18, a + 6, a + 9, gap + 5, 4);
+        r.strip(band, snow, 0.03, 0.18, a + 12, a + 13.5, gap + 5, 4);
+        r.strip(band, alloy, -0.34, -0.29, a + 4, b - 6, gap + 8.5);
+        r.exchanger(roof, -w * 0.32, w * 0.14, a + 14, mid - 3, gap + 9, 10);
       }
-    }
-    if (titan) {
-      // The five raised bastions on each side get separate heat sinks,
-      // pinstripes, open access ways, and a return below the keel.
-      for (let i = 0; i < 5; i++) {
-        const a = -346 + i * 120;
-        const w = Math.min(pod.width(a), pod.width(a + 90));
-        r.exchanger(roof, -0.14 * w, w * 0.35, a + 17, a + 76, 36.8, 13);
-        r.panel(roof, alloy, w * 0.17, w * 0.37, a + 13, a + 93, 33.4, 30);
-        r.strip(roof, blue, w * 0.21, w * 0.33, a + 18, a + 75, 33.8, 4);
-        for (let j = 0; j < 3; j++) r.strip(roof, snow, w * 0.21, w * 0.33, a + 24 + j * 5, a + 26 + j * 5, 34, 3);
-      }
-      const lower: Surface = (u, z, h) => [
-        side * (116 - (13 * (z + 236)) / 293 + u),
-        -127 - (3 * (z + 236)) / 293 - h,
-        z,
-      ];
-      for (let i = 0; i < 4; i++) r.exchanger(lower, 0, 18, -230 + i * 70, -171 + i * 70, 1.5, 10);
     }
   }
 }
@@ -734,7 +843,8 @@ export function allianceRefit(id: string, ship: BuiltShip, k: RefitKit): boolean
     default: {
       const plan = apexPlan(id);
       if (!plan) return false;
-      capitalDrawings(relief, plan, id);
+      if (id === 'alliance_titan') titanDrawings(relief, plan);
+      else capitalDrawings(relief, plan);
     }
   }
   relief.emit(

@@ -303,18 +303,32 @@ describe('Alliance line hulls', () => {
     }
   });
 
-  it('the Titan carries five separated forebodies ahead of its ventral outriggers', () => {
+  it('the Titan has a single leading blade and two lower keels with nine distinct cross-frames', () => {
     const { group, lengthUnits: L } = buildAllianceTitan();
     group.updateMatrixWorld(true);
-    const hits = (x: number) => new THREE.Raycaster(new THREE.Vector3(x * L, L, .28 * L), new THREE.Vector3(0, -1, 0))
-      .intersectObjects(group.children).length;
-    expect(hits(0)).toBeGreaterThan(0);
-    for (const side of [-1, 1]) {
-      expect(hits(side * .09)).toBe(0);
-      expect(hits(side * .121)).toBeGreaterThan(0);
-      expect(hits(side * .16)).toBe(0);
-      expect(hits(side * .197)).toBeGreaterThan(0);
+    const hits = (x: number, z: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x * L, L, z * L), new THREE.Vector3(0, -1, 0))
+        .intersectObjects(group.children);
+    for (const sign of [-1, 1]) {
+      // Look down into each slot ahead of the armoured stern. Both sides
+      // of the opening must still be present, at different heights.
+      for (const [z, gap, keel] of [[-0.085, .062, .104], [0, .059, .092], [.112, .053, .083], [.203, .048, .074]]) {
+        expect(hits(0, z)[0].point.y / L).toBeGreaterThan(.045);
+        expect(hits(sign * gap, z)).toHaveLength(0);
+        expect(hits(sign * keel, z)[0].point.y / L).toBeLessThan(0);
+      }
+      expect(hits(sign * .065, .357)).toHaveLength(0);
     }
+    expect(hits(0, .433)[0].point.y / L).toBeGreaterThan(.032);
+    // From below the white straps are the first surface across the core.
+    let frames = 0, inside = false;
+    for (let i = -425; i <= 345; i += 2) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(0, -L, i * L / 1000), new THREE.Vector3(0, 1, 0));
+      const strap = ray.intersectObjects(group.children)[0]?.object.name === 'hull';
+      if (strap && !inside) ++frames;
+      inside = strap;
+    }
+    expect(frames).toBe(9);
   });
 
   // Orthographic plan and side silhouette measurements at multiple stations
@@ -372,8 +386,11 @@ describe('Alliance line hulls', () => {
     expect(dark(black)).toBeGreaterThan(dark(omaha));
     expect(black.group.name).not.toBe(omaha.group.name);
     const normalized=(ship: BuiltShip)=>size(ship).divideScalar(ship.lengthUnits);
-    expect(normalized(titan).x).toBeGreaterThan(normalized(omaha).x*1.25);
-    expect(normalized(titan).y).toBeGreaterThan(normalized(omaha).y*1.25);
+    // The longer Titan tapers more than Omaha but has a taller citadel.
+    expect(normalized(titan).x).toBeLessThan(normalized(omaha).x * .9);
+    expect(normalized(titan).y).toBeGreaterThan(normalized(omaha).y);
+    expect(normalized(titan).y).toBeLessThan(.225);
+    expect(profile(titan)[0]).toBeGreaterThan(profile(titan)[10] * 4);
     expect(normalized(aegis).x).toBeGreaterThan(normalized(valkyrie).x*1.25);
     // The command hull concentrates its beam aft; the NOVA hull keeps its split prow.
     expect(profile(aegis)[0]).toBeGreaterThan(profile(aegis)[12]*5);
