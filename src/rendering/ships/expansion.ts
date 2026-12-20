@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BuiltShip } from './types';
 import { buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildPastCycleCruiser, buildPastCycleDreadnought } from './auHumanity';
-import { buildAllianceCruiser, buildAllianceDreadnought } from './humanLine';
+import { buildLineCruiser, buildLineDreadnought } from './humanLine';
 import { at, merge, rot, taperedBox, zCylinder } from '../geometry';
 import { armourBlock, loft, type LoftStation } from './loft';
 
@@ -208,7 +208,7 @@ export const buildExileArk = (): BuiltShip => styleBuilt(buildPastCycleDreadnoug
   { hull: 0x46546a, trim: 0xa095bb, engine: 0xb1a2ff, lengthM: 2600, capital: true, family: 'exile' });
 export const buildExileRaider = (): BuiltShip => styleBuilt(buildPastCycleCruiser(),
   { hull: 0x526c78, trim: 0xb7aecf, engine: 0xaaa8ff, lengthM: 730, capital: false, family: 'exile' });
-export const buildCompactSiege = (): BuiltShip => styleBuilt(buildAllianceDreadnought(),
+export const buildCompactSiege = (): BuiltShip => styleBuilt(buildLineDreadnought(8.88),
   { hull: 0x715643, trim: 0xbf8751, engine: 0xffa25e, lengthM: 1120, capital: true, family: 'compact' });
-export const buildCompactGunship = (): BuiltShip => styleBuilt(buildAllianceCruiser(),
+export const buildCompactGunship = (): BuiltShip => styleBuilt(buildLineCruiser(5.2),
   { hull: 0x645348, trim: 0xc29259, engine: 0xffb06c, lengthM: 260, capital: false, family: 'compact' });

@@ -46,11 +46,12 @@ const ribAt = (ribs: readonly Rib[], z: number): Rib => {
 
 export interface Builder {
   L: number;
+  lineProfile?: boolean;
   grain: number;
   parts: Parts;
   add: (layer: Layer, ...gs: THREE.BufferGeometry[]) => void;
   /** A row of small lit ports between two points, each lying along the row. */
-  ports: (from: THREE.Vector3, to: THREE.Vector3, count: number) => void;
+  ports: (from: THREE.Vector3, to: THREE.Vector3, count: number, flush?: 'flank' | 'belly') => void;
 }
 
 /**
@@ -58,23 +59,36 @@ export interface Builder {
  * hull is given a finer grain, so its ports and gun houses stay the size of ports and gun houses and there are
  * more of them. That, with the plating, is what tells a ship's size.
  */
-function builder(L: number, grain = 1): Builder {
+function builder(L: number, grain = 1, lineProfile = false): Builder {
   const parts = newParts();
   const add = (layer: Layer, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
-  const ports = (from: THREE.Vector3, to: THREE.Vector3, count: number): void => {
+  const ports: Builder['ports'] = (from, to, count, flush) => {
     const yaw = Math.atan2(to.x - from.x, to.z - from.z), n = Math.round(count / grain);
     for (let i = 0; i < n; i++) {
       const p = from.clone().lerp(to, (i + 0.5) / n);
+      if (lineProfile && flush) {
+        // Windows are flush panes, with no hidden backs or sides. Spend
+        // those triangles on the outer silhouette instead. The shorter
+        // rows on the belly face down, the others out along their flank.
+        const pane = new THREE.PlaneGeometry(0.0075 * grain, 0.0042 * grain);
+        if (flush === 'belly') pane.rotateX(Math.PI / 2).rotateY(yaw + Math.PI / 2);
+        else pane.rotateY(yaw + Math.sign(p.x * Math.cos(yaw)) * Math.PI / 2);
+        add('windows', pane.translate(p.x, p.y, p.z));
+        continue;
+      }
       add('windows', at(new THREE.BoxGeometry(0.0022 * Math.sqrt(grain), 0.0042 * grain, 0.0075 * grain).rotateY(yaw), p.x, p.y, p.z));
     }
   };
-  return { L, grain, parts, add, ports };
+  return { L, grain, parts, add, ports, lineProfile };
 }
 
 /** A drive: a dark bell and a lit disc in it, the exhaust at `node` (shares of the length). */
 function drive(b: Builder, node: THREE.Vector3, r: number): THREE.Vector3 {
   b.add('hullDark', at(zCylinder(r * 1.25, r, 0.05, 12, true), node.x, node.y, node.z + 0.032));
-  b.add('engine', at(zCylinder(r * 0.86, r * 0.75, 0.008, 12), node.x, node.y, node.z + 0.005));
+  if (b.lineProfile) {
+    // The bell already supplies the side walls. Only its luminous face is exposed.
+    b.add('engine', at(new THREE.CircleGeometry(r * 0.86, 12).rotateY(Math.PI), node.x, node.y, node.z + 0.001));
+  } else b.add('engine', at(zCylinder(r * 0.86, r * 0.75, 0.008, 12), node.x, node.y, node.z + 0.005));
   return node.clone().multiplyScalar(b.L);
 }
 
@@ -90,11 +104,22 @@ function sideHull(b: Builder, c: Cant, inner: number, ribs: readonly Rib[], fit?
 }
 
 /** A diagonal flash on a side hull's outer face: a thin strip from one station to another, falling or rising between them. */
-function flash(c: Cant, ribs: readonly Rib[], z0: number, y0: number, z1: number, y1: number, height: number): THREE.BufferGeometry {
+function flash(c: Cant, ribs: readonly Rib[], z0: number, y0: number, z1: number, y1: number, height: number, flush = false): THREE.BufferGeometry {
   const stations: LoftStation[] = [];
   for (let i = 0; i <= 2; i++) {
     const z = z0 + (z1 - z0) * i / 2;
     stations.push({ z, w: 0.0016, x: c.side * (ribAt(ribs, z)[1] + 0.0006), top: height / 2, bottom: height / 2, y: c.y0 + y0 + (y1 - y0) * i / 2 });
+  }
+  if (flush) {
+    // Paint lies on the outside of the armour. No hidden side faces.
+    const strip = new THREE.BufferGeometry();
+    const points = stations.flatMap(({ x = 0, y = 0, z }) =>
+      [x + c.side * 0.0016, y - height / 2, z, x + c.side * 0.0016, y + height / 2, z]);
+    strip.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    const indices = [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5];
+    strip.setIndex(c.side < 0 ? indices.reverse() : indices);
+    strip.computeVertexNormals();
+    return strip;
   }
   return loft(stations, { section: 'chamfer', chamfer: 0.1 });
 }
@@ -109,13 +134,122 @@ export interface LineLivery {
 const ALLIANCE: LineLivery = { palette: 'alliance', glow: 0x4fb8ff, cerberus: false };
 const CERBERUS: LineLivery = { palette: 'cerberus', glow: 0xffb060, cerberus: true };
 
+/** Atlas line ships. Station dimensions are thousandths of the catalogue
+ * length, mirrored about the centreline. Each rail has a changing section,
+ * so its corner bevel follows the sweep of the original cheek or keel. */
+type RailStation = [z: number, x: number, y: number, halfWidth: number, halfHeight: number];
+function rails(b: Builder, side: number) {
+  // Flat inboard face against the carrier plate, raked exposed edge.
+  // Four edges instead of eight keep the line hulls within
+  // their original geometry budgets, even on the broadest fairings.
+  return (layer: Layer, ...profile: RailStation[]) => {
+    const points: number[] = [], faces: number[] = [];
+    profile.sort((a, b) => a[0] - b[0]);
+    for (const [z, x, y, w, h] of profile) {
+      const start = points.length / 3;
+      for (const [u, v] of [[-1, -1], [1, -1], [0.63, 1], [-1, 1]]) {
+        points.push(side * (x + u * w) / 1000, (y + v * h) / 1000, z / 1000);
+      }
+      if (!start) continue;
+      for (let j = 0; j < 4; j++) {
+        const a = start + j, next = start + (j + 1) % 4;
+        faces.push(a - 4, next - 4, a, next - 4, next, a);
+      }
+    }
+    const end = points.length / 3 - 4;
+    for (let j = 1; j < 3; j++) faces.push(0, j + 1, j, end, end + j, end + j + 1);
+    if (side < 0) faces.reverse();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    g.setIndex(faces);
+    const plate = g.toNonIndexed();
+    plate.computeVertexNormals();
+    b.add(layer, plate);
+  };
+}
+
+/** York. The two outriggers carry the ship's weight low and aft. Tapered
+ * inner shoes stop short of the drive pods, exposing dark structural webs. */
+function york(b: Builder) {
+  for (const side of [-1, 1]) {
+    const rail = rails(b, side);
+    // The recessed gallery under each flank runs into the prow, leaving
+    // the fine tips of the twin upper rails free of the side armour.
+    rail('hullDark', [348, 43, -11, 5, 2], [204, 51, -15, 12, 7],
+      [-55, 76, -31, 23, 11], [-318, 91, -36, 29, 10], [-438, 88, -37, 15, 6]);
+    rail('hull', [428, 35, -9, 2, 2], [394, 39, -10, 3, 3], [262, 49, -20, 9, 5],
+      [-48, 72, -40, 17, 7], [-198, 84, -44, 18, 6], [-302, 88, -43, 12, 4]);
+    rail('accent', [206, 55, -29, 3, 1], [-72, 73, -47, 8, 1.4], [-186, 83, -50, 6, 1.4]);
+    // A raised inboard rim makes the exposed drive slot readable in plan.
+    rail('hull', [-237, 66, -3, 5, 4], [-323, 62, -2, 17, 14],
+      [-403, 64, -6, 11, 15], [-479, 64, -9, 10, 11]);
+    rail('accent', [-310, 70, 12, 4, 1], [-370, 66, 11, 6, 1.4], [-435, 63, 6, 3, 1]);
+    rail('hullDark', [-322, 87, -4, 4, 5], [-405, 83, -8, 6, 9], [-469, 77, -10, 6, 11]);
+    rail('hull', [-326, 122, -15, 6, 5], [-416, 126, -14, 8, 10], [-466, 129, -19, 5, 8]);
+    // Faceted command cheeks frame a dark clerestory above the long spine.
+    rail('hullDark', [189, 19, 25, 3, 7], [114, 25, 22, 8, 9],
+      [-36, 29, 20, 7, 9], [-145, 31, 19, 4, 5]);
+    rail('hull', [196, 21, 28, 3, 3], [130, 29, 30, 6, 4],
+      [-53, 33, 28, 5, 3], [-139, 33, 22, 3, 2]);
+  }
+  // Support the aerial over the dorsal grille.
+  b.add('hullDark', at(new THREE.BoxGeometry(0.007, 0.016, 0.017), 0, 0.048, -0.12));
+}
+
+/** Kilimanjaro. Two deep keel shoes, undercut at each end, hang below
+ * the dorsal blade. The upper and lower drives have independent fairings. */
+function kilimanjaro(b: Builder) {
+  for (const side of [-1, 1]) {
+    const rail = rails(b, side);
+    // The forward cap frames a dark, inset sensor band. An embedded
+    // centre strip turns the deck overhang into a pair of trailing blades.
+    rail('hullDark', [442, 9, 41, 6, 7], [429, 11, 43, 11, 11], [400, 16, 48, 12, 13]);
+    rail('hull', [449, 6, 46, 3, 3], [436, 12, 51, 10, 6],
+      [391, 16, 65, 14, 9], [310, 21, 68, 9, 5]);
+    rail('accent', [438, 18, 47, 1.5, 3], [403, 28, 54, 2, 6], [387, 29, 58, 2, 4]);
+    b.add('windows', at(new THREE.BoxGeometry(0.007, 0.002, 0.002), side * 0.009, 0.041, 0.442));
+    rail('hull', [-224, 42, 61, 3, 8], [-290, 43, 57, 8, 18],
+      [-383, 39, 59, 8, 16], [-449, 34, 66, 5, 9], [-484, 27, 78, 3, 3]);
+    rail('accent', [-258, 48, 65, 1.4, 3], [-308, 51, 61, 1.3, 6],
+      [-398, 46, 56, 1.2, 3]);
+    rail('hull', [-317, 16, 41, 4, 6], [-369, 17, 31, 10, 8],
+      [-440, 20, 31, 7, 6], [-464, 20, 36, 3, 3]);
+    rail('accent', [-293, 29, 75, 13, 3], [-375, 27, 71, 12, 6], [-438, 24, 71, 9, 6]);
+    // An exposed dark footing beneath the four upper hull galleries.
+    rail('hullDark', [382, 27, 20, 4, 6], [236, 33, 19, 5, 7],
+      [-39, 39, 17, 6, 8], [-270, 41, 18, 5, 6]);
+    rail('hull', [323, 35, 15, 2, 2], [204, 40, 14, 4, 3],
+      [-157, 44, 10, 5, 4], [-294, 43, 16, 3, 3]);
+    // Split stern. The outboard spur closes over a recessed service channel
+    // while the drive aperture at the centre of the pod stays unobstructed.
+    rail('accent', [-267, 129, -11, 2, 3], [-327, 130, -14, 2, 5],
+      [-413, 125, -26, 1.5, 4], [-456, 120, -29, 1.5, 3]);
+    rail('hull', [-249, 125, -19, 6, 7], [-325, 123, -24, 9, 14],
+      [-408, 119, -26, 7, 14], [-476, 114, -24, 4, 10]);
+    rail('hullDark', [-238, 115, -9, 6, 3], [-342, 112, -9, 6, 5],
+      [-434, 106, -12, 5, 5]);
+    rail('hull', [320, 72, -20, 5, 3], [94, 93, -41, 20, 7],
+      [-83, 101, -56, 23, 7], [-241, 98, -59, 22, 8],
+      [-336, 96, -54, 17, 6], [-432, 90, -44, 10, 4]);
+    rail('accent', [170, 93, -40, 4, 2], [-90, 108, -63, 7, 2],
+      [-222, 105, -67, 6, 1.5], [-321, 102, -61, 2, 1]);
+    // A slanted inboard cheek joins the pale nose of each keel to the
+    // middle hull. Leave a shadow gap above it beneath the bridge.
+    rail('hullDark', [361, 59, -11, 5, 3], [250, 53, -10, 10, 9],
+      [73, 55, -8, 10, 11], [-184, 58, -8, 9, 11]);
+    rail('hull', [388, 64, -13, 4, 3], [255, 61, -7, 7, 6],
+      [142, 57, -6, 6, 6], [58, 56, -8, 4, 3]);
+  }
+}
+
 /**
  * The cruiser of the line (the references' York class, 707 m in them). A dart: a pointed bow, the side hulls
  * widening aft to the drives at their ends, a low superstructure on the spine that steps up to a tail block, two
  * gun rails ahead of the bow, glazed galleries along the side hulls' backs.
  */
-export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): BuiltShip {
-  const b = builder(L);
+export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkProfile = false): BuiltShip {
+  const b = builder(L, 1, yorkProfile);
+  if (yorkProfile) york(b);
   const { add } = b;
   // The spine, and the dark structure under it that shows in the seams and from below.
   add('hull', slab([
@@ -123,7 +257,9 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
     { z: 0.36, w: 0.016, top: 0.012, bottom: 0.018, y: -0.008 }, { z: 0.405, w: 0.004, top: 0.004, bottom: 0.008, y: -0.012 },
   ]));
   add('hullDark', slab([
-    { z: -0.455, w: 0.058, top: 0.004, bottom: 0.022, y: -0.022 }, { z: -0.1, w: 0.06, top: 0.004, bottom: 0.024, y: -0.022 }, { z: 0.24, w: 0.04, top: 0.004, bottom: 0.014, y: -0.02 },
+    { z: -0.455, w: yorkProfile ? 0.024 : 0.058, top: 0.004, bottom: 0.022, y: -0.022 },
+    ...(yorkProfile ? [{ z: -0.326, w: 0.06, top: 0.004, bottom: 0.023, y: -0.022 }] : []),
+    { z: -0.1, w: 0.06, top: 0.004, bottom: 0.024, y: -0.022 }, { z: 0.24, w: 0.04, top: 0.004, bottom: 0.014, y: -0.02 },
     { z: 0.34, w: 0.02, top: 0.003, bottom: 0.008, y: -0.018 },
   ], 0.2));
   // The underside: two plates of pale armour along the keel structure, a lit bay between them, ventral lights.
@@ -156,13 +292,19 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
     add('accent', at(new THREE.BoxGeometry(0.0016, 0.014, 0.03), side * 0.0252, 0.04, 0.09));
     add('hull', at(slab([{ z: -0.47, w: 0.0025, top: 0.03, bottom: 0.0, y: 0.06 }, { z: -0.4, w: 0.0025, top: 0.012, bottom: 0.0, y: 0.06 }, { z: -0.36, w: 0.002, top: 0.002, bottom: 0.0, y: 0.06 }], 0.2), side * 0.02, 0, 0));
     b.ports(new THREE.Vector3(side * 0.0262, 0.036, 0.14), new THREE.Vector3(side * 0.0262, 0.036, 0.0), 6);
-    b.ports(new THREE.Vector3(side * 0.0292, 0.044, -0.34), new THREE.Vector3(side * 0.0292, 0.044, -0.44), 4);
+    b.ports(new THREE.Vector3(side * 0.0292, 0.044, -0.34), new THREE.Vector3(side * 0.0292, 0.044, -0.44), 4, 'flank');
     // The side hull.
     const c: Cant = { side, x0: 0.038, y0: -0.006, angle: 0.23 };
     const ribs: Rib[] = [
       [0.385, 0.045, 0.005, 0.007], [0.25, 0.068, 0.01, 0.012], [0.05, 0.1, 0.014, 0.016], [-0.15, 0.124, 0.017, 0.019], [-0.3, 0.134, 0.018, 0.02],
       [-0.42, 0.134, 0.018, 0.02], [-0.468, 0.124, 0.015, 0.018],
     ];
+    if (yorkProfile) {
+      // The dorsal fairing ends ahead of the engines. A real gap between
+      // spine and pod remains visible when the detail meshes fall away.
+      ribs.splice(-2, 2, [-0.345, 0.134, 0.018, 0.02], [-0.37, 0.104, 0.012, 0.018],
+        [-0.394, 0.061, 0.008, 0.014]);
+    }
     sideHull(b, c, 0.038, ribs, (place, sign) => {
       // A glazed gallery down the hull's back, toward its outer edge, and a blister inboard of it.
       const gallery: LoftStation[] = [];
@@ -185,11 +327,11 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
         place('hullDark', slab([{ z: -0.47, w: 0.003, top: 0.04, bottom: 0, x: sign * 0.128, y: c.y0 + 0.016 }, { z: -0.4, w: 0.003, top: 0.02, bottom: 0, x: sign * 0.128, y: c.y0 + 0.016 }, { z: -0.33, w: 0.002, top: 0.002, bottom: 0, x: sign * 0.128, y: c.y0 + 0.016 }], 0.2));
       }
     });
-    add('accent', tip(flash(c, ribs, 0.2, -0.002, -0.02, -0.004, 0.008), c));
-    add('accent', tip(flash(c, ribs, -0.2, -0.004, -0.34, -0.004, 0.007), c));
+    add('accent', tip(flash(c, ribs, 0.2, -0.002, -0.02, -0.004, 0.008, b.lineProfile), c));
+    add('accent', tip(flash(c, ribs, -0.2, -0.004, -0.34, -0.004, 0.007, b.lineProfile), c));
     const flank = (z: number, y: number): THREE.Vector3 => tipPoint([side * (ribAt(ribs, z)[1] + 0.0012), c.y0 + y, z], c);
     b.ports(flank(0.24, 0.004), flank(-0.02, 0.006), 10);
-    b.ports(flank(-0.04, -0.008), flank(-0.34, -0.008), 10);
+    b.ports(flank(-0.04, -0.008), flank(-0.34, -0.008), 10, 'flank');
   }
   if (livery.cerberus) for (const side of [-1, 1]) {
     // Low swept strike vanes: a detached-looking dark channel bounded by an orange seam.
@@ -219,6 +361,7 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
  * Optional configuration for derivatives of the line dreadnought, including the rail ship.
  */
 export interface CapitalFit {
+  kilimanjaroProfile?: boolean;
   /** The smallest things' size against the 888 m dreadnought's (see `builder`). */
   grain?: number;
   /** The keel hulls' breadth and depth against the dreadnought's. */
@@ -263,7 +406,8 @@ export function turret(b: Pick<Builder, 'add'>, x: number, y: number, z: number,
  * the main gun in it; the drives in stepped blocks at the stern, high and low.
  */
 export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, fit: CapitalFit = {}): BuiltShip {
-  const b = builder(L, fit.grain ?? 1);
+  const b = builder(L, fit.grain ?? 1, fit.kilimanjaroProfile);
+  if (fit.kilimanjaroProfile) kilimanjaro(b);
   const { add } = b;
   const g = b.grain, beam = fit.beam ?? 1, depth = fit.depth ?? 1;
   const drives = fit.drives ?? { high: 1, low: 1 };
@@ -331,7 +475,7 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
     const under = (z: number): number => (z < -0.1 ? -0.046 - 0.006 * (z + 0.43) / 0.33 : -0.052 + 0.022 * (z + 0.1) / 0.36);
     for (const [from, to, w] of [[-0.4, -0.25, 0.034], [-0.21, -0.02, 0.036], [0.02, 0.24, 0.028]] as const) {
       add('hull', slab([{ z: from, w, top: 0.002, bottom: 0.004, y: under(from) }, { z: to, w: w * 0.9, top: 0.002, bottom: 0.004, y: under(to) }], 0.3));
-      for (const side of [-1, 1]) b.ports(new THREE.Vector3(side * (w + 0.008), under(from) - 0.0016, from + 0.01), new THREE.Vector3(side * (w * 0.9 + 0.008), under(to) - 0.0016, to - 0.01), 3);
+      for (const side of [-1, 1]) b.ports(new THREE.Vector3(side * (w + 0.008), under(from) - 0.0016, from + 0.01), new THREE.Vector3(side * (w * 0.9 + 0.008), under(to) - 0.0016, to - 0.01), 3, 'belly');
     }
     add('windows', at(new THREE.BoxGeometry(0.04, 0.002, 0.012), 0, under(-0.23) - 0.0012, -0.23));
     add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.012, 0.0016), 0, under(0.1) - 0.012, 0.1));
@@ -347,7 +491,7 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
     add('accent', at(new THREE.BoxGeometry(0.0016, 0.02, 0.026), side * 0.0312, 0.052, 0.375));
     add('accent', at(new THREE.BoxGeometry(0.0016, 0.007, 0.2).rotateX(0.05), side * (fit.belt ? 0.0558 : 0.0432), 0.05, -0.04));
     b.ports(new THREE.Vector3(side * (fit.belt ? 0.0562 : 0.0452), 0.062, -0.24), new THREE.Vector3(side * (fit.belt ? 0.0522 : 0.0412), 0.062, 0.09), 16);
-    b.ports(new THREE.Vector3(side * 0.0402, 0.03, 0.12), new THREE.Vector3(side * 0.0318, 0.03, 0.38), 10);
+    b.ports(new THREE.Vector3(side * 0.0402, 0.03, 0.12), new THREE.Vector3(side * 0.0318, 0.03, 0.38), 10, 'flank');
     // The keel hull.
     const inner = 0.06;
     const c: Cant = { side, x0: inner, y0: -0.012, angle: 0.17 };
@@ -388,12 +532,12 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
         place('hullDark', new THREE.CylinderGeometry(0.0012, 0.0012, 0.012, 6).rotateZ(Math.PI / 2).translate(sign * (x + 0.005), c.y0 + 0.015, z));
       }
     });
-    add('accent', tip(flash(c, ribs, 0.26, 0.004, -0.04, -0.022 * depth, 0.016), c));
-    add('accent', tip(flash(c, ribs, -0.22, -0.01 * depth, -0.38, -0.026 * depth, 0.015), c));
+    add('accent', tip(flash(c, ribs, 0.26, 0.004, -0.04, -0.022 * depth, 0.016, b.lineProfile), c));
+    add('accent', tip(flash(c, ribs, -0.22, -0.01 * depth, -0.38, -0.026 * depth, 0.015, b.lineProfile), c));
     const flank = (z: number, y: number): THREE.Vector3 => tipPoint([side * (ribAt(ribs, z)[1] + 0.0012), c.y0 + y, z], c);
-    b.ports(flank(0.3, 0.007), flank(0.0, 0.007), 10);
-    b.ports(flank(-0.04, 0.007), flank(-0.38, 0.007), 12);
-    b.ports(flank(-0.06, -0.027 * depth), flank(-0.2, -0.029 * depth), 6);
+    b.ports(flank(0.3, 0.007), flank(0.0, 0.007), 10, 'flank');
+    b.ports(flank(-0.04, 0.007), flank(-0.38, 0.007), 12, 'flank');
+    b.ports(flank(-0.06, -0.027 * depth), flank(-0.2, -0.029 * depth), 6, 'flank');
     // Drives: high under the deck's after blade, low in the keel's blocks.
     const highs = drives.high === 1 ? [0.026] : [0.014, 0.037], highW = drives.high === 1 ? 0.02 : 0.0105, highR = drives.high === 1 ? 0.015 : 0.009;
     for (const x of highs) {
@@ -437,8 +581,8 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
   return built;
 }
 
-export const buildAllianceCruiser = (): BuiltShip => buildLineCruiser(5.2);
-export const buildAllianceDreadnought = (): BuiltShip => buildLineDreadnought(8.88);
+export const buildAllianceCruiser = (): BuiltShip => buildLineCruiser(5.2, ALLIANCE, true);
+export const buildAllianceDreadnought = (): BuiltShip => buildLineDreadnought(8.88, ALLIANCE, { kilimanjaroProfile: true });
 /** The Cerberus cruiser of the war: the references show the Alliance cruiser's hull in white, black and orange, with dark strakes and fins added. */
 export const buildCerberusCruiser = (): BuiltShip => buildLineCruiser(5.6, CERBERUS);
 /** Cerberus dreadnought. An original Black Fleet extension of the cruiser conversion seen in the atlas. */
