@@ -330,10 +330,10 @@ describe('a hull drawn with damage', () => {
       if (!mesh.isMesh) return;
       const material = mesh.material as THREE.Material;
       if (!isPlating(material)) { expect(before.has(material)).toBe(true); return; }
-      // Not the fleet's material; drawn from both sides (the far plating is seen through a hole).
+      // Not the fleet's material; drawn from both sides to cover fins and thin lips.
       expect(before.has(material)).toBe(false);
       expect(material.side).toBe(THREE.DoubleSide);
-      expect(material.customProgramCacheKey()).toMatch(/^hull-damage-2(\|plating-1)?$/);
+      expect(material.customProgramCacheKey()).toMatch(/^hull-damage-3(\|plating-1)?$/);
     });
     // Two programs for every damaged hull in the fleet, whatever their number: plated armour, and the rest.
     expect(new Set(damage.materials.map((m) => m.customProgramCacheKey())).size).toBeLessThanOrEqual(2);

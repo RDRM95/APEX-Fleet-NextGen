@@ -131,21 +131,27 @@ export class FragmentBatch {
 
   begin(): void { this.used = 0; }
 
-  push(matrix: THREE.Matrix4): void {
+  push(matrix: THREE.Matrix4, tint?: THREE.Color): void {
     if (this.used >= this.capacity) {
       const old = this.mesh;
       const next = this.build(this.capacity * 2);
       (next.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
+      if (old.instanceColor) {
+        next.setColorAt(0, new THREE.Color());
+        (next.instanceColor!.array as Float32Array).set(old.instanceColor.array as Float32Array);
+      }
       this.parent.remove(old);
       old.dispose();
       this.mesh = next;
     }
+    if (tint) this.mesh.setColorAt(this.used, tint);
     this.mesh.setMatrixAt(this.used++, matrix);
   }
 
   commit(): void {
     this.mesh.count = this.used;
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   /** The instance buffers only: geometry and material are shared and belong to the owner. */

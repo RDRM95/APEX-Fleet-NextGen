@@ -3,26 +3,11 @@ import { PLATING_KEY, applyPlating, platingOf } from './plating';
 import { applySurface } from './finish';
 
 /**
- * Damage drawn on a hull, by the hull's own shader.
- *
- * A ship's model is five merged meshes (plating, dark plating, trim, drives, windows). Until now the only thing a
- * model could do when it was hurt was change colour, and the only thing it could do when it died was come apart
- * into those five meshes, each flying its own way: a kit of parts, not a ship breaking. Nothing here needs more
- * geometry or a physics engine. A hull's materials are given a few uniforms that say where it has been opened, and
- * the fragment shader leaves those places out:
- *
- *   wounds    holes where rounds have struck (up to `MAX_WOUNDS`), ragged, each with a rim of plating that glows
- *             while it is hot and is scorched for good, in the hull's own frame so they stay where they were made;
- *   cuts      up to two ragged planes that everything on one side of is left out: a hull torn into sections is the
- *             same model drawn once for each section, each keeping its own side, with the torn edges glowing;
- *   burn      a ball inside which nothing is left: a warhead that has gone off in the hull, growing;
- *   crumble   the plating going, patch by patch, until none is left: how a wreck ends, in place of vanishing.
- *
- * Through any opening the far side of the hull is seen from inside, dark, lit only by what is burning in there.
- *
- * Every material of one hull shares one set of uniforms (`HullDamage.uniforms`), so the hull is opened once however
- * many meshes it is drawn with. A patched material compiles to one extra shader program for each kind of base
- * material, whatever the number of hulls.
+ * Hull-space damage shared by plating, close fittings, articulated armour
+ * and their wreck sections. Scars perturb the surface normal, roughness and
+ * emissive response. A surviving hull always writes solid depth. Only an
+ * actual separation plane can remove a fragment, with the section sealed
+ * by the fracture geometry in wrecks.ts.
  */
 export const MAX_WOUNDS = 8;
 
@@ -46,19 +31,20 @@ export interface HullDamageUniforms {
   uCutRough: { value: number };
   uCutEdge: { value: number };
   uCutHeat: { value: number };
-  /** The ball that has burnt through: where, and how wide; and how hot its edge is. */
+  /** Heat front expanding from a catastrophic internal failure. */
   uBurn: { value: THREE.Vector4 };
   uBurnHeat: { value: number };
-  /** How much of the plating has crumbled away, 0 to 1. */
+  /** Final cooling and carbonisation, 0 to 1. */
   uCrumble: { value: number };
   /** How scorched the whole hull is, 0 to 1. */
   uChar: { value: number };
-  /** Light inside the hull, seen through openings, 0 and up. */
+  /** Residual heat under damaged panels. */
   uInner: { value: number };
   /** Features of the hull's raggedness for each unit of its length: set from the hull's size. */
   uGrain: { value: number };
   /** How far the hull's own lights (windows, drives, seams) have gone out, 0 to 1: a wreck has none. */
   uDead: { value: number };
+  uOrganic: { value: number };
 }
 
 export interface HullDamage {
@@ -69,7 +55,7 @@ export interface HullDamage {
   maxWound: number;
 }
 
-export function createHullDamage(lengthUnits: number): HullDamage {
+export function createHullDamage(lengthUnits: number, organic = false): HullDamage {
   return {
     materials: [],
     maxWound: lengthUnits * 0.16,
@@ -80,8 +66,8 @@ export function createHullDamage(lengthUnits: number): HullDamage {
       uWoundWay: { value: Array.from({ length: MAX_WOUNDS }, () => new THREE.Vector4(0, 0, 1, 0)) },
       uCutA: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCutB: { value: new THREE.Vector4(0, 0, 0, 0) },
-      uCutRough: { value: lengthUnits * 0.06 },
-      uCutEdge: { value: lengthUnits * 0.035 },
+      uCutRough: { value: lengthUnits * 0.01 },
+      uCutEdge: { value: lengthUnits * 0.018 },
       uCutHeat: { value: 0 },
       uBurn: { value: new THREE.Vector4(0, 0, 0, 0) },
       uBurnHeat: { value: 0 },
@@ -91,6 +77,7 @@ export function createHullDamage(lengthUnits: number): HullDamage {
       // About fourteen teeth along the hull's length, whatever its size.
       uGrain: { value: 14 / Math.max(0.05, lengthUnits) },
       uDead: { value: 0 },
+      uOrganic: { value: organic ? 1 : 0 },
     },
   };
 }
@@ -103,7 +90,7 @@ export function copyHullDamage(from: HullDamage, to: HullDamage): void {
   a.uWoundWay.value.forEach((w, i) => b.uWoundWay.value[i].copy(w));
   b.uBurn.value.copy(a.uBurn.value); b.uBurnHeat.value = a.uBurnHeat.value;
   b.uChar.value = a.uChar.value; b.uInner.value = a.uInner.value; b.uCrumble.value = a.uCrumble.value;
-  b.uDead.value = a.uDead.value;
+  b.uDead.value = a.uDead.value; b.uOrganic.value = a.uOrganic.value;
   to.maxWound = from.maxWound;
   b.uCutRough.value = a.uCutRough.value; b.uCutEdge.value = a.uCutEdge.value; b.uCutHeat.value = a.uCutHeat.value; b.uGrain.value = a.uGrain.value;
 }
@@ -128,6 +115,7 @@ uniform float uChar;
 uniform float uInner;
 uniform float uGrain;
 uniform float uDead;
+uniform float uOrganic;
 varying vec3 vHullPos;
 float hdHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float hdNoise(vec3 x) {
@@ -148,74 +136,102 @@ float hdCut(vec4 cut, float n) {
 }
 `;
 
-/** Decides what is left of the fragment and how hot and how scorched it is: `hdGlow` and `hdChar` for the two blocks below. */
+// Keep the procedural grain fixed to the ship under every camera and LOD.
+// Broad scorching stays cheap. Only material close to a scar receives the
+// higher frequency metal striations and subsurface fissures.
 const OPEN = /* glsl */`
 float hdGlow = 0.0;
 float hdChar = 0.0;
+float hdRelief = 0.0;
+float hdMetal = 0.0;
 {
-  // Two scales of raggedness: teeth, and the grain of the metal on them.
-  float n = hdNoise(vHullPos * uGrain) * 0.7 + hdNoise(vHullPos * uGrain * 3.7) * 0.3;
-  // Scorching is not a coat of paint: it lies in patches and streaks, more of them as the hull is hurt more.
-  float soot = hdNoise(vHullPos * uGrain * vec3(0.9, 0.9, 0.33) + 5.1) * 0.6 + n * 0.4;
-  hdChar = smoothstep(1.0 - uChar * 1.15, 1.08 - uChar * 0.75, soot) * min(1.0, 0.5 + uChar);
+  vec3 p = vHullPos * uGrain;
+  float n = hdNoise(p) * 0.7 + hdNoise(p * 3.7) * 0.3;
+  float soot = hdNoise(p * vec3(0.9, 0.9, 0.33) + 5.1) * 0.6 + n * 0.4;
+  hdChar = smoothstep(1.0 - uChar * 1.02, 1.08 - uChar * 0.62, soot) * min(1.0, 0.5 + uChar);
   float edge = max(hdCut(uCutA, n), hdCut(uCutB, n));
-  hdGlow = edge * uCutHeat;
-  hdChar = max(hdChar, edge * 0.9);
+  float exposed = edge;
+  float heat = edge * uCutHeat;
+  float lip = 0.0;
   if (uBurn.w > 0.0) {
-    float d = length(vHullPos - uBurn.xyz) - uBurn.w * (0.78 + 0.44 * n);
-    if (d < 0.0) discard;
-    float near = 1.0 - smoothstep(0.0, uBurn.w * 0.3 + uCutEdge, d);
-    hdGlow = max(hdGlow, near * uBurnHeat);
-    hdChar = max(hdChar, 1.0 - smoothstep(0.0, uBurn.w * 0.8 + uCutEdge * 2.0, d));
+    float d = length(vHullPos - uBurn.xyz) / max(uBurn.w, 0.00001) + (n - 0.5) * 0.46;
+    float front = 1.0 - smoothstep(0.0, 0.28, abs(d - 0.89));
+    float bed = 1.0 - smoothstep(0.75, 1.15, d);
+    heat = max(heat, uBurnHeat * (0.32 * bed + 0.52 * front));
+    exposed = max(exposed, bed);
+    hdChar = max(hdChar, 1.0 - smoothstep(1.05, 1.52, d));
   }
   for (int i = 0; i < ${MAX_WOUNDS}; i++) {
     vec4 w = uWounds[i];
     if (w.w <= 0.0) continue;
-    // The hole is drawn out along the blow's path: a little back from where it struck, and on as far as it ploughed.
     vec3 rel = vHullPos - w.xyz;
     vec4 way = uWoundWay[i];
-    rel -= way.xyz * clamp(dot(rel, way.xyz), -0.25 * way.w, way.w);
-    float d = length(rel);
-    float hole = w.w * (0.42 + 0.56 * n);
-    if (d < hole) discard;
-    hdGlow = max(hdGlow, (1.0 - smoothstep(hole, hole + w.w * 0.75, d)) * uWoundHeat[i]);
-    hdChar = max(hdChar, (1.0 - smoothstep(w.w * 0.7, w.w * 2.6, d)) * 0.85);
+    // A shallow, tapered gouge, confined to the struck face. Its trailing
+    // end must not hollow out the opposite face of a slender ship.
+    float extent = min(way.w, 1.28 * w.w);
+    float along = clamp(dot(rel, way.xyz), -0.16 * extent, extent);
+    rel -= way.xyz * along;
+    float taper = 1.0 + 0.54 * max(0.0, along) / w.w;
+    float d = length(rel) * taper / w.w;
+    if (d > 2.1) continue;
+    d *= 1.20 + (n - 0.5) * 1.12;
+    float bed = 1.0 - smoothstep(0.21, 0.78, d);
+    float rim = 1.0 - smoothstep(0.015, 0.25, abs(d - 0.59));
+    lip = max(lip, rim);
+    heat = max(heat, (bed * 0.79 + rim * 0.43) * uWoundHeat[i]);
+    exposed = max(exposed, bed);
+    hdChar = max(hdChar, 1.0 - smoothstep(0.52, 1.86, d));
   }
-  if (uCrumble > 0.0) {
-    float flake = hdNoise(vHullPos * uGrain * 0.55 + 11.3) * 0.65 + n * 0.35;
-    if (flake < uCrumble) discard;
-    hdGlow = max(hdGlow, (1.0 - smoothstep(uCrumble, uCrumble + 0.06, flake)) * 0.6);
-    hdChar = max(hdChar, 1.0 - smoothstep(uCrumble, uCrumble + 0.3, flake));
+  hdChar = max(hdChar, max(edge * 0.91, uCrumble * 0.85));
+  if (exposed + lip > 0.001) {
+    vec3 grain = p * vec3(5.8, 8.1, 3.5);
+    float fleck = hdNoise(grain + 4.17);
+    float veins = hdNoise(grain * 0.55 + 1.8 * n);
+    float fissure = 1.0 - smoothstep(0.008, 0.066, abs(veins - 0.51));
+    float molten = smoothstep(0.29, 0.74, fleck) * smoothstep(0.32, 0.69, n);
+    float ridges = 0.5 + 0.5 * sin(16.0 * p.y + 10.0 * p.z + 4.0 * veins);
+    hdMetal = lip * (0.18 + 0.65 * fleck);
+    hdRelief = (0.34 * lip - exposed * (0.61 + 0.47 * fleck - 0.11 * ridges)) / uGrain;
+    float ember = min(1.0, uInner * 0.42) * exposed;
+    hdGlow = (heat * (0.07 + 1.05 * molten + 0.73 * fissure)
+      + ember * (0.09 + 0.8 * fissure + 0.33 * ridges * fleck)) * (1.0 - uCrumble);
+    hdGlow = clamp(hdGlow, 0.0, 1.12);
   }
 }
 `;
 
 const PAINT = /* glsl */`
-diffuseColor.rgb *= mix(1.0, 0.07, hdChar);
-// The inside of the hull: no paint, little light.
-if (!gl_FrontFacing) diffuseColor.rgb *= 0.16;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.009, 0.010) + hdMetal * vec3(0.21, 0.16, 0.12), hdChar);
+if (!gl_FrontFacing) diffuseColor.rgb *= 0.36;
 `;
 
-const LIGHT = /* glsl */`
-// Scorched plating has no lights of its own left; torn and molten edges have theirs.
-totalEmissiveRadiance *= (1.0 - hdChar) * (1.0 - uDead);
-totalEmissiveRadiance += mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.86, 0.62), hdGlow * hdGlow) * hdGlow * 3.2;
-if (!gl_FrontFacing) {
-  // What is seen through an opening is the hull's frames and deck edges, lit by whatever burns among them.
-  // Decks and frames stand out hot against plating that is only warm, and the fire among them is uneven.
-  vec3 cell = fract(vHullPos * uGrain * vec3(1.3, 2.6, 1.3));
-  float frames = max(step(0.86, cell.y), step(0.92, cell.z));
-  float fire = hdNoise(vHullPos * uGrain * 0.8 + 3.3);
-  totalEmissiveRadiance += mix(vec3(0.55, 0.07, 0.01), vec3(1.0, 0.42, 0.1), frames) * uInner * (0.05 + 0.22 * fire * fire + 0.85 * frames * (0.35 + 0.65 * fire));
+// Screen derivatives recover a gradient in the surface tangent plane without
+// requiring tangent attributes on any of the procedural meshes.
+const RELIEF = /* glsl */`
+{
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+  vec3 tx = cross(dy, normal), ty = cross(normal, dx);
+  float det = dot(dx, tx);
+  vec3 slope = (tx * dFdx(hdRelief) + ty * dFdy(hdRelief)) * sign(det) / max(1.0e-10, abs(det));
+  normal = normalize(normal - slope * min(0.40, 0.62 / max(0.001, length(slope))));
+  roughnessFactor = mix(roughnessFactor, 0.91 - hdMetal * 0.45, hdChar);
+  metalnessFactor *= 1.0 - 0.68 * hdChar;
 }
 `;
 
+const LIGHT = /* glsl */`
+totalEmissiveRadiance *= (1.0 - hdChar) * (1.0 - uDead);
+vec3 hdEmber = mix(vec3(1.0, 0.15, 0.014), vec3(0.99, 0.036, 0.009), uOrganic);
+vec3 hdHot = mix(vec3(1.0, 0.78, 0.45), vec3(1.0, 0.35, 0.14), uOrganic);
+totalEmissiveRadiance += mix(hdEmber, hdHot, smoothstep(0.48, 1.08, hdGlow)) * hdGlow * 2.45;
+`;
+
 /** The one program every patched material of a given base material compiles to. */
-const PROGRAM_KEY = 'hull-damage-2';
+const PROGRAM_KEY = 'hull-damage-3';
 
 /**
  * Give a material the hull's damage. The material must be this hull's own (a clone): its shader is changed and it
- * is drawn from both sides, so that the far plating is there to be seen through an opening.
+ * is drawn from both sides to cover thin fins and armour panels.
  */
 export function patchHullMaterial<T extends THREE.Material>(material: T, damage: HullDamage): T {
   material.side = THREE.DoubleSide;
@@ -239,7 +255,8 @@ export function patchHullMaterial<T extends THREE.Material>(material: T, damage:
       .replace('#include <common>', `#include <common>\n${DECLARE}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${OPEN}`);
     if (fragment.includes('#include <color_fragment>')) fragment = fragment.replace('#include <color_fragment>', `#include <color_fragment>\n${PAINT}`);
-    // A material with no emission of its own (an unlit one) is opened and scorched but does not glow.
+    fragment = fragment.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
+    // Unlit materials have no emission channel.
     if (fragment.includes('#include <emissivemap_fragment>')) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${LIGHT}`);
     shader.fragmentShader = fragment;
   };

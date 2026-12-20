@@ -1,3 +1,4 @@
+import { spallMaterial, tornFragments } from './spall';
 import { RAIL_STREAK, explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
@@ -44,6 +45,8 @@ interface Spark {
 
 /** A generic debris fragment, drawn through an instanced batch of its shape. */
 interface Fragment {
+  span: number;
+  stretch: number;
   shape: number;
   pos: THREE.Vector3;
   rotation: THREE.Euler;
@@ -151,11 +154,11 @@ export class EffectsSystem {
   // Missiles (instanced points).
   private readonly missileMesh: THREE.InstancedMesh;
 
-  /** Loose plating: a plate, a torn shard and a length of frame. Thin: what a hull sheds is its skin and its ribs, not blocks. */
-  private readonly debrisGeo = [new THREE.BoxGeometry(1, 0.07, 1.5), new THREE.TetrahedronGeometry(0.8).scale(1.2, 0.16, 0.9), new THREE.BoxGeometry(0.13, 0.13, 2.6)];
+  private readonly debrisGeo = tornFragments();
+  private readonly debrisTint = new THREE.Color();
   private readonly pieceBox = new THREE.Box3();
   private readonly pieceCentre = new THREE.Vector3();
-  private readonly debrisMat = new THREE.MeshStandardMaterial({ color: 0x4a4d54, metalness: 0.7, roughness: 0.5, emissive: 0x5a1a04, emissiveIntensity: 0.8, side: THREE.DoubleSide });
+  private readonly debrisMat = spallMaterial();
   private readonly fragmentBatches = this.debrisGeo.map(geometry => new FragmentBatch(geometry, this.debrisMat, this.group));
   private readonly fragmentDummy = new THREE.Object3D();
   private readonly sprayOut = new THREE.Vector3();
@@ -229,12 +232,12 @@ export class EffectsSystem {
       // large impact cloud as a direct HADES/NOVA penetration.
       const size=Math.min(1.6,.24+Math.sqrt(total)*.016);
       this.spark(pos,new THREE.Vector3(),.13,size*.4,size*1.1,
-        barrierDamage>hullDamage?this.blueTex:this.fireTex,
-        barrierDamage>hullDamage?0x86c7ff:0xe8a876);
+        hullDamage <= 0 ? this.blueTex:this.fireTex,
+        hullDamage <= 0 ? 0x86c7ff:0xe8a876);
       return;
     }
     const size = impactSize(total);
-    if (barrierDamage > hullDamage && barrierDamage > 3) {
+    if (hullDamage <= 0 && barrierDamage > 0) {
       this.spark(pos, new THREE.Vector3(), 0.2, size * 0.6, size * 1.4, this.blueTex, 0x9fd0ff);
     } else if (total > 0) {
       const tex = damageType === 'reaper_beam' ? this.redTex : this.fireTex;
@@ -269,7 +272,8 @@ export class EffectsSystem {
   /** A piece of loose plating, drawn with the other fragments. */
   private shard(position: THREE.Vector3, velocity: THREE.Vector3, size: number, life: number): void {
     if (this.fragments.length >= MAX_FRAGMENTS) return;
-    this.fragments.push({ shape: this.fragments.length % this.debrisGeo.length, scale: size, pos: position.clone(), rotation: new THREE.Euler(this.rng.next() * 6, this.rng.next() * 6, 0), vel: velocity.clone(),
+    const stretch = 0.65 + this.rng.next() * 0.87;
+    this.fragments.push({ shape: this.rng.int(0, this.debrisGeo.length), span: life, stretch, scale: size * (0.5 + this.rng.next() * 0.4), pos: position.clone(), rotation: new THREE.Euler(this.rng.next() * 6, this.rng.next() * 6, 0), vel: velocity.clone(),
       spin: new THREE.Vector3(this.rng.gaussian(0, 2.5), this.rng.gaussian(0, 2.5), this.rng.gaussian(0, 2.5)), life });
   }
 
@@ -706,9 +710,11 @@ export class EffectsSystem {
     for (const f of this.fragments) {
       dummy.position.copy(f.pos);
       dummy.rotation.copy(f.rotation);
-      dummy.scale.setScalar(f.scale);
+      dummy.scale.set(f.scale / f.stretch, f.scale, f.scale * f.stretch);
+      const heat = Math.exp(-1.65 * (f.span - f.life));
+      this.debrisTint.setRGB(0.62 + 0.38 * heat, 0.63 - heat * 0.26, 0.67 - heat * 0.42);
       dummy.updateMatrix();
-      this.fragmentBatches[f.shape].push(dummy.matrix);
+      this.fragmentBatches[f.shape].push(dummy.matrix, this.debrisTint);
     }
     for (const batch of this.fragmentBatches) batch.commit();
   }
