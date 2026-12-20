@@ -574,6 +574,31 @@ export const WEAPONS: Record<string, WeaponDef> = {
 
   // ------------------------------------------------- PRIME/APEX AU WEAPONS
   // APEX-only dedicated Black Fleet weapons; never silently substituted for canon systems.
+  klendagon_rift: {
+    id: 'klendagon_rift',
+    name: 'Klendagon Rift projector (AU)',
+    kind: 'mass_accelerator',
+    damageType: 'kinetic',
+    // Single-target impact in the game's ordinary damage model. A clean
+    // strike spends the Sovereign's full 42,000 barrier pool first. The
+    // Rift has no KRONOS blast and no ARTEMIS through-line effect.
+    damage: 145000,
+    cooldown: 90,
+    range: 122,
+    projectileSpeed: 260,
+    accuracy: 0.93,
+    penetration: 2.8,
+    heat: 88,
+    magazine: 3,
+    antiSmall: false,
+    antiCapital: true,
+    arc: 8,
+    provenance: {
+      value: 'The recovered core remembers the mass field that cut the Great Rift. Each discharge burns away one of three surviving field imprints.',
+      provenance: 'AU_MODIFIED',
+      note: 'Fictional Cerberus technology for the Destroy timeline. All figures are gameplay estimates.',
+    },
+  },
   cerberus_hades_spinal: {
     id: 'cerberus_hades_spinal',
     name: 'HADES spinal internal penetrator (APEX)',

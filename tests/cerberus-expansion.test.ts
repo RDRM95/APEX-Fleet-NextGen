@@ -53,8 +53,8 @@ function target(classId: string): ShipState {
 const effective = (weaponId: string) => applyRulesToWeapon(WEAPONS[weaponId], 'cerberus', SHIP_CLASSES.cerberus_cruiser, getPreset('canon_me3'), WEAPONS);
 
 describe('the catalogue', () => {
-  it('holds the five classes and six weapons, merged into the main tables', () => {
-    expect(Object.keys(CERBERUS_EXPANSION_SHIPS).sort()).toEqual([...SHIPS].sort());
+  it('merges five regular classes, the Klendagon prototype and six expansion weapons', () => {
+    expect(Object.keys(CERBERUS_EXPANSION_SHIPS).sort()).toEqual([...SHIPS, 'cerberus_klendagon'].sort());
     expect(Object.keys(CERBERUS_EXPANSION_WEAPONS).sort()).toEqual([...GUNS].sort());
     for (const id of SHIPS) { expect(SHIP_CLASSES[id]).toBe(CERBERUS_EXPANSION_SHIPS[id]); expect(SHIP_CLASSES[id].id).toBe(id); expect(SHIP_CLASSES[id].faction).toBe('cerberus'); }
     for (const id of GUNS) { expect(WEAPONS[id]).toBe(CERBERUS_EXPANSION_WEAPONS[id]); expect(WEAPONS[id].id).toBe(id); }

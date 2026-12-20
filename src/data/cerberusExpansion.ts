@@ -373,4 +373,43 @@ export const CERBERUS_EXPANSION_SHIPS: Record<string, ShipClassDef> = {
     description:
       'Orbital torpedo battery. Four cells of heavy station torpedoes, each good for three; two overload tubes; two sentry turrets against fighters and two rapid light turrets. It cannot move and has no heavy gun: a squadron that shoots its torpedoes down, or stays beyond their 42 km, has little to fear from it.',
   },
+  // The Destroy branch of the Illusive Man's story. Only one assembly
+  // survived the retrieval. The simulation admits one across both sides.
+  cerberus_klendagon: {
+    id: 'cerberus_klendagon',
+    name: 'Project Klendagon',
+    shortName: 'Klendagon',
+    faction: 'cerberus',
+    role: 'dreadnought',
+    designProvenance: au(
+      'Cerberus black project. In this alternate history the Illusive Man chooses Destroy. He orders his fleet to retrace the shot that carved the Great Rift on Klendagon.',
+      'The Great Rift and the derelict Reaper inspired this story. The recovered field core, its Cerberus carrier and this choice by the Illusive Man are original AU inventions.',
+    ),
+    lengthM: fig(4800, 'Twin Cerberus hulls cradle an artefact almost as long as the Alliance Titan.'),
+    hull: fig(36500, 'Two narrow hulls and an exposed central cavity leave less structure than a Titan.'),
+    armour: fig(240),
+    barriers: fig(26500),
+    barrierRegen: fig(105),
+    maxSpeed: fig(0.28),
+    acceleration: fig(0.025),
+    turnRate: fig(1.1, 'The entire carrier must turn to align the Rift.'),
+    sensorRange: fig(166),
+    signature: 5.2,
+    ecm: 0.21,
+    crewQuality: 1.36,
+    hardpoints: [
+      { weaponId: 'klendagon_rift', offset: [0, 0, 2300], facing: 0, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [564, 145, -1100], facing: 90, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [564, 145, -670], facing: 90, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [564, 145, -150], facing: 90, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [-564, 145, -1100], facing: -90, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [-564, 145, -670], facing: -90, count: 1 },
+      { weaponId: 'cerberus_turret_battery', offset: [-564, 145, -150], facing: -90, count: 1 },
+      { weaponId: 'gardian', offset: [420, 170, 420], facing: 90, count: 4 },
+      { weaponId: 'gardian', offset: [-420, 170, 420], facing: -90, count: 4 },
+    ],
+    pointValue: 9600,
+    description:
+      'In this AU the Illusive Man becomes obsessed with destroying the Reapers. His search beyond Klendagon recovers one ancient field core. Cerberus suspends it between two ships. A direct hit can kill a shielded Sovereign. Three charges remain, and the crew needs escorts through each long recharge.',
+  },
 };
