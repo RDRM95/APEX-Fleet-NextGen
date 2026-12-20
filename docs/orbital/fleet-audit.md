@@ -12,8 +12,8 @@ This checks fidelity to the authored models. It cannot judge resemblance to conc
 | Alliance | Alliance frigate | 170 | 10354 | 0.69% | 0.57% | 2.61% |
 | Alliance | SSV Normandy SR-1 — candidate reconstruction | 170 | 10572 | 0.48% | 0.21% | 0.58% |
 | Alliance | Normandy SR-2 (Thanix-armed frigate) | 216 | 6560 | 0.28% | 0.00% | 0.51% |
-| Alliance | Alliance cruiser | 520 | 6914 | 0.52% | 1.36% | 0.64% |
-| Alliance | Kilimanjaro-class dreadnought | 888 | 12632 | 0.45% | 0.55% | 1.35% |
+| Alliance | Alliance cruiser | 520 | 6914 | 0.69% | 1.41% | 0.61% |
+| Alliance | Kilimanjaro-class dreadnought | 888 | 12632 | 0.60% | 0.36% | 1.68% |
 | Alliance | SSV Omaha — super-dreadnought (AU) | 1800 | 12654 | 0.91% | 0.47% | 0.64% |
 | Alliance | Aegis-pattern command dreadnought (Apex AU) | 1650 | 10492 | 0.79% | 0.62% | 0.30% |
 | Alliance | SSV Normandy Valkyrie — NOVA dreadnought (AU) | 2020 | 9916 | 0.87% | 0.38% | 0.26% |

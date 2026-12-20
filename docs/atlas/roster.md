@@ -1,6 +1,6 @@
 # Atlas ship inventory
 
-Across 108 classes, 68 base hulls have different triangle data, 40 more have revised close fittings alone and 0 retain their geometry. All catalogue lengths match Build 8.
+Across 108 classes, 70 base hulls have different triangle data, 38 more have revised close fittings alone and 0 retain their geometry. All catalogue lengths match Build 8.
 
 The check compares visible triangle positions in ship space, including the neutral pose of articulated parts. A small attachment change or reordered triangles also counts. A material change alone does not. The last column is added only when the camera draws close details. The fleet renderer uses several levels of detail, so these counts cannot predict frame rate.
 
@@ -12,8 +12,8 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `alliance_frigate` | 170 | Fittings | 736 | 736 | 10354 |
 | `alliance_normandy_sr1` | 170 | Fittings | 748 | 748 | 10572 |
 | `alliance_frigate_thanix` | 216 | Fittings | 1752 | 1752 | 6560 |
-| `alliance_cruiser` | 520 | Fittings | 2496 | 2496 | 6914 |
-| `alliance_dreadnought` | 888 | Fittings | 3232 | 3232 | 12632 |
+| `alliance_cruiser` | 520 | Hull | 2496 | 2516 | 6914 |
+| `alliance_dreadnought` | 888 | Hull | 3232 | 2860 | 12632 |
 | `alliance_omaha` | 1800 | Hull | 5856 | 3436 | 12654 |
 | `alliance_aegis_command` | 1650 | Hull | 5484 | 3416 | 10492 |
 | `alliance_valkyrie` | 2020 | Hull | 6016 | 3496 | 9916 |
