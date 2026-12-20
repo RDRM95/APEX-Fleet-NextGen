@@ -1,3 +1,4 @@
+import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
 import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, type Flight } from './fighterFlight';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
@@ -6,6 +7,7 @@ import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
 import { add, addScaled, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { FACTIONS, type FactionDoctrine } from '@/data/factions';
+import { isMassEffectFaction } from '@/data/types';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { RuleSet } from '@/timelines/rules';
 import { armourReduction, hitProbability, throughArmour } from './damage';
@@ -866,6 +868,7 @@ export function shipDecision(ctx: AiContext, ship: ShipState, fleet: FleetState)
 interface Station {
   reference: Vec3;
   bearing?: AttackBearing;
+  leg?: ScreenLeg;
 }
 interface RoleStations {
   formation: FleetState['orders']['formation'];
@@ -1190,6 +1193,11 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
   const bearing = station?.bearing;
   if (bearing) position = swingStation(position, target.pos, bearing, swingAmount(dist, range));
+  const onStation = dist <= range && isMassEffectFaction(ship.faction);
+  if (onStation && ship.role === 'frigate' && station && bearing) {
+    const leg = station.leg ??= { target: '', side: 1 };
+    position = crossScreen(ship, target, position, bearing, leg, dist, range, ctx.time);
+  }
   ship.firingOffset = sub(position, slotPos);
   if (noRetreat) {
     // A station behind the enemy must not turn into a reverse thrust command
@@ -1200,7 +1208,12 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // A fleet that has just opened lets its screen go by degrees. Released all at once from the close order of the
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
   const released = noRetreat || fleet.openedAt === undefined ? 1 : Math.min(1, Math.max(0, (ctx.time - fleet.openedAt) / OPENING_RELEASE_SECONDS));
-  return { position, speedFraction: 1, face: combatFacing(ship, target, position, battery, aspect, dist), sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
+  const face = combatFacing(ship, target, position, battery, aspect, dist);
+  if (onStation && (ship.role === 'dreadnought' || ship.role === 'cruiser' || ship.role === 'carrier' || ship.role === 'reaper_capital')) {
+    const course = trimHeavyCourse(ship, position);
+    if (course !== position && (!noRetreat || dot(sub(course, ship.pos), sub(target.pos, ship.pos)) >= 0)) position = course;
+  }
+  return { position, speedFraction: 1, face, sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
 }
 
 /** World-space observations, altitude baselines and fighter waypoints expire
@@ -1210,6 +1223,7 @@ export function resetApproach(fleets: ReadonlyMap<string, FleetState>, ships: re
     fleet.decisionTimer = 0;
     fleet.enemyCentre = undefined;
     if (moved.has(fleet)) altitudeLanes.delete(fleet);
+    roleStations.delete(fleet);
   }
   for (const ship of ships) {
     // Keep staggered individual targeting timers, including in very large waves.
