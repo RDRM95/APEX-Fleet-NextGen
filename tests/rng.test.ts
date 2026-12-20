@@ -1,6 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { Rng } from '@/core/rng';
+import { describe, expect, it, vi } from 'vitest';
+import { Rng, freshSeed } from '@/core/rng';
 import { interceptPoint, v3 } from '@/core/vec3';
+
+describe('freshSeed', () => {
+  it('takes a new positive 31-bit value for each setup without advancing simulation randomness', () => {
+    const draws = [0, 0x80000000, 0xffffffff, 1];
+    const stream = new Rng(123);
+    const before = stream.getState();
+    vi.stubGlobal('crypto', { getRandomValues(word: Uint32Array) {
+      if (!draws.length) throw new Error('Unexpected random draw');
+      word[0] = draws.shift()!;
+      return word;
+    } });
+    try {
+      expect(freshSeed()).toBe(2147483647);
+      expect(freshSeed()).toBe(1);
+      expect(stream.getState()).toBe(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('Rng', () => {
   it('is deterministic for the same seed', () => {

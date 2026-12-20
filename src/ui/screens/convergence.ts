@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { freshSeed } from '@/core/rng';
 import { el, fmtNum, fmtTime } from '../dom';
 import { portrait } from '../portraits';
 import { createShipyard } from '../shipyard';
@@ -28,7 +29,10 @@ export function renderConvergence(app: App): HTMLElement {
     };
     return el('label', {}, [option.label, select]);
   });
-  const seed = el('input', { type: 'number', value: '42', min: 1, max: 2147483647, step: 1, required: true, 'data-option': 'seed' });
+  const seed = el('input', {
+    type: 'number', value: freshSeed(), min: 1, max: 2147483647, step: 1, required: true, 'data-option': 'seed',
+    title: 'A fresh number sets random events such as hit rolls and AI timing. Enter a previous seed to repeat those rolls under the same conditions.',
+  });
   let selected = PASSAGES.findIndex(p => p.faction === 'galactic_empire');
   let model = '';
   const rows = PASSAGES.map((p, i) => {

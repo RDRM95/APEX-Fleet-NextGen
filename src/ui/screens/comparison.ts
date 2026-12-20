@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { freshSeed } from '@/core/rng';
 import { el } from '../dom';
 import { SCENARIOS, defaultWorldState, getScenario, FLEET_SCALING_KEY } from '@/scenarios';
 import { compareBattles, type ComparisonReport } from '@/scenarios/comparison';
@@ -7,7 +8,7 @@ import { CANON_ME3 } from '@/timelines/presets';
 export function renderComparison(app: App, params?: { report?: ComparisonReport }): HTMLElement {
   let scenarioId = 'alliance_fleet_engagement';
   let timelineB = app.prefs.lastTimelineId === 'canon_me3' ? 'prime_apex' : app.prefs.lastTimelineId;
-  let seed = 7;
+  let seed = params?.report?.a.config.seed ?? freshSeed();
   let fixedFleets = true;
   let report: ComparisonReport | undefined = params?.report;
   let running = false;
@@ -38,11 +39,15 @@ export function renderComparison(app: App, params?: { report?: ComparisonReport 
         el('label', { class: 'field' }, ['Scenario', el('select', { onchange: (e: Event) => (scenarioId = (e.target as HTMLSelectElement).value) }, SCENARIOS.filter((s) => s.id !== 'custom').map((s) => el('option', { value: s.id, selected: s.id === scenarioId }, s.name)))]),
         el('label', { class: 'field' }, ['Side A', el('input', { type: 'text', value: 'Canon Mass Effect 3', disabled: true })]),
         el('label', { class: 'field' }, ['Side B (alternate timeline)', el('select', { onchange: (e: Event) => (timelineB = (e.target as HTMLSelectElement).value) }, app.allTimelines().filter((t) => t.id !== 'canon_me3').map((t) => el('option', { value: t.id, selected: t.id === timelineB }, t.name)))]),
-        el('label', { class: 'field' }, ['Seed', el('input', { type: 'number', value: seed, onchange: (e: Event) => (seed = Number((e.target as HTMLInputElement).value) || 0) })]),
+        el('label', { class: 'field' }, ['Seed', el('input', { type: 'number', value: seed, 'data-option': 'seed', disabled: running, onchange: (e: Event) => {
+          const field = e.target as HTMLInputElement;
+          seed = field.value === '' ? freshSeed() : field.valueAsNumber;
+          field.value = String(seed);
+        } })]),
         el('label', { class: 'field' }, ['Fleets', el('select', { onchange: (e: Event) => (fixedFleets = (e.target as HTMLSelectElement).value === 'fixed') }, [el('option', { value: 'fixed', selected: fixedFleets }, 'Identical fleets (technology only)'), el('option', { value: 'rules', selected: !fixedFleets }, 'Scale with timeline fleet strength')])]),
         el('button', { class: 'btn primary', 'data-action': 'run-comparison', disabled: running, onclick: run }, running ? 'Simulating…' : 'Run both battles'),
       ]),
-      el('p', { class: 'dim', style: { fontSize: '12px', marginTop: '8px' } }, 'Both battles use the same scenario, starting positions and random seed. With identical fleets, every difference in outcome is caused by the timeline’s technology, doctrine and strategic rules.'),
+      el('p', { class: 'dim', style: { fontSize: '12px', marginTop: '8px' } }, 'Both battles share a scenario, starting positions and a seed for random events. Clear the seed to draw a new one for both sides. Use identical fleets to isolate the effects of technology, doctrine and strategic rules.'),
     ]);
     body.append(controls);
     if (!report) {

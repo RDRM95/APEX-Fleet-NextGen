@@ -1,4 +1,5 @@
 import { CONVERGENCE, CONVERGENCE_RULES } from '@/scenarios/convergence';
+import { freshSeed } from '@/core/rng';
 import { missionLocation } from '@/rendering/locations';
 import type { App } from '../app';
 import { el } from '../dom';
@@ -12,7 +13,7 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
   if (!SCENARIOS.some((s) => s.id === scenarioId) || scenarioId === 'custom') scenarioId = 'battle_of_earth';
   let scenario = getScenario(scenarioId);
   let timelineId = scenario.id === CONVERGENCE ? CONVERGENCE_RULES : app.prefs.lastTimelineId;
-  let seed = Math.floor(Math.random() * 100000);
+  let seed = freshSeed();
   let worldState = defaultWorldState(scenario);
   let theatreLayout: 'three_dimensional' | 'legacy_plane' = 'three_dimensional';
 
@@ -190,9 +191,12 @@ export function renderBriefing(app: App, params?: { scenarioId?: string }): HTML
               el('option', { value: 'legacy_plane', selected: theatreLayout === 'legacy_plane' }, 'ORIGINAL — SAVED REPLAY LAYOUT'),
             ])]),
             ...worldStateControls,
-            el('label', { class: 'field' }, ['Random seed', el('input', { type: 'number', value: seed, onchange: (e: Event) => {
-              seed = Number((e.target as HTMLInputElement).value) || 0;
+            el('label', { class: 'field' }, ['Random seed', el('input', { type: 'number', value: seed, 'data-option': 'seed', onchange: (e: Event) => {
+              const field = e.target as HTMLInputElement;
+              seed = field.value === '' ? freshSeed() : field.valueAsNumber;
+              field.value = String(seed);
             } })]),
+            el('p', { class: 'dim' }, 'The seed sets random events such as hit rolls and AI timing. Clear it for a new number or enter one from a previous battle.'),
           ]),
           el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, 'ORDER OF BATTLE — ALLIED'), ...fleetSummary('A')]),
           el('div', { class: 'panel red' }, [el('div', { class: 'panel-title' }, 'ORDER OF BATTLE — HOSTILE'), ...fleetSummary('B')]),

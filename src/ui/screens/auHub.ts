@@ -1,4 +1,5 @@
 import type { App } from '../app';
+import { freshSeed } from '@/core/rng';
 import { el } from '../dom';
 import { FACTION_DEFAULTS } from './custom';
 import { isCrossoverFaction, type FactionId } from '@/data/types';
@@ -8,7 +9,7 @@ import { techFor, type RuleSet } from '@/timelines/rules';
 export function auBattleTemplate(rules: RuleSet, faction: FactionId = rules.preferredFaction ?? 'alliance'): CustomBattleInput {
   const fleet = FACTION_DEFAULTS[faction];
   return {
-    seed: 42, rulesId: rules.id, rosterMode: isCrossoverFaction(faction) ? 'multiverse' : 'mass_effect',
+    seed: freshSeed(), rulesId: rules.id, rosterMode: isCrossoverFaction(faction) ? 'multiverse' : 'mass_effect',
     environment: 'deep_space', startingDistanceKm: 90, maxDuration: 420,
     sideA: { faction, name: rules.family === 'human_au' || rules.family === 'hfy' ? rules.name : fleet.name, formation: fleet.formation, counts: { ...fleet.counts } },
     sideB: { faction: 'reaper', name: 'Reaper harvest force', formation: 'strike_wedge', counts: { reaper_capital: 4, reaper_destroyer: 8 } },

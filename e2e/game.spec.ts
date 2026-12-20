@@ -107,8 +107,19 @@ test.describe('Reaper War Simulator', () => {
   test('canon vs AU comparison runs and shows diverging outcomes', async ({ page }) => {
     await page.goto('/');
     await page.click('[data-menu="canon-vs-au-comparison"]');
+    const seed = page.locator('[data-option="seed"]');
+    await expect(seed).toHaveValue(/^[1-9]\d*$/);
+    await seed.fill('0');
+    await seed.blur();
+    await expect(seed).toHaveValue('0');
+    await seed.clear();
+    await seed.blur();
+    await expect(seed).toHaveValue(/^[1-9]\d*$/);
+    // Pin the original fixture for assertions about this particular pair of outcomes.
+    await seed.fill('7');
     await page.click('[data-action="run-comparison"]');
     await expect(page.locator('[data-action="watch-b"]')).toBeVisible({ timeout: 60_000 });
+    await expect(seed).toHaveValue('7');
     const table = await page.locator('.compare-table').innerText();
     expect(table).toContain('DEFEAT');
     expect(table).toContain('VICTORY');

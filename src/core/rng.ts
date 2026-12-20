@@ -1,3 +1,13 @@
+/** Draw once when setting up a new battle. All battle screens accept 1…2³¹−1. */
+export function freshSeed(): number {
+  const word = new Uint32Array(1);
+  let seed: number;
+  do {
+    seed = crypto.getRandomValues(word)[0] & 0x7fffffff;
+  } while (seed === 0);
+  return seed;
+}
+
 /**
  * Deterministic seeded pseudo-random generator (Mulberry32 + splitmix style
  * seeding). The entire simulation draws from instances of this class so that
