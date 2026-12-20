@@ -132,6 +132,7 @@ export class EffectsSystem {
   private readonly tracerMesh: THREE.InstancedMesh;
   private readonly tracerColour = new THREE.Color();
   private readonly tracerDummy = new THREE.Object3D();
+  private readonly tracerAxis = new THREE.Vector3();
 
   // Beams.
   private readonly beamPool: { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite }[] = [];
@@ -512,9 +513,9 @@ export class EffectsSystem {
   // --------------------------------------------------------- per-frame sync
 
   /** Update tracers from simulation projectiles (positions in km). */
-  setTracers(items: readonly { id?: number; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number): void {
+  setTracers(items: readonly { id?: number; prevPos?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number): void {
     let n = 0;
-    const dir = new THREE.Vector3();
+    const dir = this.tracerAxis;
     const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
     for(let i=0;i<items.length;i+=stride){
       const it=items[i];
@@ -523,9 +524,12 @@ export class EffectsSystem {
       if (n >= this.tracerMax) break;
       // A light cannon's rounds are drawn one in four, as tracer is loaded (see visualWeight.ts).
       if (!tracerShown(calibre, it.id ?? 0)) continue;
-      const px = (it.pos.x + it.vel.x * alpha * dt) * KM;
-      const py = (it.pos.y + it.vel.y * alpha * dt) * KM;
-      const pz = (it.pos.z + it.vel.z * alpha * dt) * KM;
+      // Match the hull interpolation interval. Extrapolating here drew
+      // fast slugs through a deck before the next collision tick.
+      const prev = it.prevPos ?? it.pos;
+      const px = (prev.x + (it.pos.x - prev.x) * alpha) * KM;
+      const py = (prev.y + (it.pos.y - prev.y) * alpha) * KM;
+      const pz = (prev.z + (it.pos.z - prev.z) * alpha) * KM;
       dir.set(it.vel.x, it.vel.y, it.vel.z);
       const speed = dir.length() * KM;
       dir.normalize();
@@ -540,13 +544,10 @@ export class EffectsSystem {
       const size = tracerSize(calibre);
       // A piercing round is drawn as a long lance of light: it is through the line before the eye has followed it.
       let len = Math.max(big ? 1.5 : 0.8, speed * 0.06) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
-      if (it.weapon?.pierce) {
-        // The lance trails the round and is never longer than the way the round has come: it does not reach back
-        // through the ship that fired it.
-        len = railStreak(len, speed, it.ttl, it.weapon);
-        this.tracerDummy.position.addScaledVector(dir, -len / 2);
-        this.tracerDummy.updateMatrix();
-      }
+      // Keep the tip on the simulated round, the entire wake behind it.
+      if (it.weapon && it.ttl !== undefined)
+        len = railStreak(len, speed, it.ttl + (it.prevPos ? (1 - alpha) * dt : 0), it.weapon);
+      this.tracerDummy.position.addScaledVector(dir, -len / 2);
       const w = size.width*superHeavy;
       this.tracerDummy.scale.set(w, w, len);
       this.tracerDummy.updateMatrix();
@@ -554,8 +555,13 @@ export class EffectsSystem {
       this.tracerMesh.setMatrixAt(n++, this.tracerDummy.matrix);
     }
     this.tracerMesh.count = n;
-    this.tracerMesh.instanceMatrix.needsUpdate = true;
-    if (this.tracerMesh.instanceColor) this.tracerMesh.instanceColor.needsUpdate = true;
+    if (!n) return;
+    for (const a of [this.tracerMesh.instanceMatrix, this.tracerMesh.instanceColor]) {
+      if (!a) continue;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, a.itemSize * n);
+      a.needsUpdate = true;
+    }
   }
 
   /**

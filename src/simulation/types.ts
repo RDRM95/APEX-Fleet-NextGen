@@ -98,6 +98,7 @@ export type Environment =
   | 'relay';
 
 export interface BattleConfig {
+  engagementRange?: 'standard' | 'extended' | 'deep';
   /** Absent for authored encounters, shorter approaches and legacy replays. */
   ftlApproach?: 'auto' | 'manual' | 'off';
   id: string;

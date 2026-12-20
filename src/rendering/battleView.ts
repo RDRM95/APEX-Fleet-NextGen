@@ -8,6 +8,7 @@ import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
 import { CONVERGENCE, EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } from '@/scenarios/convergence';
+import { KlendagonEffect } from './klendagonEffect';
 import { coalitionWing, ConvergenceArrival } from './convergenceArrival';
 import { frameJump, type Jump } from './arrivalCamera';
 import { EffectsSystem, type BeamLook } from './effects';
@@ -16,6 +17,8 @@ import { battleLocation } from './locations';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
+import { MoltenStreams } from './moltenStream';
+import { BARRIER_EFFICIENCY, isReaperStream } from '@/data/weapons';
 import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
 import { fleetThreshold, inspectSelection } from './fleetScale';
@@ -168,6 +171,11 @@ export class BattleView {
   readonly rig: CameraRig;
   readonly effects = new EffectsSystem();
   private arrivals?: ConvergenceArrival;
+  private klendagon?: KlendagonEffect;
+  private readonly molten = new MoltenStreams();
+  private readonly streamStart = new THREE.Vector3();
+  private readonly streamEnd = new THREE.Vector3();
+  private rosterSeen = 0;
   /** One plume material for each colour of drive, shared by every ship of it; and the clock their shiver runs by. */
   private readonly plumeMaterials = new Map<number, THREE.ShaderMaterial>();
   private readonly plumeClock = { seconds: 0 };
@@ -218,6 +226,10 @@ export class BattleView {
   private surfaceCasts = 0;
   private readonly surfaceRay = new THREE.Raycaster();
   private readonly surfaceHits: THREE.Intersection[] = [];
+  private readonly impactOrigin = new THREE.Vector3();
+  // Mid-distance instanced ships have no scene node. Keep lightweight,
+  // temporary attachment frames for the handful showing a barrier pulse.
+  private readonly fieldFrames = new Map<string, { node: THREE.Object3D; ship: ShipState; remaining: number }>();
   private readonly hullBoxes = new Map<string, HullBox>();
   /** Render-side chance (where a wound vents, which wound): never the simulation's. */
   private readonly fxRng = new Rng('view-fx');
@@ -252,6 +264,7 @@ export class BattleView {
   exposureDip = 0;
   private exposureRecovery = 1;
   /** Called when a staged death reaches its breakup (render units), so the explosion is heard when it is seen. */
+  onBeamContact?: (targetId: string, position: THREE.Vector3, shielded: boolean, damage: number) => void;
   onBreakup?: (role: string, position: THREE.Vector3) => void;
   /** Post-processing chain when bloom is on; the scene renders straight to the canvas otherwise. */
   private bloom?: BloomPipeline;
@@ -306,7 +319,7 @@ export class BattleView {
     // Camera-relative fill so hulls stay readable when viewed against the sun.
     this.fillLight = new THREE.DirectionalLight(0xb4ccff, FILL_LIGHT);
     this.scene.add(this.fillLight, this.fillLight.target);
-    this.scene.add(this.effects.group, this.instances.group, this.emitterLights.group);
+    this.scene.add(this.molten.mesh, this.effects.group, this.instances.group, this.emitterLights.group);
     const farGeom = new THREE.BufferGeometry();
     farGeom.setAttribute('position', new THREE.BufferAttribute(this.farPositions, 3).setUsage(THREE.DynamicDrawUsage));
     farGeom.setAttribute('color', new THREE.BufferAttribute(this.farColours, 3).setUsage(THREE.DynamicDrawUsage));
@@ -330,10 +343,15 @@ export class BattleView {
     this.sim = sim;
     for (const v of this.visuals.values()) { this.scene.remove(v.built.group); if (v.damage) disposeHullDamage(v.damage); }
     this.visuals.clear();
+    for (const f of this.fieldFrames.values()) f.node.removeFromParent();
+    this.fieldFrames.clear();
     this.instances.dispose();
     this.effects.clear();
     this.arrivals?.dispose();
+    this.klendagon?.dispose();
     this.arrivals = undefined;
+    this.klendagon = undefined;
+    this.rosterSeen = 0;
     this.eventQueue.length = 0;
     this.activeBeams.clear();
     this.beamDraw.length = 0;
@@ -462,13 +480,47 @@ export class BattleView {
 
     // Controlled ME-style turns: fighter banking, mild escort corrections,
     // and heavy Reapers/dreadnoughts staying essentially level.
-    const bank=turnBank(s,this.tmpA.x,this.tmpA.z);
+    const bank = turnBank(s, this.tmpA.x, this.tmpA.z, this.sim.time, alpha);
+    if (v.plume) v.plume.userData.bank = bank;
     // A Reaper holds its own roll and trim (attitude.ts): the same ones its batched copy is drawn at.
     const offset=attitudeOffset(s,this.sim.time,bank);
     if(offset)g.quaternion.multiply(offset);
   }
 
   // ------------------------------------------------------------- per frame
+
+  private placeField(node: THREE.Object3D, ship: ShipState): void {
+    const a = this.alpha;
+    node.position.set(ship.prevPos.x + (ship.pos.x - ship.prevPos.x) * a,
+      ship.prevPos.y + (ship.pos.y - ship.prevPos.y) * a, ship.prevPos.z + (ship.pos.z - ship.prevPos.z) * a).multiplyScalar(KM);
+    const h = this.tmpA.set(ship.prevHeading.x + (ship.heading.x - ship.prevHeading.x) * a,
+      ship.prevHeading.y + (ship.heading.y - ship.prevHeading.y) * a, ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * a).normalize();
+    hullAttitude(h, node.quaternion);
+    const offset = attitudeOffset(ship, this.sim.time, turnBank(ship, h.x, h.z, this.sim.time, a));
+    if (offset) node.quaternion.multiply(offset);
+  }
+
+  private fieldSource(ship: ShipState, visual?: ShipVisual): THREE.Object3D | undefined {
+    if (visual?.removed || ship.escaped) return;
+    if (visual?.built.group.visible) return visual.built.group;
+    const frame = this.fieldFrames.get(ship.id);
+    if (frame) { frame.remaining = 1; return frame.node; }
+    // Leave slots for in-focus ships when distant fleets trade hundreds of hits.
+    if (this.fieldFrames.size >= 20 || this.effects.barriers.activeCount >= 32) return;
+    const camera = this.rig.camera;
+    const p = this.sphere.center.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+    const length = ship.lengthKm * KM;
+    const focal = this.renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
+    if (length * focal < 9 * camera.position.distanceTo(p)) return;
+    this.sphere.radius = length;
+    if (!this.frustum.intersectsSphere(this.sphere)) return;
+    const node = new THREE.Object3D();
+    node.scale.copy(getShipTemplate(ship.classId).group.scale);
+    this.placeField(node, ship);
+    this.scene.add(node);
+    this.fieldFrames.set(ship.id, { node, ship, remaining: 1 });
+    return node;
+  }
 
   /** Whether a ship's target is alive and within 1.1 × the reach of its main battery (read-only on the simulation). */
   private reaperEngaged(ship: ShipState): boolean {
@@ -496,6 +548,23 @@ export class BattleView {
     this.alpha = alpha;
     this.plumeClock.seconds += dt;
     this.surfaceCasts = 0;
+    for (const [id, f] of this.fieldFrames) {
+      f.remaining -= dt;
+      if (f.remaining <= 0 || f.ship.escaped) {
+        f.node.removeFromParent();
+        this.fieldFrames.delete(id);
+      } else this.placeField(f.node, f.ship);
+    }
+    // Reinforcements append to the live roster. Check new arrivals before
+    // consuming events, even when interpolation skips the first frame.
+    while (!this.klendagon && this.rosterSeen < this.sim.ships.length) {
+      if (this.sim.ships[this.rosterSeen++].classId !== 'cerberus_klendagon') continue;
+      this.klendagon = new KlendagonEffect(this.rig.camera, !!this.settings.reducedFlash, (ship: ShipState) => {
+        const built = this.visuals.get(ship.id)?.built;
+        return built?.group.visible && built.muzzle ? built.group.localToWorld(built.muzzle.clone()) : undefined;
+      });
+      this.scene.add(this.klendagon.group);
+    }
     if (this.eventQueue.length) this.processEvents();
     this.activeBeams.refresh(this.sim.ships, this.sim.tick);
     // Cull against this frame's lens and position, even on the first frame of a cut.
@@ -694,6 +763,7 @@ export class BattleView {
       const ship = this.activeBeams.ships[i], w = this.activeBeams.mounts[i];
       const origin = w.beamStart, contact = w.beamEnd;
       if (!origin || !contact || !ship.alive || !(w.beamRemaining > 0)) continue;
+      if (ship.faction === 'reaper' && isReaperStream(w.def.id)) continue;
       const kind: BeamLook = w.def.kind === 'thanix' ? 'thanix' : w.def.id === 'collector_particle_beam' ? 'collector' : 'reaper_beam';
       const v = this.visuals.get(ship.id);
       // Eyes and narrow forward projectors use their model muzzle;
@@ -706,21 +776,30 @@ export class BattleView {
       // The simulation's beamEnd already tracks the selected rotating hull contact.
       // Do not silently force hits back to the centre of the target.
       const end = beam.end.set(contact.x * KM, contact.y * KM, contact.z * KM);
-      if (w.beamHit && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
-        const victim = this.visuals.get(t.id);
-        if (victim && !victim.removed) {
-          this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25);
-          this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
+      const response = BARRIER_EFFICIENCY[w.def.damageType] * w.def.barrierEfficiencyMultiplier;
+      const coupled = w.beamHit && t?.alive && t.barriers > 0 && response > 0;
+      if (coupled && t) {
+        const source = this.fieldSource(t, this.visuals.get(t.id));
+        if (source) {
+          // Keep contact on the moving outer envelope between pulses.
+          if (sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
+            const hit = this.effects.barriers.hit(t.id, t.classId, source, end, w.def.damage * 0.25, false, start);
+            if (hit) {
+              end.copy(hit);
+              this.onBeamContact?.(t.id, end, true, w.def.damage * 0.25);
+            }
+            this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
+          } else this.effects.barriers.surface(t.classId, source, end, start, end);
         }
       }
-      if (w.beamHit && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
-        // A beam on bare plating cuts it: a wound where it rests, widening while it stays, and a line of them where it is walked.
+      // Directed energy that bypasses a kinetic barrier still marks the hull.
+      if (w.beamHit && t && !coupled && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
         const victim = this.visuals.get(t.id);
         if (victim && !victim.removed && victim.built.group.visible) {
           this.nextBeamWoundAt.set(t.id, sim.time + 0.35);
-          // A beam bores in along its own line.
           this.woundAt(victim, end, w.def.damage * 0.35, 1, this.tmpD.copy(end).sub(start), 2.6);
           this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
+          this.onBeamContact?.(t.id, end, false, w.def.damage * 0.35);
         }
       }
       const intensity = w.def.id === 'oculus_beam' ? 0.055 :
@@ -734,7 +813,9 @@ export class BattleView {
     }
     beams.length = used;
     this.effects.setBeams(beams);
+    this.drawStreams(alpha);
     this.effects.setPointDefence(sim.flashes, KM);
+    this.klendagon?.update(this.sim, alpha);
     this.effects.update(dt);
     // The exposure comes back by itself after a flash has pulled it down: quickly at first, as an iris opens.
     if (this.exposureDip > 0) {
@@ -766,7 +847,7 @@ export class BattleView {
    */
   private ensureDamage(v: ShipVisual): HullDamage {
     if (v.damage) return v.damage;
-    const damage = createHullDamage(v.built.lengthUnits);
+    const damage = createHullDamage(v.built.lengthUnits, v.ship.faction === 'reaper');
     const seamMats: THREE.MeshStandardMaterial[] = [], emberMats: THREE.MeshStandardMaterial[] = [];
     const lightMats: { mat: THREE.MeshStandardMaterial; base: number }[] = [], driveMats: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
     const seen = new Set<THREE.Material>();
@@ -806,6 +887,7 @@ export class BattleView {
       for (const classId of wanted) {
         if (classes.has(classId)) continue;
         classes.add(classId);
+        this.effects.barriers.prewarm(classId);
         const built = instantiateShip(classId), own = createHullDamage(built.lengthUnits);
         finishHull(built.group);
         damageHull(built.group, own);
@@ -836,6 +918,58 @@ export class BattleView {
     v.damage!.uniforms.uHullInverse.value.copy(this.tmpM.compose(g.position, g.quaternion, this.unitScale)).invert();
   }
 
+  /** Each discharge follows simulation snapshots, including the loose tail
+   * after cutoff. Never aim at a new enemy or tether a missed shot to it. */
+  private drawStreams(alpha: number): void {
+    const { sim, molten, streamStart: start, streamEnd: end } = this;
+    const streams = sim.streams;
+    molten.begin(streams?.length ?? 0, sim.time - (1 - alpha) * SIM_DT, !!this.settings.reducedFlash);
+    if (streams) for (const pulse of streams) {
+      const ship = sim.getShip(pulse.shooterId);
+      const weapon = ship?.weapons[pulse.weaponIndex];
+      if (!ship || !weapon) continue;
+      const from = pulse.prevStart, at = pulse.start, last = pulse.prevEnd, tip = pulse.end;
+      const visual = !pulse.detached && ship.alive ? this.visuals.get(ship.id) : undefined;
+      if (visual?.built.group.visible && visual.built.muzzle) {
+        start.copy(visual.built.muzzle).applyMatrix4(visual.built.group.matrixWorld);
+      } else {
+        start.set(from.x + (at.x - from.x) * alpha, from.y + (at.y - from.y) * alpha,
+          from.z + (at.z - from.z) * alpha).multiplyScalar(KM);
+      }
+      // A new impact may be on a completely different hull. Never paint
+      // between it and the old contact, or create hit glows on misses.
+      if (pulse.hit) end.set(tip.x, tip.y, tip.z).multiplyScalar(KM);
+      else end.set(last.x + (tip.x - last.x) * alpha, last.y + (tip.y - last.y) * alpha,
+        last.z + (tip.z - last.z) * alpha).multiplyScalar(KM);
+      const target = pulse.hit ? sim.getShip(pulse.targetId) : undefined;
+      if (target && !target.escaped) {
+        const victim = this.visuals.get(target.id);
+        const amount = weapon.def.damage * .22;
+        if (target.barriers > 0) {
+          const field = this.fieldSource(target, victim);
+          if (field && sim.time >= (this.nextBeamShieldAt.get(target.id) ?? 0)) {
+            const hit = this.effects.barriers.hit(target.id, target.classId, field, end, amount, false, start);
+            if (hit) {
+              end.copy(hit);
+              this.onBeamContact?.(target.id, end, true, amount);
+            }
+            this.nextBeamShieldAt.set(target.id, sim.time + .22);
+          } else if (field) this.effects.barriers.surface(target.classId, field, end, start, end);
+        } else if (victim?.built.group.visible && !victim.removed &&
+          sim.time >= (this.nextBeamWoundAt.get(target.id) ?? 0)) {
+          this.nextBeamWoundAt.set(target.id, sim.time + .22);
+          this.woundAt(victim, end, amount, 1, this.tmpD.copy(end).sub(start), 2.2);
+          this.noteBlow(victim, 'kinetic', end, this.tmpD.copy(end).sub(start));
+          this.onBeamContact?.(target.id, end, false, amount);
+        }
+      }
+      const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
+      const width = ship.classId === 'reaper_ascendant' ? 1.75 : ship.role === 'reaper_capital' ? .92 : .39;
+      molten.add(start, end, own ? width * OWN_BEAM_IN_SIGHT : width, pulse.detached, pulse.hit);
+    }
+    molten.end();
+  }
+
   /**
    * The place on a hull's plating met by a ray, in the hull's own frame: from `origin` along `way` (both in that
    * frame). Undefined where the ray meets nothing, or when this frame has found enough places already.
@@ -852,7 +986,8 @@ export class BattleView {
         if (mesh.isMesh && !Array.isArray(mesh.material) && isPlating(mesh.material) && mesh.geometry?.getAttribute('position')) v.plating!.push(mesh);
       });
     }
-    this.surfaceRay.set(origin.clone().applyMatrix4(g.matrixWorld), way.clone().transformDirection(g.matrixWorld));
+    // Damage is kept in a rigid hull frame, including on an upscaled root.
+    this.surfaceRay.set(origin.clone().divide(g.scale).applyMatrix4(g.matrixWorld), way.clone().transformDirection(g.matrixWorld));
     const hits = this.surfaceHits;
     hits.length = 0;
     for (const mesh of v.plating) {
@@ -864,7 +999,7 @@ export class BattleView {
     if (!hits.length) return undefined;
     let nearest = hits[0];
     for (const hit of hits) if (hit.distance < nearest.distance) nearest = hit;
-    return g.worldToLocal(nearest.point.clone());
+    return g.worldToLocal(nearest.point.clone()).multiply(g.scale);
   }
 
   /**
@@ -887,7 +1022,7 @@ export class BattleView {
     if (ship.role === 'fighter' || hullDamage / ship.maxHull < WOUND_THRESHOLD || !v.built.group.visible) return;
     const damage = this.ensureDamage(v), length = v.built.lengthUnits, g = v.built.group;
     g.updateMatrixWorld(true);
-    const local = g.worldToLocal(this.tmpC.copy(world)).clone();
+    const local = g.worldToLocal(this.tmpC.copy(world)).multiply(g.scale).clone();
     // The simulation's contact is on its own measure of the hull: put the wound where the model's plating is, on
     // the line from there to the hull's axis.
     const axis = new THREE.Vector3(0, 0, THREE.MathUtils.clamp(local.z, -0.45 * length, 0.45 * length));
@@ -902,7 +1037,7 @@ export class BattleView {
   private noteBlow(v: ShipVisual, cause: DeathCause, world: THREE.Vector3, way: THREE.Vector3): void {
     const g = v.built.group, length = v.built.lengthUnits;
     g.updateMatrixWorld(true);
-    const at = g.worldToLocal(this.tmpC.copy(world));
+    const at = g.worldToLocal(this.tmpC.copy(world)).multiply(g.scale);
     const dir = this.tmpA.copy(way).applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize();
     v.blow = { cause, at: [at.x / length, at.y / length, at.z / length], dir: [dir.x, dir.y, dir.z], t: this.sim.time };
   }
@@ -1176,7 +1311,10 @@ export class BattleView {
             direction: new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).normalize()
           };
           const pov = this.rig.mode === 'gunnery' && ship.id === this.followId;
-          this.effects.muzzleFlash(pose.position, pose.direction, muzzleFlashSize(w.def.damage, pov), ship.faction === 'reaper');
+          if (e.weaponId === 'klendagon_rift' && this.klendagon) {
+            this.klendagon.fire(ship.id, pose.position, this.sim.getShip(e.targetId), e.t);
+            if (!this.settings.reducedFlash) this.rig.addShake(pov ? 0.18 : 0.06);
+          } else this.effects.muzzleFlash(pose.position, pose.direction, muzzleFlashSize(w.def.damage, pov), ship.faction === 'reaper');
           if (w.def.blast) {
             // A gun whose round carries a blast: the discharge is in the round's colour and is felt.
             this.effects.lanceDischarge(pose.position, pose.direction, muzzleFlashSize(w.def.damage, pov), tracerColour(w.def));
@@ -1190,7 +1328,9 @@ export class BattleView {
           const v = t ? this.visuals.get(t.id) : undefined;
           const pos = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM);
           // A nuclear warhead goes off against whatever stopped it: the barrier where one held, the plating where none did.
-          const shooter = e.weaponId ? this.sim.getShip(e.shipId) : undefined;
+          const shooter = this.sim.getShip(e.shipId);
+          const incoming = shooter ? this.impactOrigin.set(shooter.pos.x, shooter.pos.y, shooter.pos.z).multiplyScalar(KM) : undefined;
+          const field = t && e.barrierDamage > 0 ? this.fieldSource(t, v) : undefined;
           if (t && shooter?.weapons.some((w) => w.def.id === e.weaponId && w.def.warhead === 'nuclear')) {
             const centre = this.tmpB.set(t.pos.x * KM, t.pos.y * KM, t.pos.z * KM);
             const outward = pos.clone().sub(centre);
@@ -1198,7 +1338,10 @@ export class BattleView {
             const length = v?.built.lengthUnits ?? getShipTemplate(t.classId).lengthUnits;
             // A missile is reported at its own place, a kilometre off; the warhead is drawn at the surface it met.
             const surface = centre.clone().addScaledVector(outward.clone().normalize(), Math.min(outward.length(), length * 0.5));
-            if (v && e.barrierDamage > 3) this.effects.barriers.hit(t.id, t.classId, v.built.group, surface, e.barrierDamage * 3);
+            if (field) {
+              const contact = this.effects.barriers.hit(t.id, t.classId, field, surface, e.barrierDamage * 3, false, incoming);
+              if (contact && e.hullDamage <= 0) surface.copy(contact);
+            }
             if (v && !v.removed && e.hullDamage > 0) {
               this.woundAt(v, surface, e.hullDamage);
               this.noteBlow(v, 'nuclear', surface, this.tmpD.copy(outward).negate());
@@ -1208,10 +1351,12 @@ export class BattleView {
               this.hullAnchor(t.id), this.detonationDetail(surface, e.damage));
             break;
           }
-          if (v && e.barrierDamage > 3) this.effects.barriers.hit(t!.id, t!.classId, v.built.group, pos, e.barrierDamage);
+          const barrierContact = field && t ? this.effects.barriers.hit(t.id, t.classId, field, pos, e.barrierDamage, false, incoming) : undefined;
+          if (barrierContact && e.hullDamage <= 0) pos.copy(barrierContact);
+          if (e.weaponId === 'klendagon_rift') this.klendagon?.impact(pos, e.t, e.shipId);
           if (v && !v.removed && e.hullDamage > 0 && !e.glancing) {
             // The round has reached the plating: it leaves its mark, and if the hull dies of it, this is how.
-            const from = this.sim.getShip(e.shipId);
+            const from = shooter;
             const beam = e.damageType === 'reaper_beam' || e.damageType === 'thanix_stream' || e.damageType === 'laser';
             const way = from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : undefined;
             this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
@@ -1252,7 +1397,8 @@ export class BattleView {
         case 'barriers_down': {
           const ship = this.sim.getShip(e.shipId);
           const visual = ship ? this.visuals.get(ship.id) : undefined;
-          if (ship && visual) this.effects.barriers.hit(ship.id, ship.classId, visual.built.group, visual.built.group.position, 0, true);
+          const field = ship && this.fieldSource(ship, visual);
+          if (ship && field) this.effects.barriers.hit(ship.id, ship.classId, field, field.position, 0, true);
           break;
         }
         case 'missile_intercepted': {
@@ -1337,7 +1483,7 @@ export class BattleView {
     const heading = new THREE.Vector3(ship.prevHeading.x + (ship.heading.x - ship.prevHeading.x) * a, ship.prevHeading.y + (ship.heading.y - ship.prevHeading.y) * a,
       ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * a).normalize();
     return {
-      id: ship.id,
+      id: ship.id, role: ship.role,
       position: new THREE.Vector3(
         (ship.prevPos.x + (ship.pos.x - ship.prevPos.x) * a) * KM,
         (ship.prevPos.y + (ship.pos.y - ship.prevPos.y) * a) * KM,
@@ -1347,7 +1493,7 @@ export class BattleView {
       heading,
       size: v?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits,
       seat: this.rig.mode === 'cockpit' ? this.seatOf(ship) : seatFor(ship.role, ship.faction),
-      up: drawnUp(ship, heading, this.sim.time, new THREE.Vector3()),
+      up: drawnUp(ship, heading, this.sim.time, new THREE.Vector3(), a),
     };
   }
 
@@ -1644,6 +1790,8 @@ export class BattleView {
     this.bloom?.dispose();
     this.interior?.dispose();
     this.arrivals?.dispose();
+    this.klendagon?.dispose();
+    this.molten.dispose();
     this.effects.dispose();
     this.activeBeams.clear();
     this.beamDraw.length = 0;

@@ -1,7 +1,10 @@
+import { isReaperStream } from '@/data/weapons';
 import { CONVERGENCE } from '@/scenarios/convergence';
 import { isFixedDefence } from '@/simulation/defence';
 import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, type SoundId } from '@/audio/engine';
+import { BattleAcoustics } from '@/audio/battle';
+import { KM } from '@/rendering/geometry';
 import { deathSounds } from '@/rendering/deathSequence';
 import { installShipReferenceInspector } from '@/references/ShipReferenceInspector';
 import { DEFAULT_PREFERENCES, storage, type Preferences } from '@/core/storage';
@@ -11,6 +14,7 @@ import type { CameraMode } from '@/rendering/cameras';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import type { BattleLike } from '@/simulation/battleLike';
 import type { StreamMessage } from '../simulation/tickStream';
+import { cycleSubject } from './battleControls';
 import { WorkerPacer } from './workerPacer';
 import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
@@ -87,6 +91,7 @@ export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 export class BattleController {
   sim: BattleLike;
   readonly view: BattleView;
+  private readonly acoustics: BattleAcoustics;
   readonly overlay: TacticalOverlay;
   hud: Hud;
   readonly gunneryOverlay:TargetTelemetry;
@@ -177,6 +182,12 @@ export class BattleController {
       this.sim = new BattleSimulation(config);
     }
     this.view = new BattleView(canvas, this.sim, app.prefs.graphics);
+    this.acoustics = new BattleAcoustics(audio, this.view.rig.camera);
+    this.view.onBeamContact = (id, position, shielded, damage) => {
+      const aboard = this.listeningAboard(id);
+      if (!aboard && this.view.rig.mode === 'gunnery') return;
+      this.acoustics.impact(position, shielded ? damage : 0, shielded ? 0 : damage, aboard, true);
+    };
     this.view.onDetonation = (moment, distance) => {
       // Heard when it goes off, which for a penetrator is a beat after its strike. Distances as for every other sound.
       const { plan } = moment;
@@ -185,7 +196,11 @@ export class BattleController {
     };
     this.view.onBreakup = (role, position) => {
       const cue = deathSounds(role);
-      if (cue.atBreakup) audio.play(cue.atBreakup, position.distanceTo(this.view.rig.camera.position) / 10, cue.intensity);
+      if (!cue.atBreakup) return;
+      const camera = this.view.rig.camera, eye = camera.position, right = camera.matrixWorld.elements;
+      const range = position.distanceTo(eye);
+      const across = (position.x - eye.x) * right[0] + (position.y - eye.y) * right[1] + (position.z - eye.z) * right[2];
+      audio.play(cue.atBreakup, range / KM, cue.intensity, panOf(across, range));
     };
     this.overlay = new TacticalOverlay(overlayCanvas);
     this.overlay.visible = app.prefs.showOverlay;
@@ -439,10 +454,26 @@ export class BattleController {
    * changes simulation speed or pause state. */
   toggleWatch(): void {
     const watching = this.view.rig.mode === 'cinematic' && this.hudLevel !== 'full';
-    this.view.rig.setMode(watching ? 'tactical' : 'cinematic');
+    this.setCamera(watching ? 'tactical' : 'cinematic');
     const desired = watching ? 'full' : 'minimal';
     while (this.hudLevel !== desired) this.toggleHud();
     this.hud.refresh();
+  }
+
+  /** Spectating never changes which ships receive the player's next order. */
+  browseShip(step: 1 | -1, fighter = false, hostile = false): void {
+    if (this.helm) return this.hud.toast('RELEASE HELM WITH C TO CHANGE SHIPS');
+    const own = this.config.perspectiveSide;
+    const side = hostile ? own === 'A' ? 'B' : 'A' : own;
+    const ship = cycleSubject(this.sim.ships, this.view.followId, side, fighter, step);
+    if (!ship) return this.hud.toast(`NO ${hostile ? 'HOSTILE' : 'ALLIED'} ${fighter ? 'FIGHTERS IN FLIGHT' : 'WARSHIPS'}`);
+    this.view.followId = ship.id;
+    this.view.rig.flagshipId = undefined;
+    // A second press of the Chase button cycles the angle. Changing the
+    // subject instead should preserve that angle.
+    const mode = fighter ? 'chase' : 'follow';
+    if (this.view.rig.mode !== mode) this.setCamera(mode);
+    else this.hud.refresh();
   }
 
   /** Issue a fleet order to all player fleets (or one fleet). */
@@ -733,6 +764,12 @@ export class BattleController {
     if(this.view.rig.mode!=='gunnery') this.view.followId = id;
   }
 
+  private listeningAboard(shipId: string): boolean {
+    const mode = this.view.rig.mode;
+    if (mode === 'gunnery') return shipId === (this.view.gunneryLockedShipId ?? this.view.followId);
+    return mode === 'cockpit' && shipId === this.view.followId;
+  }
+
   private onSimEvent(e: BattleEvent): void {
     if (e.type === 'reinforcement_arrival' || e.type === 'ftl_arrival') {
       const spec = this.sim.fleets.get(e.fleetId)?.spec ?? this.config.fleets.find(f => f.id === e.fleetId);
@@ -756,7 +793,8 @@ export class BattleController {
         const shooter=this.sim.getShip(e.shipId);
         if(shooter&&isMainGunShot(shooter,e.weaponIndex)){
           const kind=shooter.weapons[e.weaponIndex].def.kind;
-          audio.play(kind==='reaper_beam'?'gunner_beam':
+          if (shooter.faction === 'reaper' && isReaperStream(e.weaponId)) this.acoustics.reaperStream(shooter, e.weaponIndex, true);
+          else if (e.weaponId !== 'klendagon_rift') audio.play(kind==='reaper_beam'?'gunner_beam':
             kind==='thanix'?'gunner_thanix':'gunner_spinal',0,.54);
         }
       }else if(e.type==='projectile_impact'&&e.shipId===id&&e.glancing){
@@ -764,8 +802,12 @@ export class BattleController {
       }else if(e.type==='ship_destroyed'&&e.shipId===id){
         this.view.gunnerySignalUntilMs=performance.now()+1150;
         audio.play('gunner_signal',0,.7);
-      }else if(e.type==='projectile_impact'&&e.targetId===id&&e.damage>=100)
-        audio.play('impact_hull',0,.22);
+      } else if (e.type === 'projectile_impact' && e.targetId === id) {
+        this.acoustics.impact(e.pos, e.barrierDamage, e.hullDamage, true);
+      } else if (e.type === 'barriers_down' && e.shipId === id) {
+        const own = this.sim.getShip(e.shipId);
+        if (own) this.acoustics.overload(own.pos, 1, true);
+      }
       if(e.type==='battle_end')this.ended=true;
       return;
     }
@@ -780,6 +822,7 @@ export class BattleController {
     };
     switch (e.type) {
       case 'weapon_fired': {
+        if (e.weaponId === 'klendagon_rift') break; // The charged release has its own spatial mix.
         const s = this.sim.getShip(e.shipId);
         if (!s) break;
         const d = dist(s.pos), pan = side(s.pos);
@@ -788,7 +831,8 @@ export class BattleController {
           if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
           else if (w && w.def.damage >= 600) audio.play('ma_large', d, 1, pan);
           else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6, pan);
-        } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
+        } else if (s.faction === 'reaper' && isReaperStream(e.weaponId)) this.acoustics.reaperStream(s, e.weaponIndex, false);
+        else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
         else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6, pan);
         else if (e.kind === 'thanix') audio.play('thanix', d, 1, pan);
         else if (e.kind === 'gardian') audio.play('gardian', d, 0.4, pan);
@@ -796,9 +840,8 @@ export class BattleController {
         break;
       }
       case 'barriers_down': {
-        // A warship's barriers collapsing is heard; a fighter's is not.
-        const s = this.sim.getShip(e.shipId);
-        if (s && s.role !== 'fighter') audio.play('barrier_down', dist(s.pos), s.role === 'frigate' ? 0.45 : 0.8, side(s.pos));
+        const s = this.sim.getShip(e.shipId), aboard = this.listeningAboard(e.shipId);
+        if (s && (aboard || s.role !== 'fighter')) this.acoustics.overload(s.pos, aboard ? 1 : s.role === 'frigate' ? 0.45 : 0.8, aboard);
         break;
       }
       case 'fighters_launched': {
@@ -812,10 +855,7 @@ export class BattleController {
         if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)), side(e.pos));
         break;
       case 'projectile_impact': {
-        if (e.damage < 100) break;
-        const d = dist(e.pos);
-        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800), side(e.pos));
-        else audio.play('impact_hull', d, Math.min(1, e.damage / 600), side(e.pos));
+        this.acoustics.impact(e.pos, e.barrierDamage, e.hullDamage, this.listeningAboard(e.targetId));
         break;
       }
       case 'ship_destroyed': {
@@ -928,6 +968,13 @@ export class BattleController {
     if (probe) { simMs = lap() + this.pulseCost; this.pulseCost = 0; }
     this.view.timeScale = this.paused ? 0 : this.speed;
     this.view.update(dtReal, alpha);
+    this.acoustics.flush(this.paused ? 0 : this.speed);
+    if (!this.paused && this.speed <= 2 && this.view.rig.mode !== 'gunnery' &&
+        audio.ready && !audio.settings.vacuum && !audio.settings.muted && audio.settings.sfx > 0) {
+      const mode = this.view.rig.mode;
+      const attached = mode === 'cockpit' || mode === 'follow' || mode === 'chase';
+      this.acoustics.flyby(this.sim.ships, this.sim.time, attached ? this.view.followId : undefined);
+    }
     if (probe) updateMs = lap();
     this.view.render();
     if (probe) renderMs = lap();
@@ -1163,13 +1210,35 @@ export class BattleController {
     this.onKeyUp = this.onKeyUp.bind(this);
     this.onResize = this.onResize.bind(this);
     window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('blur', this.clearKeys);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('resize', this.onResize);
   }
 
+  private readonly clearKeys = () => this.keys.clear();
+
+  toggleShortcuts(): void {
+    this.clearKeys();
+    this.hud.toggleShortcuts();
+  }
+
   private onKeyDown(e: KeyboardEvent): void {
-    if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'SELECT') return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (this.hud.shortcutsOpen) {
+      if (k === '?' || k === 'escape') {
+        e.preventDefault();
+        if (!e.repeat) this.toggleShortcuts();
+      }
+      return;
+    }
+    if ((e.target as HTMLElement)?.matches?.('input, textarea, select, [contenteditable=true]')) return;
+    if (k === '?') {
+      e.preventDefault();
+      if (!e.repeat) this.toggleShortcuts();
+      return;
+    }
+    if (this.hud.menuOpen && k !== 'escape') return;
     this.keys.add(k);
     // The arrow keys turn the head in a seat: they must not also scroll a panel.
     if (k.startsWith('arrow') && this.view.rig.mode === 'cockpit') e.preventDefault();
@@ -1191,8 +1260,19 @@ export class BattleController {
       case 'z':
         if(this.view.rig.mode==='gunnery' && !e.repeat){e.preventDefault();this.view.rig.toggleGunneryZoom();}
         break;
+      case 'y':
+        if (!e.repeat && !this.theatre.active) this.toggleWatch();
+        break;
+      case 'j':
+      case 'k':
+      case 'n':
+        if (!e.repeat) this.browseShip(k === 'j' ? -1 : 1, k === 'n', e.shiftKey);
+        break;
+      case 'p':
+        if (!e.repeat && !this.theatre.active) this.hud.togglePanels();
+        break;
       case 'h':
-        if (!this.theatre.active) this.toggleHud();
+        if (!e.repeat && !this.theatre.active) this.toggleHud();
         break;
       case 't':
         if (!e.repeat && this.view.rig.mode !== 'gunnery') this.setTheatre(!this.theatre.active);
@@ -1256,6 +1336,7 @@ export class BattleController {
         this.selectFleet();
         break;
       case 'escape':
+        if (e.repeat) break;
         if (this.theatre.active) this.setTheatre(false);
         else this.hud.toggleMenu();
         break;
@@ -1325,6 +1406,7 @@ export class BattleController {
     document.removeEventListener('visibilitychange', this.resetWorkerClock);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('blur', this.clearKeys);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('resize', this.onResize);
     this.hud.root.remove();
@@ -1338,6 +1420,7 @@ export class BattleController {
     this.helmBox.remove();
     // The beds that sounded for the ship the camera was with fall silent with the battle.
     audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
+    this.acoustics.stopStreams();
     audio.stopConvergence();
     this.view.dispose();
     this.worker?.terminate();
