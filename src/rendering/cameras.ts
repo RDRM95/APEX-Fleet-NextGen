@@ -229,6 +229,14 @@ export class CameraRig {
     this.currentLook.set(0, 0, 0);
   }
 
+  /** Preserve the exact framing through a discontinuous translation. Relative ride offsets stay valid. */
+  translateFrame(offset: THREE.Vector3): void {
+    if (this.mode === 'tactical' || this.mode === 'command') this.focus.add(offset);
+    this.camera.position.add(offset);
+    this.currentLook.add(offset);
+    this.camera.updateMatrixWorld();
+  }
+
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
     if (mode !== 'follow') this.flagshipId = undefined;

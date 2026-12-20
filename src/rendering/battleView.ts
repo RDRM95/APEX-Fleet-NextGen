@@ -7,8 +7,9 @@ import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
-import { EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } from '@/scenarios/convergence';
+import { CONVERGENCE, EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } from '@/scenarios/convergence';
 import { coalitionWing, ConvergenceArrival } from './convergenceArrival';
+import { frameJump, type Jump } from './arrivalCamera';
 import { EffectsSystem, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { battleLocation } from './locations';
@@ -333,10 +334,7 @@ export class BattleView {
     this.effects.clear();
     this.arrivals?.dispose();
     this.arrivals = undefined;
-    if (sim.config.scenarioId === 'convergence') {
-      this.arrivals = new ConvergenceArrival(this.settings.quality, !!this.bloom);
-      this.scene.add(this.arrivals.group);
-    }
+    this.eventQueue.length = 0;
     this.activeBeams.clear();
     this.beamDraw.length = 0;
     this.nextBeamShieldAt.clear();
@@ -352,7 +350,7 @@ export class BattleView {
     // Preserve the original small-battle rendering path and its close-up detail.
     // Only larger fleets lazily create hero hulls and batch the rest on the GPU.
     if (sim.ships.length < 150) for (const ship of sim.ships) this.ensureVisual(ship);
-    sim.onEvent = e=>this.eventQueue.push(e);
+    sim.onEvent = e => { if (this.sim === sim) this.eventQueue.push(e); };
     this.gunnerySignalUntilMs=0;
 
     this.selectedIds.clear();
@@ -1119,13 +1117,22 @@ export class BattleView {
   private processEvents(): void {
     const q = this.eventQueue;
     this.eventQueue = [];
+    let jumps: Jump[] | undefined;
     for (const e of q) {
       switch (e.type) {
+        case 'ftl_arrival':
         case 'reinforcement_arrival': {
+          if (e.type === 'ftl_arrival') (jumps ??= []).push(e);
           // Snapshots have already populated the mirror by the time its arrival event reaches this queue.
-          const cue = this.arrivals?.arrive(e, this.sim.ships, this.sim.time);
-          if (cue && this.rig.mode === 'cinematic') {
-            const finale = e.fleetId === LAST_RELIEF;
+          if (!this.arrivals) {
+            this.arrivals = new ConvergenceArrival(this.settings.quality, !!this.bloom);
+            this.scene.add(this.arrivals.group);
+          }
+          const reserve = e.type === 'reinforcement_arrival';
+          const direct = this.rig.mode === 'cinematic' && (reserve || this.cine.arrivalAt === undefined);
+          const cue = this.arrivals.arrive(e, this.sim.ships, this.sim.time, direct);
+          if (cue) {
+            const finale = reserve && this.sim.config.scenarioId === CONVERGENCE && e.fleetId === LAST_RELIEF;
             if (finale) this.earthReplyAt = e.t + EARTH_REPLY_DELAY;
             const hold = ARRIVAL_SHOT_SECONDS;
             this.cine = { ...cue, age: 0, hold, arrivalAt: e.t, kind: 'fleet', shot: ++this.shotNumber,
@@ -1276,6 +1283,11 @@ export class BattleView {
         default:
           break;
       }
+    }
+    if (jumps) {
+      const trackedId = this.rig.mode === 'gunnery' ? this.gunneryLockedShipId ?? this.followId :
+        this.followId ?? this.selectedIds.values().next().value;
+      frameJump(this.rig, this.sim, jumps, trackedId);
     }
   }
 

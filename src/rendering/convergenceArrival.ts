@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isFixedDefence } from '@/simulation/defence';
 import type { BattleEvent, ShipState } from '@/simulation/types';
 import { cinematicWing } from './director';
 import { KM } from './geometry';
@@ -7,7 +8,7 @@ import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
 export const ARRIVAL_SECONDS = 3.8;
 const MAX_WAVES = 12;
 const CAPACITY = { low: 40, medium: 84, high: 168, ultra: 256 };
-type Arrival = Extract<BattleEvent, { type: 'reinforcement_arrival' }>;
+type Arrival = Extract<BattleEvent, { type: 'reinforcement_arrival' | 'ftl_arrival' }>;
 
 // Display-referred ice and diffraction colours. The Mass Effect coalition shares the blue transit signature.
 const COLOURS: Record<string, [number, number]> = {
@@ -54,9 +55,9 @@ export function coalitionWing(ships: readonly ShipState[]) {
 }
 
 /** Snapshot the wake, not a reference to the ship. A ship turning after emergence leaves the wake behind. */
-function mark(ship: ShipState, t: number, phase: number): Mark {
+function mark(ship: ShipState, t: number, phase: number, travel?: THREE.Vector3): Mark {
   const origin = new THREE.Vector3().copy(ship.prevPos).multiplyScalar(KM);
-  const axis = new THREE.Vector3().copy(ship.prevHeading).normalize();
+  const axis = travel ?? new THREE.Vector3().copy(ship.prevHeading).normalize();
   if (!axis.lengthSq()) axis.z = 1;
   const size = Math.max(0.6, ship.lengthKm * KM);
   origin.addScaledVector(axis, -size * 0.54);
@@ -210,15 +211,21 @@ export class ConvergenceArrival {
     }
   }
 
-  arrive(event: Arrival, ships: readonly ShipState[], now: number) {
-    if (now - event.t >= ARRIVAL_SECONDS || this.waves.some(w => w.id === event.fleetId)) return;
-    const arrivals = ships.filter(s => s.fleetId === event.fleetId && s.alive && !s.escaped && !s.carrierId);
+  arrive(event: Arrival, ships: readonly ShipState[], now: number, direct = true) {
+    const jump = event.type === 'ftl_arrival' ? event : undefined;
+    const id = jump ? `transit:${jump.t}:${jump.fleetId}` : `reserve:${event.fleetId}`;
+    if (now - event.t >= ARRIVAL_SECONDS || this.waves.some(w => w.id === id)) return;
+    // A reserve is a new fleet. A tactical jump can leave ships behind, carry a launched wing
+    // and exit in a different direction from the hulls' current facing.
+    const roster = jump && new Set(jump.shipIds);
+    const travel = jump && new THREE.Vector3().copy(jump.delta).normalize();
+    if (travel && !travel.lengthSq()) return;
+    const arrivals = ships.filter(s => s.fleetId === event.fleetId && s.side === event.side &&
+      s.alive && !s.escaped && !isFixedDefence(s.classId) && (roster ? roster.has(s.id) : !s.carrierId));
     if (!arrivals.length) return;
     const leader = arrivals.reduce((a, b) => b.pointValue > a.pointValue ||
       (b.pointValue === a.pointValue && b.lengthKm > a.lengthKm) ? b : a);
-    const wing = cinematicWing(arrivals, leader.id);
-    const members = wing.length ? wing : arrivals.slice(0, 12).map(s => s.id);
-    const front = mark(leader, event.t, 0);
+    const front = mark(leader, event.t, 0, travel);
     const centre = new THREE.Vector3();
     for (const s of arrivals) centre.add(s.prevPos);
     centre.multiplyScalar(KM / arrivals.length);
@@ -238,13 +245,16 @@ export class ConvergenceArrival {
       const ship = i === 0 ? leader : arrivals[Math.floor((i-1) * (arrivals.length-1) / (count-1))];
       const chosen = i && ship === leader ? arrivals[arrivals.length - 1] : ship;
       const phase = (i * .61803398875) % 1;
-      const lane = mark(chosen, event.t + phase*.58, phase * Math.PI * 2);
+      const lane = mark(chosen, event.t + phase*.58, phase * Math.PI * 2, travel);
       lane.reach = Math.max(lane.size * 4, Math.min(radius * 1.6, lane.size * 15)) * (.84 + phase*.36);
       trails.push(lane);
     }
     if (this.waves.length >= MAX_WAVES) this.waves.shift();
-    this.waves.push({ id: event.fleetId, front, trails, colours: COLOURS[leader.faction] ?? COLOURS.alliance });
+    this.waves.push({ id, front, trails, colours: COLOURS[leader.faction] ?? COLOURS.alliance });
     this.dirty = true;
+    if (!direct) return;
+    const wing = cinematicWing(arrivals, leader.id);
+    const members = wing.length ? wing : arrivals.slice(0, 12).map(s => s.id);
     return { fromId: leader.id, members };
   }
 

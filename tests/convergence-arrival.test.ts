@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { frameJump, type Jump } from '@/rendering/arrivalCamera';
+import { CameraRig } from '@/rendering/cameras';
+import { KM } from '@/rendering/geometry';
 import { ARRIVAL_SECONDS, coalitionWing, ConvergenceArrival } from '@/rendering/convergenceArrival';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
@@ -73,6 +76,38 @@ describe('Convergence passages', () => {
     fx.dispose();
   });
 
+  it('only wakes mobile reserves and hulls in the actual transit, along the travel vector', () => {
+    const fx = new ConvergenceArrival('high', true);
+    const sim = new BattleSimulation(fixture());
+    const lead = sim.ships[0];
+    const { fleetId, side } = lead;
+    const station = { ...lead, classId: 'alliance_orbital_station', id: 'static' };
+    const wing = { ...lead, id: 'carried', carrierId: lead.id };
+    const left = { ...lead, id: 'left-behind' };
+    const ships = [lead, station, wing, left];
+    const arrival: Arrival = { type: 'reinforcement_arrival', fleetId, side, t: 1 };
+    expect(fx.arrive(arrival, [wing, station], 1)).toBeUndefined();
+    fx.arrive(arrival, ships, 1, false);
+    fx.update(1.1, 1);
+    const [front, trails] = batches(fx);
+    expect(trails.geometry.instanceCount).toBe(2);
+    const jump: Jump = { type: 'ftl_arrival', t: 2, fleetId, side, origin: lead.pos,
+      delta: { x: 300, y: 400, z: 0 }, shipIds: [lead.id, wing.id] };
+    expect(fx.arrive(jump, ships, 2)?.fromId).toBe(lead.id);
+    expect(fx.arrive(jump, ships, 2)).toBeUndefined();
+    fx.update(2.1, .3);
+    expect(front.geometry.instanceCount).toBe(2);
+    expect(trails.geometry.instanceCount).toBe(4);
+    for (const [g, i] of [[front.geometry, 1], [trails.geometry, 2], [trails.geometry, 3]] as const) {
+      const axis = g.getAttribute('aAxis');
+      expect(axis.getX(i)).toBeCloseTo(.6);
+      expect(axis.getY(i)).toBeCloseTo(.8);
+      expect(axis.getZ(i)).toBeCloseTo(0);
+    }
+    expect(fx.arrive({ ...jump, t: 3 }, ships, 3)).toBeDefined();
+    fx.dispose();
+  });
+
   it('bounds simultaneous fleets and releases both buffers and their shared material', () => {
     const fx = new ConvergenceArrival('low', false);
     const parent = new THREE.Scene();
@@ -98,5 +133,55 @@ describe('Convergence passages', () => {
     fx.dispose();
     expect(disposed).toBe(3);
     expect(parent.children).toHaveLength(0);
+  });
+});
+
+
+describe('Jump framing', () => {
+  function setup() {
+    const sim = new BattleSimulation(fixture());
+    const rig = new CameraRig(1);
+    rig.camera.position.set(0, 0, 200);
+    rig.camera.lookAt(0, 0, 0);
+    rig.camera.updateMatrixWorld();
+    const [own, other] = sim.ships;
+    const delta = { x: 1200, y: 0, z: 0 };
+    own.pos = own.prevPos = { ...delta };
+    other.pos = other.prevPos = { x: 2000, y: 0, z: 0 };
+    const jump: Jump = { type: 'ftl_arrival', t: 6, side: own.side, fleetId: own.fleetId,
+      shipIds: [own.id], delta, origin: { x: 0, y: 0, z: 0 } };
+    return { sim, rig, own, other, jump };
+  }
+
+  it('carries the empty tactical frame once, preferring the nearer departing fleet', () => {
+    const { sim, rig, own, other, jump } = setup();
+    const spec = sim.fleets.get(other.fleetId)!.spec;
+    spec.playerControlled = true;
+    spec.side = other.side = own.side;
+    const far = { ...jump, fleetId: other.fleetId, shipIds: [other.id],
+      origin: { x: 5, y: 0, z: 0 }, delta: { x: other.pos.x - 5, y: 0, z: 0 } };
+    frameJump(rig, sim, [far, jump]);
+    expect(rig.camera.position.toArray()).toEqual([jump.delta.x * KM, 0, 200]);
+    expect(rig.focus.toArray()).toEqual([jump.delta.x * KM, 0, 0]);
+  });
+
+  it('leaves an occupied map, manual inspection and unrelated jump alone but follows a jumping seat', () => {
+    const { sim, rig, own, other, jump } = setup();
+    other.pos = { x: 0, y: 0, z: 0 };
+    frameJump(rig, sim, [jump]);
+    expect(rig.camera.position.x).toBe(0);
+    other.pos = other.prevPos;
+    own.prevPos = { ...own.pos, y: 250 };
+    frameJump(rig, sim, [jump]);
+    expect(rig.camera.position.x).toBe(0);
+    own.prevPos = own.pos;
+    rig.setMode('free');
+    frameJump(rig, sim, [jump], own.id);
+    expect(rig.camera.position.x).toBe(0);
+    rig.setMode('cockpit');
+    frameJump(rig, sim, [jump], other.id);
+    expect(rig.camera.position.x).toBe(0);
+    frameJump(rig, sim, [jump], own.id);
+    expect(rig.camera.position.x).toBe(jump.delta.x * KM);
   });
 });
