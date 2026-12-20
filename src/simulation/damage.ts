@@ -34,8 +34,9 @@ export function throughArmour(amount: number, reduction: number): number {
  * Resolve a quantity of incoming damage against a ship.
  *
  * Kinetic barriers absorb a damage-type dependent fraction of each hit until
- * their capacity is exhausted (slugs: everything; Reaper streams: ~40%;
- * lasers: nothing; slow torpedoes: ~25%). Armour then reduces what passes
+ * their capacity is exhausted. Both ordinary slugs and Reaper metal streams
+ * drain the field before reaching the hull, even though a stream is drawn
+ * continuously. Lasers bypass the field. Armour then reduces what passes
  * through by a flat amount scaled by the weapon's penetration, and ablates
  * slowly. The remainder strikes the hull and may disable a subsystem.
  */

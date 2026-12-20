@@ -26,10 +26,20 @@ import type { DamageType, WeaponDef } from './types';
 export const BARRIER_EFFICIENCY: Record<DamageType, number> = {
   kinetic: 1.0, // Barriers exist to stop high-velocity slugs. (CANON_CONFIRMED)
   thanix_stream: 0.45, // Molten stream largely overwhelms barriers. (SIMULATION_ESTIMATE)
-  reaper_beam: 0.4, // Reaper weapon shreds barriers in-cinematic. (CANON_INFERRED)
+  reaper_beam: 0.4, // Particle emitters such as the Oculus. Capital streams use kinetic instead.
   laser: 0.0, // Barriers do not stop directed energy. (CANON_CONFIRMED)
   warhead: 0.25, // Disruptor torpedoes travel slowly to bypass barriers. (CANON_CONFIRMED)
 };
+
+/** These continuous emitters launch matter. The shared reaper_beam kind
+ * also drives particle weapons on unrelated hulls, including the Oculus. */
+export function isReaperStream(id: string): boolean {
+  return id === 'reaper_capital_beam' || id === 'reaper_destroyer_beam' || id === 'ascendant_main_beam';
+}
+
+// Compressed battle scale, like the fleet accelerator rounds. A capital
+// stream takes about four simulation ticks to cross its maximum range.
+const REAPER_STREAM_SPEED = 260;
 
 export const WEAPONS: Record<string, WeaponDef> = {
   // ---------------------------------------------------------------- ALLIANCE
@@ -238,13 +248,13 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   reaper_capital_beam: {
     id: 'reaper_capital_beam',
-    name: 'Reaper capital magnetohydrodynamic weapon',
+    name: 'Reaper capital molten-metal stream',
     kind: 'reaper_beam',
-    damageType: 'reaper_beam',
+    damageType: 'kinetic',
     damage: 1900, // per second while the burst lasts
     cooldown: 9.2,
     range: 54,
-    projectileSpeed: Infinity,
+    projectileSpeed: REAPER_STREAM_SPEED,
     accuracy: 0.93,
     penetration: 1.0,
     beamDuration: 2.8,
@@ -254,18 +264,18 @@ export const WEAPONS: Record<string, WeaponDef> = {
     arc: 70,
     provenance: canon(
       'Reaper capital ships fire a magnetohydrodynamic stream of molten metal at a fraction of light speed, yielding 132–454 kilotons per shot; capable of destroying a dreadnought.',
-      'Codex: Reaper Capital Ship (ME3). Burst model is SIMULATION_ESTIMATE.',
+      'Codex: Reaper Capital Ship (ME3). The burst, travel time and kinetic barrier response are simulation estimates.',
     ),
   },
   reaper_destroyer_beam: {
     id: 'reaper_destroyer_beam',
-    name: 'Reaper destroyer primary beam',
+    name: 'Reaper destroyer molten-metal stream',
     kind: 'reaper_beam',
-    damageType: 'reaper_beam',
+    damageType: 'kinetic',
     damage: 520,
     cooldown: 8.0,
     range: 36,
-    projectileSpeed: Infinity,
+    projectileSpeed: REAPER_STREAM_SPEED,
     accuracy: 0.9,
     penetration: 1.0,
     beamDuration: 2.4,
@@ -274,7 +284,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     antiCapital: true,
     arc: 80,
     provenance: inferred(
-      'Destroyers (~160 m) carry a smaller version of the capital weapon that still cuts through frigates and cruisers.',
+      'Destroyers (~160 m) carry a smaller version of the capital ship’s molten-metal stream. Kinetic barriers can arrest it until they collapse.',
       'Codex: Reaper Destroyer; ME3 Earth/Rannoch cinematics. Figures SIMULATION_ESTIMATE.',
     ),
   },
@@ -718,13 +728,13 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   ascendant_main_beam: {
     id: 'ascendant_main_beam',
-    name: 'Ascendant axial magnetohydrodynamic emitter (AU)',
+    name: 'Ascendant axial molten-metal stream (AU)',
     kind: 'reaper_beam',
-    damageType: 'reaper_beam',
+    damageType: 'kinetic',
     damage: 17500,
     cooldown: 9,
     range: 165,
-    projectileSpeed: Infinity,
+    projectileSpeed: REAPER_STREAM_SPEED,
     accuracy: .92,
     penetration: 2,
     heat: 0,
@@ -733,7 +743,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     antiCapital: true,
     arc: 38,
     provenance: {
-      value: 'Fictional 2885 CE extragalactic Ascendant-scale Reaper weapon.',
+      value: 'Fictional 2885 CE extragalactic Ascendant variant of the Reaper molten-metal stream.',
       provenance: 'AU_MODIFIED',
       note: 'No canon range, energy yield or recharge figures exist.'
     }

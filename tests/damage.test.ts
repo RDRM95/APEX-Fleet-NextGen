@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
-import { WEAPONS } from '@/data/weapons';
+import { WEAPONS, isReaperStream } from '@/data/weapons';
 import { getShipClass } from '@/data/ships';
 import { applyRulesToShip, applyRulesToWeapon } from '@/timelines/rules';
 import { CANON_ME3, PRIME_APEX } from '@/timelines/presets';
@@ -43,12 +43,45 @@ describe('damage model', () => {
     expect(frigate.alive).toBe(false);
   });
 
-  it('a Reaper beam passes most of its energy through barriers', () => {
+  it.each([
+    ['reaper_capital_beam', 'reaper_capital'],
+    ['reaper_destroyer_beam', 'reaper_destroyer'],
+    ['ascendant_main_beam', 'reaper_ascendant'],
+  ])('%s expends its stream on the barrier before striking plating', (id, cls) => {
+    const stream = weapon(id, 'reaper', cls);
+    expect(isReaperStream(stream.id)).toBe(true);
+    expect(stream.kind).toBe('reaper_beam');
+    expect(stream.damageType).toBe('kinetic');
+    expect(stream.projectileSpeed).toBeGreaterThan(0);
+    expect(Number.isFinite(stream.projectileSpeed)).toBe(true);
+
     const cruiser = makeShip('alliance_cruiser');
-    const beam = weapon('reaper_capital_beam', 'reaper', 'reaper_capital');
-    const out = applyDamage(cruiser, 1000, beam, new Rng(1), 0);
-    expect(out.barrierDamage).toBeCloseTo(400, 5); // 40% absorbed
-    expect(out.hullDamage).toBeGreaterThan(500);
+    const rng = new Rng(1);
+    cruiser.barriers = 300;
+    const first = applyDamage(cruiser, 100, stream, rng, 0);
+    expect(first).toMatchObject({ barrierDamage: 100, hullDamage: 0, barriersCollapsed: false });
+    expect(cruiser.armour).toBe(cruiser.maxArmour);
+    expect(cruiser.hull).toBe(cruiser.maxHull);
+
+    const unshielded = { ...cruiser, barriers: 0 };
+    const excess = applyDamage(unshielded, 100, stream, new Rng(1), .05);
+    const last = applyDamage(cruiser, 300, stream, rng, .05);
+    expect(last).toMatchObject({ barrierDamage: 200, hullDamage: excess.hullDamage, barriersCollapsed: true });
+    expect(cruiser.barriers).toBe(0);
+    expect(cruiser.hull).toBeLessThan(cruiser.maxHull);
+    expect(cruiser.armour).toBe(unshielded.armour);
+  });
+
+  it('keeps the Oculus, Collector and AU emitter responses independent of Reaper metal streams', () => {
+    for (const id of ['oculus_beam', 'collector_particle_beam', 'axiom_cleansing_beam', 'axiom_interceptor']) {
+      expect(isReaperStream(id)).toBe(false);
+      expect(WEAPONS[id].damageType).toBe('reaper_beam');
+    }
+    const cruiser = makeShip('alliance_cruiser');
+    const oculus = weapon('oculus_beam', 'reaper', 'reaper_oculus');
+    const pulse = applyDamage(cruiser, 100, oculus, new Rng(1), 0);
+    expect(pulse.barrierDamage).toBeCloseTo(40, 5);
+    expect(pulse.hullDamage).toBeGreaterThan(0);
   });
 
   it('GARDIAN lasers ignore kinetic barriers entirely', () => {
