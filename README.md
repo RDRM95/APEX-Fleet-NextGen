@@ -17,6 +17,16 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 **Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
 
+## Fleet builder
+
+**Battle seed** rolls a fresh number when you open the builder. The seed drives random choices such as hit rolls and AI timing. Type a number or tick **Lock seed** to reuse it. **Randomise** rolls again and turns off the lock.
+
+**Defence line** places stations and platforms ahead of the mobile ships. When one side is fortified, its escorts guard the line against an advancing opponent until contact. Select **Advance past defences** to send them ahead early.
+
+**FTL approach** appears at starting distances of 300–600 km. Both sides charge automatically by default. Choose **Manual** to control your own jump or **Off** for sublight only. You have six seconds of battle time to abort. Mobile reinforcements now arrive with the Convergence light trails and sound in ordinary battles, even with approach FTL off.
+
+[Opening tactics and rematches](docs/PLAYER.md#custom-battles)
+
 ## Shipyard
 
 [Compare the Titan with Atlas Build 12](docs/atlas/alliance_titan-from-12.webp) or [open it in a running Atlas game](http://127.0.0.1:5194/?profile=local-gpu&ship=alliance_titan&expand=1). Its swept lower keels frame a continuous central spine. The bridge, ten drives and four raised deck housings follow the long profile of the original Alliance design.

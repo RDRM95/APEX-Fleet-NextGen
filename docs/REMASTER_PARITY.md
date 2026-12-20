@@ -4,7 +4,9 @@ The first NextGen build offered 16 ship designs, two timelines and three battle 
 
 ## Fleet scale and canon behaviour
 
-Of the original 260 tracked files, 218 still match byte for byte after normalising line endings. The [checker](../scripts/parity.mjs) pins ten simulation revisions, nine Convergence changes and 23 model and test changes. Atlas Build 12 updates four of those simulation revisions for targeting, wing movement, collision avoidance and worker snapshots. It keeps the original time step, damage rules, timelines, roster and mission data.
+Of the original 260 tracked files, 212 still match byte for byte after normalising line endings. The [checker](../scripts/parity.mjs) pins ten simulation revisions, nine Convergence changes and 29 Atlas revisions. Atlas Build 12 updates four of those simulation revisions for targeting, wing movement, collision avoidance and worker snapshots. It keeps the original time step, damage rules, timelines, roster and mission data.
+
+Atlas also changes deployment around stationary hulls, opening movement at long custom distances, and the initial seed chosen by the UI. Changes to existing simulation and scenario files update their original pins. Six additional Atlas pins cover formation assignment, constants, shared types, the seed helper and two tests. The seed generator for the battle itself is unchanged. The [opening tests](../tests/ftl-approach.test.ts) cover simultaneous and staggered exits, guards, fighter groups, replays and worker snapshots.
 
 The [replay comparison](../scripts/atlas-replay.mjs) runs the same inputs through Build 11 and the current engine. It serialises each frame with Build 11's snapshot format to compare positions, movement, targets, events and damage independently of the new transport layout. The [ship inventory](atlas/roster.md) records geometry differences from Convergence Build 8.
 

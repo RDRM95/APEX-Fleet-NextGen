@@ -16,8 +16,8 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '641307b9fa0be02c774704fb5a090f3680ee9937c077e862b3445f33f11fd66f'],
-  ['src/simulation/battle.ts', '83127f14de95fbeb2a4671ee5ae071991b8f43fc8b4806c277b2d09fd40ab763'],
+  ['src/simulation/ai.ts', 'a82a7b024aa683cb050e51be174f12904f006b0a2749ae9a5f893274173ae072'],
+  ['src/simulation/battle.ts', '234f9d8834f793290747e299b6affba60df180dc22d588d06f5321a8c043e434'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
   ['src/simulation/remoteBattle.ts', 'cc7e2f3e42f3e2516472771a001aee50a4eb0441fefe623b8222e8ea4afe9693'],
@@ -33,15 +33,16 @@ const convergence = new Map([
   ['src/data/factions.ts', '290cac00e41be4a612bbbec2a65b07ac90e8fd6cb6cea736f0bb071a06fb28ea'],
   ['src/data/types.ts', '5be894dd82398d755c4d24d6e183bf67ee4eef8333ec5842789dddc2c18f6578'],
   ['src/rendering/ships/index.ts', 'eba5ac9e77d6fa90d1c5dd2b5113fae355198ec63469b06aca47b4845d256a78'],
-  ['src/scenarios/index.ts', 'f321c7eb47d6b588dd0636aa0849a7a3c400b1c3f26895e4ddb46b2b4af03ad2'],
+  ['src/scenarios/index.ts', 'cb77033d34fdbce8300825a2d964e422ddd433f6679505e0bd371eecd3782a5f'],
   ['src/simulation/shipNames.ts', '40e4c0283d6f958eacb6cb6a15badb7c3f1dc1967a6b48cfb13b31324088bef6'],
   ['src/timelines/presets.ts', 'a4e12f29c68e9a74330cb39e7b793d81891e65277d56b282236a484b4e2f3073'],
   ['tests/crossover-catalogue.test.ts', '3e7f147e07a2e27944a9b6791bddde6860444663ed1926e190b43b1f1df1a625'],
   ['tests/faction-theme.test.ts', '9934e773eed0db0437868402ed9611fe1c95bdeec61e451b5b07a690a9177cb6'],
 ])
-// The independent Atlas fork changes geometry, fleet rendering and the
-// matching assertions. Keep its hashes separate from both previous layers.
+// Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  ['e2e/game.spec.ts', 'dd6d16106d68c0469f41f19d47c81839ad82430506cfa432530dfe7c1ee87201'],
+  ['src/core/rng.ts', 'f72f7996c52eabb76883f4e3d31805c357224be9b386d40efbc8acf2f56712f8'],
   ['src/rendering/ships/asari.ts', '083428399369adb2cd5f595a44bd373fa7fe0c96e8f10a9af7c863bed4cda9ad'],
   ['src/rendering/ships/auHumanity.ts', '36052c77cce56ac114dae9a05d6759209236bde1277edb01202ab42764029753'],
   ['src/rendering/ships/crossover.ts', 'bddc2ce8740ea41a2b7da79c0b5ecbd123d2863f90b3626cca2873ce0cf535bb'],
@@ -57,6 +58,9 @@ const atlas = new Map([
   ['src/rendering/ships/reaperAuxiliary.ts', '015d088f057da3a0bbf247960050a69f45480725ba308cb22231fba9e40810a2'],
   ['src/rendering/ships/salarian.ts', 'a17c5130b9dc7393003013684f7665c292eb6b82707b7c2c3d8c66a16cfcb989'],
   ['src/rendering/ships/turian.ts', '2132a82146faf515bc4454286ea53e07d851188a25b59a1463b1df8964323dde'],
+  ['src/simulation/constants.ts', '9f136eb682029bdc72af436ce412ce6a0b3c53e0062c32cfa1204a29dbf9b957'],
+  ['src/simulation/formations.ts', '2fce810d808cbaabef728271f18725d0bd8e52e5445c0be1a47667db82c38aa2'],
+  ['src/simulation/types.ts', 'c658f49201925ceb5d9f5d48d359d02899ef945b6b2a058d902d197e6c37458e'],
   ['tests/alliance-hulls.test.ts', 'd2b7f83f47074b72714ef0a9b9632a008d208ff93706f77a13b0f76fd05a6a07'],
   ['tests/apex-dual-omaha.test.ts', '6c0c9e1f98a5d51ec4b5b865ae20376eb3cdaeb91f8e2861988866a5c758a243'],
   ['tests/breakup.test.ts', '5f6894a3dd7ccf7d52c8341d3f4ab1a83b58e7c0cdfd0e5e410ef4c2d0d96783'],
@@ -64,6 +68,7 @@ const atlas = new Map([
   ['tests/hyper-dreadnought.test.ts', 'afd9f2e3e7d54a63421efdfde5caf97d8131b4566f75f3e4ab33e76935be8567'],
   ['tests/instanced-template-batch.test.ts', '422ab521e044b1cb349ca015bc71994f285f56f8e2133012ca27795b328ef428'],
   ['tests/new-ships-20261207.test.ts', '39be361b3541ab45bf8c3255f23bcc701c9b57609197defe31d9bf07ca047c5d'],
+  ['tests/rng.test.ts', '029c0db16b417a56f7af66bd25596d77f89e3625a0e9c899ae5c7a0bff363a11'],
   ['tests/visual-models.test.ts', 'c40c1a7f46647e18067ec5e3a976fd7c567db8313f5510922d23fab7958e2e77'],
 ])
 let checkedRevisions = 0
