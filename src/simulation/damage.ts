@@ -2,6 +2,7 @@ import type { Rng } from '@/core/rng';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { EffectiveWeapon } from '@/timelines/rules';
 import type { ShipState, Subsystems } from './types';
+import { apparentMotion, fleetMassSolution } from './massSolution';
 
 export interface DamageOutcome {
   /** Damage absorbed by kinetic barriers. */
@@ -124,7 +125,11 @@ export function hitProbability(
   closingSpeed: number,
 ): number {
   const rangeFrac = Math.min(1, dist / weapon.range);
-  const rangeFactor = 1 - 0.45 * rangeFrac * rangeFrac;
+  const tracking = fleetMassSolution(shooter, target, weapon);
+  // Ease the last fifth of the curve for conventional fleet salvos. This
+  // preserves ordinary engagement ranges and their barrier pressure.
+  const falloff = tracking ? 0.45 - 0.5 * Math.max(0, rangeFrac - 0.8) : 0.45;
+  const rangeFactor = 1 - falloff * rangeFrac * rangeFrac;
   // Target profile: big slow ships are easy to hit; fighters very hard for capital guns.
   let profile: number;
   if (weapon.antiSmall) {
@@ -137,8 +142,9 @@ export function hitProbability(
   const crew = 0.75 + 0.3 * shooter.crewQuality;
   const sensors = 0.5 + 0.5 * shooter.subsystems.sensors;
   // Fast-moving targets are harder for slow projectiles.
+  const motion = tracking ? apparentMotion(shooter, target, closingSpeed) : closingSpeed;
   const relSpeedPenalty =
-    weapon.projectileSpeed === Infinity ? 1 : Math.max(0.55, 1 - closingSpeed / weapon.projectileSpeed);
+    weapon.projectileSpeed === Infinity ? 1 : Math.max(0.55, 1 - motion / weapon.projectileSpeed);
   const p = weapon.accuracy * rangeFactor * profile * ecm * crew * sensors * relSpeedPenalty;
   return Math.max(0.01, Math.min(0.98, p));
 }
