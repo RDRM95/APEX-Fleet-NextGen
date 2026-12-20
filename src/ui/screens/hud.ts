@@ -595,7 +595,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     const mine = s.ships.filter((x) => x.side === ctrl.config.perspectiveSide && x.role !== 'fighter' && !x.escaped).sort((a, b) => b.pointValue - a.pointValue).slice(0, 80);
     const theirs = s.ships.filter((x) => x.side !== ctrl.config.perspectiveSide && x.role !== 'fighter' && !x.escaped).sort((a, b) => b.pointValue - a.pointValue).slice(0, 80);
     const fighters = s.ships.filter((x) => x.side === ctrl.config.perspectiveSide && x.role === 'fighter' && x.alive && !x.escaped).length;
-    fighterLine.textContent = `${fighters} fighters deployed`;
+    fighterLine.textContent = `${fmtNum(fighters)} ${fighters === 1 ? 'fighter' : 'fighters'} deployed`;
     syncNodes(shipList, mine.map(ship => shipRow(ship).row), fighters > 0 ? fighterLine : undefined);
     syncNodes(enemyList, theirs.map(ship => shipRow(ship).row));
   };
