@@ -1,7 +1,15 @@
 import { add, addScaled, cross, dot, length, normalize, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import type { MovementGoal } from './ai';
 import { isCapitalShip } from './fireControl';
+import { isFixedDefence } from './defence';
 import type { ShipState } from './types';
+
+/** Stations may have a carrier or dreadnought role for their loadout. Their
+ * centre never moves, so the wing can turn sooner, cover the approach to
+ * the station, and keep making passes until recalled for rearm. */
+export function mobileCapital(target: ShipState): boolean {
+  return isCapitalShip(target) && !isFixedDefence(target.classId);
+}
 
 /** Formation-wide roll plane, chosen once for each four-craft wing. */
 export interface Flight {
@@ -83,7 +91,7 @@ export function screenSweep(ship: ShipState, station: Vec3, axis: Vec3, time: nu
  * uses a shorter break and actively follows the opposing pilot. */
 export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, distance: number,
                            time: number, flight: Flight): MovementGoal {
-  const capital = isCapitalShip(target);
+  const capital = mobileCapital(target);
   const dogfight = target.role === 'fighter';
   const interceptor = dogfight && ship.weapons.every(w => w.def.antiSmall);
   const speed = Math.max(.01, ship.maxSpeed);

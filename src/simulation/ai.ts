@@ -1,4 +1,4 @@
-import { fighterRun, flightFor, flyWing, screenSweep, type Flight } from './fighterFlight';
+import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, type Flight } from './fighterFlight';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
@@ -441,7 +441,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const leader = wingLeader(ctx, ship);
     if (leader && leader !== ship) {
       const theirs = leader.targetId ? ctx.getShip(leader.targetId) : undefined;
-      if (validEnemy(ship, theirs) && (!spent || !isCapitalShip(theirs) || theirs.id === commanded)) {
+      if (validEnemy(ship, theirs) && (!spent || !mobileCapital(theirs) || theirs.id === commanded)) {
         if (theirs.id !== ship.targetId) ship.targetLockUntil = ctx.time + 5;
         return theirs.id;
       }
@@ -453,7 +453,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const active = validEnemy(ship, current);
   const currentDistance = active ? distance(ship.pos, current.pos) : Infinity;
   const currentValid = active && currentDistance <= sensor * 1.7 &&
-    (!spent || !isCapitalShip(current) || current.id === commanded);
+    (!spent || !mobileCapital(current) || current.id === commanded);
   // A hull with capital-killing rounds aboard hunts capital ships (see keptForCapitals in fireControl): it takes an
   // enemy capital ship as its target wherever its fleet can see one, and fights the escorts it passes with its
   // other batteries. A commanded target, or a fleet priority that names escorts or fighters, comes first.
@@ -533,7 +533,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
       const e = enemies[i];
       if (!validEnemy(ship, e)) continue;
       if (!packed) separation = distance(ship.pos, e.pos);
-      if (spent && isCapitalShip(e) && e.id !== commanded) continue;
+      if (spent && mobileCapital(e) && e.id !== commanded) continue;
       if (sharing && !best && separation < nearestAt && counts(e)) { nearestAt = separation; nearest = e; }
       if (e === current) continue;
       if (separation > sight) continue;
