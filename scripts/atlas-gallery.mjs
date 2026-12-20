@@ -3,6 +3,7 @@
 //   node scripts/atlas-gallery.mjs --quick harbinger    # one 1440px draft, outside docs
 //   node scripts/atlas-gallery.mjs                      # all eight Reaper fleet comparisons
 //   node scripts/atlas-gallery.mjs alliance_titan alliance_dreadnought geth_dreadnought
+//   node scripts/atlas-gallery.mjs --from 12 --baseline ../atlas12 alliance_titan
 // Explicit IDs can be any shared catalogue class. Use --output <directory> for another destination,
 // or --refresh to recapture the requested baselines after changing browser or GPU.
 // The original checkout is read-only. For a separate source checkout, run
@@ -18,7 +19,10 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const BASE = '62e77b768de9783358755e110c4484f3d6a2386a';
+const revisions = new Map([
+  ['8', '62e77b768de9783358755e110c4484f3d6a2386a'],
+  ['12', '20cc89be20ba20a327906d63384cea558b16609a'],
+]);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const defaultShips = {
   reaper_capital: 'Sovereign-class capital ship',
@@ -31,12 +35,16 @@ const defaultShips = {
   collector_cruiser: 'Collector cruiser',
 };
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  baseline: { type: 'string' }, output: { type: 'string' }, quick: { type: 'boolean' },
+  from: { type: 'string', default: '8' }, baseline: { type: 'string' }, output: { type: 'string' }, quick: { type: 'boolean' },
   'before-only': { type: 'boolean' }, refresh: { type: 'boolean' },
 } });
+const BASE = revisions.get(values.from);
+if (!BASE) throw Error('Use --from 8 or --from 12 to select the reference build.');
+const reference = 'Build ' + values.from;
+const suffix = values.from === '8' ? '' : '-from-' + values.from;
 const ids = positionals.length ? [...new Set(positionals)] : Object.keys(defaultShips);
 for (const id of ids) if (!/^[a-z0-9][a-z0-9_-]*$/i.test(id)) throw Error('Invalid ship ID ' + id);
-const original = values.baseline ? resolve(values.baseline) : resolve(root, '../convergence');
+const original = values.baseline ? resolve(values.baseline) : resolve(root, values.from === '8' ? '../convergence' : '../atlas12');
 const scratch = resolve(root, 'e2e-screenshots/atlas');
 const output = values.output ? resolve(values.output) : values.quick ? resolve(scratch, 'review') : resolve(root, 'docs/atlas');
 const cache = resolve(scratch, BASE.slice(0, 12), values.quick ? 'quick' : 'full');
@@ -58,10 +66,10 @@ if (!values['before-only']) await mkdir(output, { recursive: true });
 
 function verifyBaseline() {
   if (!existsSync(resolve(original, 'src/ui/shipyardScene.ts')))
-    throw Error('Missing Build 8. Run git worktree add --detach ../convergence ' + BASE + ' or specify --baseline <path>.');
+    throw Error('Missing ' + reference + '. Run git worktree add --detach ' + original + ' ' + BASE + ' or specify --baseline <path>.');
   const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', original, ...args], { encoding: 'utf8' }).trim();
   if (git('rev-parse', 'HEAD') !== BASE || git('status', '--porcelain', '--', 'src', 'tsconfig.json'))
-    throw Error('Baseline must be a clean checkout of Build 8 (' + BASE + ')');
+    throw Error('Baseline must be a clean checkout of ' + reference + ' (' + BASE + ')');
 }
 
 async function openYard(source) {
@@ -144,7 +152,7 @@ for (const id of ids) {
     missing.push(id);
 }
 if (missing.length) verifyBaseline();
-if (missing.length < ids.length) console.log('Using cached Build 8 renders for', ids.length - missing.length, 'classes.');
+if (missing.length < ids.length) console.log('Using cached ' + reference + ' renders for', ids.length - missing.length, 'classes.');
 const browser = values['before-only'] && !missing.length ? undefined : await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
@@ -155,7 +163,7 @@ try {
     for (const id of missing) {
       const result = await before.render(id);
       await writeFile(paths(id), JSON.stringify({ id, matchKey: matchKey(id), ...result }));
-      console.log('Build 8 captured', id, result.frames.map(f => f.solid));
+      console.log(reference + ' captured', id, result.frames.map(f => f.solid));
     }
     await before.close();
   }
@@ -165,7 +173,7 @@ try {
 }
 
 // Keep the browser's font rasteriser, colour management and WebP encoder together.
-// Each page loads one worktree. Only the transparent Build 8 renders cross over.
+// Each page loads one worktree. Only the transparent reference renders cross over.
 async function gallery(ids, paths) {
   const after = await openYard(root);
   const faces = {
@@ -181,24 +189,24 @@ async function gallery(ids, paths) {
   }
   for (const id of ids) {
     const before = JSON.parse(await readFile(paths(id), 'utf8'));
-    if (before.id !== id || before.matchKey !== matchKey(id)) throw Error('Recapture Build 8 for ' + id);
+    if (before.id !== id || before.matchKey !== matchKey(id)) throw Error('Recapture ' + reference + ' for ' + id);
     const current = await after.render(id);
     if (current.length !== before.length) throw Error('Changed simulation length for ' + id);
     const index = Object.keys(defaultShips).indexOf(id) + 1;
     const { url, differences } = await after.page.evaluate(compose, {
-      id, title: index ? defaultShips[id] : current.name, index, total: Object.keys(defaultShips).length, poses: views(id), scale, before, current,
+      reference, id, title: index ? defaultShips[id] : current.name, index, total: Object.keys(defaultShips).length, poses: views(id), scale, before, current,
     });
     if (Math.max(...differences) < .01)
       throw Error(id + ' changed fewer than 1% of foreground pixels in every view. Check the two sources before publishing.');
     if (!url.startsWith('data:image/webp;base64,')) throw Error('WebP export failed for ' + id);
-    const path = resolve(output, id + '.webp');
+    const path = resolve(output, id + suffix + '.webp');
     await writeFile(path, Buffer.from(url.split(',')[1], 'base64'));
     console.log(path, 'changed foreground per view', differences.map(n => Math.round(100*n) + '%').join(' / '));
   }
   await after.close();
 }
 
-async function compose({ id, title, index, total, poses, scale, before, current }) {
+async function compose({ reference, id, title, index, total, poses, scale, before, current }) {
   const W = 2880, margin = 88, gap = 80, width = (W - 2*margin - gap) / 2;
   const top = 348, rowGap = 84, H = top + poses.reduce((sum, p) => sum + p.height + rowGap, 0) + 108;
   const sheet = document.createElement('canvas');
@@ -311,7 +319,7 @@ async function compose({ id, title, index, total, poses, scale, before, current 
   for (const [col, x] of columns.entries()) {
     const accent = col ? gold : blue;
     text(col ? 'AFTER' : 'BEFORE', x, 286, '72px display', accent, 3);
-    text(col ? 'ATLAS OVERHAUL' : 'BUILD 8', x+width, 290, '38px mono', muted, 3, 'right');
+    text(col ? 'ATLAS OVERHAUL' : reference.toUpperCase(), x+width, 290, '38px mono', muted, 3, 'right');
     line(x, 345, x+width, 345, accent, 5);
   }
   let y = top;
