@@ -19,6 +19,8 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 ## Shipyard
 
+[Compare the Titan with Atlas Build 12](docs/atlas/alliance_titan-from-12.webp) or [open it in a running Atlas game](http://127.0.0.1:5194/?profile=local-gpu&ship=alliance_titan&expand=1). Its swept lower keels frame a continuous central spine. The bridge, ten drives and four raised deck housings follow the long profile of the original Alliance design.
+
 Sovereign in the **Charge** pose, captured directly in the expanded Shipyard. Select the image for a matched four-angle comparison with Build 8. [Open the gallery](docs/atlas/README.md) to see the destroyer, Harbinger, the Ascendant, the Titan and the other featured ships.
 
 [![Sovereign-class ship in Charge pose](docs/atlas/shipyard.webp)](docs/atlas/reaper_capital.webp)

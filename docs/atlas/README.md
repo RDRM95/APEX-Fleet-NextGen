@@ -38,11 +38,21 @@ The supplied atlas was checked against its master file list. Its ten ZIPs contai
 
 At eight seconds, the aperture is open. The second Reaper is flying above the horizon. Open the image at its full **3,840 × 2,160** resolution to inspect the overlapping plates and the light on the inner arms. The Alliance fleet here consists of a Titan and four dreadnoughts against three Sovereign-class ships and five destroyers. [Seven seconds later, the camera looks down toward Earth.](sovereign-orbit-4k.jpg)
 
-[![Alliance Titan and its ten drives above Earth during combat](titan-earth.jpg)](titan-earth.jpg)
+[![Alliance Titan over Earth, with four escort cruisers in the engagement](titan-earth.jpg)](titan-earth.jpg)
 
-The Titan at 18 seconds in a second engagement, with four cruisers against three capitals and six destroyers. The rear view shows the engine banks, the gap between the hulls and the raised bridge. This frame is **1,600 × 900**.
+The Titan at eight seconds in a second engagement. Four cruisers accompany it against three capitals and six destroyers. Open the **3,840 × 2,160** frame to inspect the sloping armour, the small lights along the hull and the gaps between the keels.
 
-These are unretouched renders from the [Atlas Build 10 source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/891896ee2011eb1a31d7376ef0d0f88bad5bce35). Both battles used Multiverse Crossover, Earth orbit, line abreast, seed 11 and a 20 km opening distance. The simulator advanced in fixed steps, with the interface hidden and the camera following the lead ship. Chromium ran Ultra with software WebGL and bloom off. Each frame used the full drawing buffer. These captures show image quality only.
+The Titan frame comes from [the rebuilt hull](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/46142d923949e5d8fe3eb7569631d301c4d6be95). The Sovereign frame comes from [Atlas Build 10](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/891896ee2011eb1a31d7376ef0d0f88bad5bce35). Both battles used Multiverse Crossover, Earth orbit, line abreast, seed 11 and a 20 km opening distance. The simulator advanced in fixed steps, with the interface hidden and the camera following the lead ship. Chromium ran Ultra with software WebGL and bloom off. Each frame used the full drawing buffer. These captures show image quality only.
+
+## Alliance Titan
+
+[Inspect the Titan in the local Shipyard](http://127.0.0.1:5194/?profile=local-gpu&ship=alliance_titan&expand=1) with Atlas running. Choose **Top** to see the long openings flanking the upper hull. Choose **Stern** to see the four drives behind the citadel and three behind each lower keel.
+
+[![Original wide Build 12 Titan and revised Alliance Titan at the same scale](alliance_titan-from-12.webp)](alliance_titan-from-12.webp)
+
+Build 12 gave the Titan five forward hulls. The new design returns to the [long Alliance profile in Convergence](alliance_titan.webp). The lower keels taper away well before the tip of the upper hull. Nine cross-frames support the exposed central spine. The upper deck carries four raised housings ahead of a two-tier citadel.
+
+The length stays at 5,200 m. In fleet view the hull uses five material batches and 5,916 triangles, down from 5,996. The close model adds 14,978 triangles for fittings, down from 16,534. These counts measure geometry only.
 
 ## Other fleets
 
@@ -50,15 +60,13 @@ These are unretouched renders from the [Atlas Build 10 source](https://github.co
 |---|---|
 | [Axiom Ancient](axiom_ancient.webp) | Silver-blue enamel, engraved arm guards and a ridge of pale turquoise lights. |
 | [Axiom Guard sentinel](axiom_warden.webp) | A short divided crest, a pair of hooked rib banks and a cool sensor cluster. |
-| [Systems Alliance Titan](alliance_titan.webp) | Five linked forebodies, recessed gallery belts, protected inner keels and ten drives. The 5.2 km hull belongs to the alternate timeline. |
+| [Systems Alliance Titan](alliance_titan.webp) | A long dorsal hull, nine open frames, paired lower keels and ten drives. The 5.2 km hull belongs to the alternate timeline. |
 | [Alliance cruiser](alliance_cruiser.webp) | Two exposed drive pods separated from the centre hull by long slots. Look along the bow for the blue inlaid armour panels. |
 | [Alliance dreadnought](alliance_dreadnought.webp) | Kilimanjaro’s armoured sensor housing slopes towards the bow. The split keel encloses a recessed central channel. |
 | [Geth dreadnought](geth_dreadnought.webp) | Dark shells framing the luminous machine structure. |
 | [Destiny Ascension](destiny_ascension.webp) | A visible passage through the centre of the asari fan. |
 | [UNSC Infinity](unsc_infinity.webp) | A stepped industrial hull with a segmented superstructure. |
 | [Covenant CAS](covenant_cas.webp) | Curved shell inlays and contrasting ventral surfaces. |
-
-[![Five linked forebodies on the new Titan](alliance_titan.webp)](alliance_titan.webp)
 
 The [inventory](roster.md) distinguishes changes in a base hull from fittings that appear only near the camera. On Aegis, Valkyrie, Titan and the two Omaha variants, the drive and emitter graphics follow the new physical sockets. The project retains the Build 8 scenario definitions and catalogue data. [Replay checks](../REMASTER_PARITY.md) track simulation behaviour across optimisations. The redesign also separates AU ships' luminous panels from their opaque hull metal.
 
@@ -77,7 +85,7 @@ Two fixed cameras viewed a 2,208-ship deployment at tick zero. The wide view inc
 
 The wide view submits 6.31% more triangles. The close view submits 1.38% more and uses 11 fewer draw calls. These counters came from the production renderer on Chromium with software WebGL. The [full 1,920 × 1,080 run](submissions-hd.json) and the [3,840 × 2,160 submission check](submissions-uhd.json) gave identical triangle and draw counts. The latter limits fragment writes to a 32 × 32 region while retaining the full viewport and camera. Neither measurement establishes sustained frame rate, 4K pixel throughput or performance on an RTX 5090.
 
-**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,488,872 bytes, down from 39,936,552 bytes for the same Atlas geometry before vertex reuse. That saves 43.69% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
+**Geometry storage.** Across 557 batches for the 108 Atlas classes, the vertex and index arrays together take 22,479,560 bytes, down from 39,928,872 bytes for the same Atlas geometry before vertex reuse. That saves 43.70% of these buffers. Textures, transforms, the separate close fittings and driver memory are excluded. There is a one-time CPU cost. For seven representative classes, two cold trials added about 43 ms and 101 ms of process CPU time in total, excluding template construction. These runs shared a two-core host with other tests.
 
 ### Reproducing the comparisons
 
@@ -88,6 +96,8 @@ npm ci
 git worktree add --detach ../convergence 62e77b768de9783358755e110c4484f3d6a2386a
 node scripts/atlas-gallery.mjs
 node scripts/atlas-gallery.mjs alliance_titan alliance_cruiser alliance_dreadnought geth_dreadnought destiny_ascension unsc_infinity covenant_cas axiom_ancient axiom_warden
+git worktree add --detach ../atlas12 20cc89be20ba20a327906d63384cea558b16609a
+node scripts/atlas-gallery.mjs --from 12 --baseline ../atlas12 alliance_titan
 node scripts/atlas-roster.mjs
 node --import tsx/esm scripts/fleet-audit.ts
 node scripts/atlas-workload.mjs

@@ -1,6 +1,6 @@
 # Fleet silhouette audit
 
-The catalogue contains 108 classes. Close views share 907,120 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
+The catalogue contains 108 classes. Close views share 905,564 additional triangles across the class library. All checked refits stay inside the original three-dimensional hull bounds and preserve the drive coordinates.
 
 Each column on the right measures the area that the new fittings add outside the old silhouette, divided by the original projected area. The rasterizer tests solid triangle coverage in three orthographic views at 384 pixels. It uses a fixed scale per ship. Small details can fall between pixels. The largest single change was 2.61% on `alliance_frigate`.
 
@@ -17,7 +17,7 @@ This checks fidelity to the authored models. It cannot judge resemblance to conc
 | Alliance | SSV Omaha — super-dreadnought (AU) | 1800 | 12654 | 0.91% | 0.47% | 0.64% |
 | Alliance | Aegis-pattern command dreadnought (Apex AU) | 1650 | 10492 | 0.79% | 0.62% | 0.30% |
 | Alliance | SSV Normandy Valkyrie — NOVA dreadnought (AU) | 2020 | 9916 | 0.87% | 0.38% | 0.26% |
-| Alliance | Titan-class hyper-dreadnought (AU) | 5200 | 16534 | 0.61% | 0.31% | 0.75% |
+| Alliance | Titan-class hyper-dreadnought (AU) | 5200 | 14978 | 1.80% | 0.66% | 0.65% |
 | Alliance | Agincourt-class rail ship — ARTEMIS long rail (AU) | 1450 | 6116 | 0.37% | 0.31% | 1.19% |
 | Alliance | Alliance carrier | 900 | 13086 | 0.16% | 0.12% | 1.39% |
 | Hierarchy | Hierarchy interceptor | 17 | 1440 | 0.20% | 0.32% | 0.73% |
