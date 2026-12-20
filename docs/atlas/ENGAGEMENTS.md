@@ -76,3 +76,22 @@ npm test -- --testTimeout=120000 tests/unique-deployment.test.ts tests/klendagon
 A controlled 90-second fighter drill used eight Tridents and a frigate against an isolated capital with damage suppressed. Within 11 nominal km, samples below 24% of maximum fighter speed fell from 74.26% to 1.67%. Both runs released 16 torpedoes. In the revised pass, cannon shots at the capital fell from 4,888 to 44. This drill compares movement under controlled conditions and does not predict a normal battle's winner.
 
 A separate six-battle sample of conventional line batteries recorded 250 intended hits from 374 resolved rounds before and 279 from 394 during this update. Changing movement and engagement time also influence this comparison. The stream renderer batches six triangles per visible discharge into one instanced mesh. The geometry test submits 2,048 synthetic discharges. This measures buffer capacity, not frame rate.
+
+### Game clock and simulation throughput
+
+Ship movement affects the winner in close battles. With the Annihilation squadron from `tests/nuclear-battery.test.ts`, seed 3 used to end with Reaper victory at 116 seconds. With the revised approaches a damaged Valkyrie faces two surviving destroyers at 400 seconds. The Valkyrie wins on points at that time limit. In the same battle with 600 seconds available, the destroyers finish it at 554.6 seconds. The regression checks cover both clocks. The field, jet and armour effects do not alter damage or scoring.
+
+For a comparison with the previous player, I ran the production worker on Linux, Chromium 156, Xeon Platinum 8573C with two available CPU threads. These single runs time worker steps and snapshot handling with rendering and sound disabled. Setup time is excluded. Each run starts with the same fleets as its comparison, but the different manoeuvres and hit rolls change the amount of work.
+
+| Deployed | Game time | Build 14 elapsed | Build 16 elapsed | Build 16 speed | Build 16 p95 step and snapshot |
+| --- | --- | --- | --- | --- | --- |
+| 2,048 per side | 30 s | 23.58 s | 19.06 s | 1.574× | 68.6 ms |
+| Four fleets, 12,351 ships | 6 s | 19.61 s | 18.50 s | 0.324× | 351.1 ms |
+
+The second run uses a synthetic class mix with all four fleets arriving together. The simulation can add fighters during play. At 12,351 ships it falls behind real time on this machine. Neither measurement predicts a graphics frame rate on the player's PC.
+
+```sh
+npm run build
+node scripts/worker-pace.mjs dist 600
+node scripts/worker-pace.mjs dist 120 --four-fleets
+```
