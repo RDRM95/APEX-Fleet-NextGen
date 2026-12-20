@@ -60,10 +60,11 @@ it('transfers sparse rows including every optional block, then releases cleared 
   expect(full.details.length).toBeGreaterThan(capacity);
   expect(mirror.ships).toEqual(sim.ships);
   for (let i = 0; i < before.length; i++) Object.assign(sim.ships[i], before[i]);
-  const cleared = send();
+  // The next transfer will detach this view, so keep just the size.
+  const clearedLength = send().details.length;
   expect(mirror.ships).toEqual(before);
   const quiet = send();
-  expect(quiet.details.length).toBeLessThan(cleared.details.length);
+  expect(quiet.details.length).toBeLessThan(clearedLength);
   expect(mirror.ships).toEqual(before);
   expect(mirror.ships.every((s, i) => s === identities[i])).toBe(true);
 });
