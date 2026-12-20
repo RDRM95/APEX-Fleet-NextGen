@@ -9,11 +9,15 @@
 
 Keep Windows security protections enabled. If Defender flags a download, leave it quarantined and check **Windows Security → Protection history**.
 
+**Check the edition.** In the main menu, look under the APEX Fleet logo for **Atlas / Build** and the build number. The Atlas player opens on port `5194`. Convergence runs independently on `5192`. The ZIP for playing is named `APEX-Fleet-NextGen-atlas-live.zip`.
+
 ## Inspect a ship
 
 Open **Shipyard** and search for a ship or role. Select a model, then choose **Expand**. Drag to orbit, scroll to zoom or use **Spin** for a slow turn. Switch the lighting to inspect the hull from different angles. **Base hull** hides the close-range fittings. Choose **Remaster** to restore them.
 
-In the search box, type **Harbinger**. Switch the pose from **Travel** to **Combat** to watch the four shoulders open. **Charge** retracts the shutters and lights the inner chamber. Select **Static** to stop the movement. With reduced motion enabled, these changes happen immediately. These controls also appear on the Sovereign class, destroyer, Ascendant and both Axiom hulls.
+With Atlas running, [open Harbinger in Charge pose](http://127.0.0.1:5194/?profile=local-gpu&ship=harbinger&pose=charge&expand=1). This is an optional model preview. Press **Esc** to leave the expanded view.
+
+To open it manually, type **Harbinger** in **Find a ship or role** and select the ship. Switch the pose from **Travel** to **Combat** to watch the four shoulders open. **Charge** retracts the shutters and lights the inner chamber. Select **Static** to stop the movement. With reduced motion enabled, these changes happen immediately. These controls also appear on the Sovereign class, destroyer, Ascendant and both Axiom hulls.
 
 [Compare the Shipyard with Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul/docs/atlas)
 
@@ -23,6 +27,8 @@ Choose **Convergence** on the main menu to open **Every Earth Answers**. Select 
 
 Command allied fleets as they arrive. **Director** follows the arrivals, while **Tactical** keeps you on the command map. Choose **Armada** or **Galactic** to increase fleet sizes. **Last stand** adds more Reapers to both waves.
 
+To load the 12,351-ship battle, select **Fleet builder → Prime APEX**. Its four fleets match the reported totals. The example mix includes 5,000 fighters already in flight. All four fleets appear together by default. Adjust the class counts or delay a group before choosing **Launch**. This is a demanding simulation even on a powerful graphics card.
+
 For a custom engagement, open **Fleet builder → Convergence AU · vs Reapers**. Pick one navy or **All four fleets · Temporary truce**. This replaces both fleets and their reinforcements, keeping your chosen battlefield. The crossover uses alternate-universe balance estimates.
 
 ## Fleet command and cameras
@@ -31,7 +37,7 @@ Click a fleet name to select the group. **Show ships** lets you find individuals
 
 Follow a fighter and press **9** for the cockpit. Use **Panels** to restore the fleet controls, or **H** to cycle display modes.
 
-Open **Atlas** beside Shipyard to explore the planets, moons and stations. Drag to orbit and scroll to zoom. Select **Plan battle** to open Fleet builder at the chosen location.
+Open **Star map** beside Shipyard to explore the planets, moons and stations. Drag to orbit and scroll to zoom. Select **Plan battle** to open Fleet builder at the chosen location.
 
 ## Updates and saves
 

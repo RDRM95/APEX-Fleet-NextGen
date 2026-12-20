@@ -1,8 +1,8 @@
 {
   "format": 1,
   "channel": "atlas-live",
-  "source": "5e87e3e08cd2cfcdb2c3c4522201476750ee8fad",
-  "sequence": 11,
+  "source": "20cc89be20ba20a327906d63384cea558b16609a",
+  "sequence": 12,
   "files": [
     {
       "path": "assets/barlow-condensed-latin-500-normal-BZhxI-S8.woff2",
@@ -90,9 +90,9 @@
       "sha256": "5d5c80174db5a098958b20e65507ae443ca53541e1ff7d4123884f04811e2cce"
     },
     {
-      "path": "assets/hulls-HvwaQD8_.webp",
-      "bytes": 748522,
-      "sha256": "f25bcabb466a3aea80fb2a4d151ec703125a6ba9969d47d1f2698cba7e39328e"
+      "path": "assets/hulls-BIXYruTo.webp",
+      "bytes": 749082,
+      "sha256": "280a90567766a67bde354a9d318a061f0c7f59d55c0e302e7abd809aed89bb38"
     },
     {
       "path": "assets/ibm-plex-mono-latin-500-normal-C_OblDzq.woff2",
@@ -105,14 +105,14 @@
       "sha256": "58dbd3853a49adb7dcb441c4b8f5550deea3db10da11f6be92808f84a196c4b4"
     },
     {
-      "path": "assets/index-BHZTK6M6.css",
-      "bytes": 93596,
-      "sha256": "b9fcd320a6a77a3c213d44edf8481b5a56731e70c0b37b1a0e9276f3384d54d2"
+      "path": "assets/index-pTYttvHw.css",
+      "bytes": 94520,
+      "sha256": "ec61918abb09c3df85715f716064f69dd319f7cd8737a90b6e7631af8da8439f"
     },
     {
-      "path": "assets/index-BVSz62tR.js",
-      "bytes": 1424546,
-      "sha256": "c161cdc70117c3b98c10d6792d4956cb89751f33202f2a3ce4776c6614457f65"
+      "path": "assets/index-vFASK57z.js",
+      "bytes": 1434071,
+      "sha256": "09b70059dd1d276acf475a1cc5920921634b1f6767cfa7544bf0d84f16a65328"
     },
     {
       "path": "assets/luna-CsTbepP9.js",
@@ -140,9 +140,9 @@
       "sha256": "e505684ef0c4db9bbca727e8e15b5af9a43e88bf2649919763645255072fadb7"
     },
     {
-      "path": "assets/simWorker-Ri8jWWd4.js",
-      "bytes": 276324,
-      "sha256": "441d759b2833707fb2a739a839b19e095867b3797fa5898e5557ee77407e6987"
+      "path": "assets/simWorker-DuOrdRvU.js",
+      "bytes": 279715,
+      "sha256": "c89bcda4d0b7013d5459ba558cc31fff6925ac2786b932728689d45f4fc6c05c"
     },
     {
       "path": "assets/surkesh-BP1oaJCj.webp",
@@ -167,7 +167,7 @@
     {
       "path": "index.html",
       "bytes": 1490,
-      "sha256": "fc5d27b2f41321f7977100eb6284fd70b52a53ead4850ff6f14dee300cb32016"
+      "sha256": "0f89a8a593b043c9a6be0977957dd937f5fbee433d8f9814b7ad12463c20fb51"
     }
   ]
 }
