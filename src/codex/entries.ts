@@ -137,7 +137,7 @@ export const CODEX: CodexEntry[] = [
       'A dreadnought is built around a spinal mass accelerator the length of the ship. The Everest-class gun is 800 metres long and fires a 20-kilogram slug at 4,025 km/s every two seconds — roughly 38 kilotons of TNT per round.',
       'Kilimanjaro-class dreadnoughts such as SSV Kilimanjaro and SSV Orizaba serve in the Reaper War.',
     ],
-    estimate: ['Simulation hull 9,000 / armour 130 / barriers 5,200. One slug destroys a frigate outright. A Reaper capital ship beam guts a dreadnought in roughly two bursts.'],
+    estimate: ['Simulation hull 9,000 / armour 130 / barriers 5,200. One slug destroys a frigate outright. A Reaper capital ship can gut a dreadnought in a few sustained bursts of molten metal.'],
     au: { prime_apex: ['Prime/Apex: dreadnought spinal guns are replaced by hyper-mass accelerators firing HADES rounds at ~3× canon yield with armour-defeating penetrators (AU weapon).'] },
   },
   {
@@ -179,7 +179,7 @@ export const CODEX: CodexEntry[] = [
     id: 'ship_reaper_destroyer',
     category: 'Ships',
     title: 'Reaper destroyer',
-    canon: ['A 160-metre Reaper used for planetary assault and close support. Its beam cuts through frigates and cruisers; on Rannoch the Migrant Fleet needed a targeting laser and an orbital bombardment to kill one.'],
+    canon: ['A 160-metre Reaper used for planetary assault and close support. Its main weapon can cut through frigates and cruisers. On Rannoch, the Migrant Fleet used orbital bombardment to kill one.'],
     estimate: ['Simulation hull 3,200 / armour 160 / barriers 6,500. Prioritising destroyers is the most reliable way for a canon Alliance fleet to score kills.'],
   },
   {
@@ -236,8 +236,11 @@ export const CODEX: CodexEntry[] = [
     id: 'reaper_weapon',
     category: 'Weapons',
     title: 'Reaper magnetohydrodynamic weapon',
-    canon: ['The Reaper primary weapon fires a stream of molten metal at a fraction of light speed. Capital ship yields are 132–454 kilotons; the beam carves through conventional barriers and hull alike.'],
-    estimate: ['Modelled as a 2.4–2.8 second burst: ~1,900 damage per second for capital ships, ~520 for destroyers. Barriers absorb about 40%.'],
+    canon: ['A Reaper capital ship accelerates molten metal to a fraction of light speed. From a distance the incandescent stream looks like a beam. Its impact is kinetic.'],
+    estimate: [
+      'A Reaper sweeps the stream across the path it expects its target to follow. Once the metal leaves the ship it travels in a straight line. A change of course can carry a ship out of the sweep, and a ship crossing the stream can take the hit.',
+      'Kinetic barriers absorb the stream until the field collapses. Any remaining metal strikes the armour. Under standard rules a capital ship fires for 2.8 seconds at 1,900 damage per second per emitter. A destroyer fires for 2.4 seconds at 520 per second.',
+    ],
   },
   {
     id: 'torpedo',
@@ -259,7 +262,7 @@ export const CODEX: CodexEntry[] = [
     category: 'Technology',
     title: 'Kinetic barriers',
     canon: ['Kinetic barriers repel objects moving above a velocity threshold. They stop high-velocity slugs and shrapnel but not slow-moving objects, and not directed energy such as lasers.'],
-    estimate: ['Per damage type the simulator absorbs: slugs 100%, disruptor warheads 25%, Thanix stream 45%, Reaper beam 40%, lasers 0%. Barriers regenerate three seconds after the last hit.'],
+    estimate: ['An intact field takes the full impact of ordinary slugs and Reaper molten-metal streams. While it holds, it also absorbs 45% of a Thanix stream, 40% of an Oculus pulse and 25% of a disruptor warhead. Lasers pass through. Barriers begin recharging three seconds after the last hit.'],
   },
   {
     id: 'eezo',

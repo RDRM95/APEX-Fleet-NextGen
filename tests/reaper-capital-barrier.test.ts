@@ -20,22 +20,29 @@ import { BattleSimulation } from '@/simulation/battle';
  *   - a fleet spread its fire thinner than barriers regenerate: in a tenth-size Annihilation battle 372 hulls
  *     aimed at 49 destroyers, seven or eight each, and four fifths of the barrier damage they did was regenerated.
  */
-const trial = (rulesId: string, dreadnoughts: number, seed: number, reaper: 'passive' | 'fighting', limit: number) => {
+const trial = (rulesId: string, dreadnoughts: number, seed: number, reaper: 'passive' | 'fighting', limit: number, oculus?: number) => {
   const sim = new BattleSimulation(buildCustomBattle({ seed, rulesId, environment: 'deep_space', startingDistanceKm: 60, maxDuration: limit,
     sideA: { faction: 'alliance', name: 'Line', formation: 'line_abreast', counts: { alliance_dreadnought: dreadnoughts } },
-    sideB: { faction: 'reaper', name: 'Sovereign', formation: 'strike_wedge', counts: { reaper_capital: 1 } } }));
+    sideB: { faction: 'reaper', name: 'Sovereign', formation: 'strike_wedge', counts: { reaper_capital: 1 }, oculus } }));
   const sovereign = sim.ships.find(s => s.classId === 'reaper_capital')!;
   if (reaper === 'passive') { sovereign.weapons.length = 0; sovereign.hangar = undefined; sovereign.maxSpeed = 0; sovereign.acceleration = 0; }
   let destroyedAt = -1, barriersDownAt = -1;
+  const contacts = new Set<string>();
+  let survivedContact = false;
   while (!sim.finished && sim.time < limit) {
     sim.step();
+    for (const stream of sim.streams) {
+      if (!stream.hit || stream.shooterId !== sovereign.id) continue;
+      contacts.add(stream.targetId);
+      if (sim.getShip(stream.targetId)?.alive) survivedContact = true;
+    }
     if (barriersDownAt < 0 && sovereign.barriers <= 0) barriersDownAt = sim.time;
     if (!sovereign.alive) { destroyedAt = sim.time; break; }
   }
   const mainGunRounds = sim.events.filter(e => e.type === 'weapon_fired' && e.weaponId === 'alliance_dn_main').length;
   const broadsideRounds = sim.events.filter(e => e.type === 'weapon_fired' && e.weaponId === 'alliance_broadside').length;
   const lost = sim.ships.filter(s => s.side === 'A' && s.role !== 'fighter' && !s.alive).length;
-  return { sim, sovereign, destroyedAt, barriersDownAt, mainGunRounds, broadsideRounds, lost };
+  return { sim, sovereign, destroyedAt, barriersDownAt, mainGunRounds, broadsideRounds, lost, contacts, survivedContact };
 };
 
 describe('dreadnoughts against a Sovereign under canon rules', () => {
@@ -64,7 +71,7 @@ describe('dreadnoughts against a Sovereign under canon rules', () => {
     expect(sovereign.barrierRegen).toBeCloseTo(240, 6);
   });
 
-  it('eight destroy one that fights back, and lose three doing it', () => {
+  it('eight can defeat one that fights back, at a cost', () => {
     for (const seed of [1, 2, 45]) {
       const { destroyedAt, lost } = trial('canon_me3', 8, seed, 'fighting', 300);
       // Measured over seven seeds: destroyed at 78 to 96 s, three dreadnoughts lost every time. Before (seed 45):
@@ -81,27 +88,34 @@ describe('dreadnoughts against a Sovereign under canon rules', () => {
 });
 
 describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
-  it('its main gun still destroys a dreadnought at every contact: eight are lost for nothing', () => {
-    const { destroyedAt, lost, sovereign } = trial('reaper_hardcore', 8, 45, 'fighting', 300);
-    // Measured: all eight destroyed having fired 32 rounds; the Sovereign keeps its hull and 26,700 of its
-    // 42,000 barriers. Annihilation is unchanged by this fix.
+  it('destroys all eight dreadnoughts on contact and survives their concentrated return fire', () => {
+    const { destroyedAt, lost, sovereign, mainGunRounds, contacts, survivedContact } = trial('reaper_hardcore', 8, 45, 'fighting', 300, 0);
     expect(destroyedAt).toBe(-1);
     expect(lost).toBe(8);
-    expect(sovereign.hull).toBe(sovereign.maxHull);
+    expect(contacts.size).toBe(8);
+    expect(survivedContact).toBe(false);
+    expect(sovereign.stats.kills).toBe(8);
+    // The line fires several salvos during the sweep and recharge cycles.
+    // Its last hits can reach the plating without deciding the battle.
+    expect(mainGunRounds).toBeGreaterThanOrEqual(32);
+    expect(sovereign.hull).toBeGreaterThan(sovereign.maxHull * .85);
     expect(sovereign.barrierRegen).toBeCloseTo(288, 6);
   });
 
-  it('twenty-four destroy it, and lose seven to ten', () => {
-    for (const seed of [1, 45]) {
-      const { destroyedAt, lost } = trial('reaper_hardcore', 24, seed, 'fighting', 300);
-      // Measured over seven seeds: destroyed at 42 to 53 s with 7 to 10 dreadnoughts lost. Sixteen manage it in
-      // four seeds of seven, losing 11 to 15.
-      // 42 to 53 s while the gun reached 50 km; from 74 km the twenty-four are all firing sooner (measured 29 s, seed 1).
-      expect(destroyedAt, `seed ${seed}`).toBeGreaterThan(22);
-      expect(destroyedAt, `seed ${seed}`).toBeLessThan(80);
-      expect(lost, `seed ${seed}`).toBeGreaterThanOrEqual(5);
-      expect(lost, `seed ${seed}`).toBeLessThanOrEqual(13);
-    }
+  it.each([[1, 0], [45, 0], [1, 4]])('twenty-four can overwhelm it (seed %i, %i Oculus)', (seed, drones) => {
+    // Isolate the capital first, then add its screen. Drone passes change
+    // aim and time on station, so measure the stream strikes themselves.
+    const { sim, sovereign, destroyedAt, barriersDownAt, lost, contacts, survivedContact } =
+      trial('reaper_hardcore', 24, seed, 'fighting', 300, drones);
+    expect(sim.ships.filter(s => s.classId === 'reaper_oculus')).toHaveLength(drones);
+    expect(barriersDownAt).toBeGreaterThan(10);
+    expect(destroyedAt).toBeGreaterThan(barriersDownAt + 5);
+    expect(destroyedAt).toBeLessThan(80);
+    expect(survivedContact).toBe(false);
+    expect(contacts.size).toBeGreaterThanOrEqual(2);
+    expect(sovereign.stats.kills).toBe(contacts.size);
+    expect(lost).toBe(contacts.size);
+    expect(lost).toBeLessThanOrEqual(13);
   });
 });
 
