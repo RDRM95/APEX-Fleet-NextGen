@@ -1,5 +1,6 @@
 import { KM } from '@/rendering/geometry';
 import type { Vec3 } from '@/core/vec3';
+import type { MetalStream } from './stream';
 import type { ShipState } from '@/simulation/types';
 import { panOf, type AudioEngine, type SoundId } from './engine';
 
@@ -42,6 +43,68 @@ class Contact {
   }
 }
 
+type ListenerMix = Pick<AudioEngine, 'play'> & Partial<Pick<AudioEngine, 'startReaperStream'>>;
+type Emission = { ship: ShipState; index: number; aboard: boolean; range: number; pan: number };
+
+/** Compare the nearest simultaneous starts before touching Web Audio. Keep
+ * the chosen ship and slot, never a stale copy of weapon state from a
+ * snapshot. Simulations dispatch a firing event before setting beamRemaining. */
+class StreamChannel {
+  private pending?: Emission;
+  private live?: Emission;
+  private voice?: MetalStream;
+  private attacked = false;
+
+  offer(ship: ShipState, index: number, aboard: boolean, camera: Listener) {
+    const dx = ship.pos.x - camera.position.x / KM;
+    const dy = ship.pos.y - camera.position.y / KM;
+    const dz = ship.pos.z - camera.position.z / KM;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (this.pending && (this.pending.aboard || (!aboard && this.pending.range ** 2 <= d2))) return;
+    const r = camera.matrixWorld.elements;
+    const range = Math.sqrt(d2);
+    this.pending = { ship, index, aboard, range, pan: panOf(dx * r[0] + dy * r[1] + dz * r[2], range) };
+  }
+
+  update(audio: ListenerMix, speed: number) {
+    const active = this.live;
+    if (active && (!active.ship.alive || active.ship.escaped || !(active.ship.weapons[active.index]?.beamRemaining > 0))) {
+      this.voice?.stop();
+      this.live = this.voice = undefined;
+    }
+    if (this.pending && (!this.live || this.pending.aboard && !this.live.aboard)) {
+      this.voice?.stop(false);
+      this.voice = undefined;
+      this.live = this.pending;
+      this.attacked = false;
+    }
+    this.pending = undefined;
+    if (!this.live) return;
+    if (speed <= 0) {
+      this.voice?.stop(false);
+      this.voice = undefined;
+      return;
+    }
+    const { ship, index, range, pan, aboard } = this.live;
+    const w = ship.weapons[index];
+    if (!w) { this.stop(); return; }
+    const kind = w.def.id === 'ascendant_main_beam' ? 'ascendant' : w.def.id === 'reaper_destroyer_beam' ? 'destroyer' : 'capital';
+    this.voice ??= audio.startReaperStream?.(kind, range, pan, aboard, !this.attacked);
+    this.attacked = true;
+    // An accelerated frame can contain both the launch and the end of a burst.
+    if (!ship.alive || ship.escaped || !(w.beamRemaining > 0)) {
+      this.stop();
+      return;
+    }
+    this.voice?.sustain(w.beamRemaining / speed);
+  }
+
+  stop() {
+    this.voice?.stop(false);
+    this.pending = this.live = this.voice = undefined;
+  }
+}
+
 export class BattleAcoustics {
   private readonly field = new Contact('impact_barrier', 'deck_field');
   private readonly plate = new Contact('impact_hull', 'deck_strike');
@@ -53,7 +116,20 @@ export class BattleAcoustics {
   private lastPass = -Infinity;
   private lastFighter?: string;
 
-  constructor(private readonly audio: Pick<AudioEngine, 'play'>, private readonly camera: Listener) {}
+  private readonly largeStream = new StreamChannel();
+  private readonly smallStream = new StreamChannel();
+
+  constructor(private readonly audio: ListenerMix, private readonly camera: Listener) {}
+
+  reaperStream(ship: ShipState, index: number, aboard: boolean) {
+    const channel = ship.weapons[index]?.def.id === 'reaper_destroyer_beam' ? this.smallStream : this.largeStream;
+    channel.offer(ship, index, aboard, this.camera);
+  }
+
+  stopStreams() {
+    this.largeStream.stop();
+    this.smallStream.stop();
+  }
 
   /** Projectile contacts use simulation coordinates. Beam contacts come from
    * the rendered field and are in scene units. A penetrating hit can sound
@@ -68,7 +144,9 @@ export class BattleAcoustics {
     this.collapse.offer(this.camera, position, 1, strength, aboard);
   }
 
-  flush() {
+  flush(speed = 1) {
+    this.largeStream.update(this.audio, speed);
+    this.smallStream.update(this.audio, speed);
     this.collapse.flush(this.audio);
     this.plate.flush(this.audio);
     this.field.flush(this.audio);

@@ -76,3 +76,64 @@ describe('battle sound perspective', () => {
     expect(play).not.toHaveBeenCalled();
   });
 });
+
+describe('molten stream sound', () => {
+  function fixture() {
+    const sustain = vi.fn(), stop = vi.fn();
+    const startReaperStream = vi.fn(() => ({ sustain, stop })) as unknown as AudioEngine['startReaperStream'];
+    const mix = new BattleAcoustics({ play: vi.fn(), startReaperStream },
+      { position: v3(), matrixWorld: { elements: [1, 0, 0] } });
+    const emitter = (id: string, x: number) => ({
+      alive: true, escaped: false, pos: v3(x, 0, 0),
+      weapons: [{ def: { id }, beamRemaining: 0 }],
+    }) as unknown as Parameters<typeof mix.reaperStream>[0];
+    return { startReaperStream, mix, sustain, stop, emitter };
+  }
+
+  it('follows the mount after the firing event and cuts the wash when it stops emitting', () => {
+    const { mix, emitter, startReaperStream, sustain, stop } = fixture();
+    const s = emitter('reaper_capital_beam', -2);
+    mix.reaperStream(s, 0, false);
+    s.weapons[0].beamRemaining = 1.6;
+    mix.flush(2);
+    expect(startReaperStream).toHaveBeenCalledWith('capital', 2, -.8, false, true);
+    expect(sustain).toHaveBeenLastCalledWith(.8);
+    s.weapons[0].beamRemaining = 0;
+    mix.flush();
+    mix.flush();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(startReaperStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds a simultaneous fleet to the closest two size classes and does not retrigger the attack on resume', () => {
+    const { mix, emitter, startReaperStream, stop } = fixture();
+    for (let i = 1000; i > 0; i--) {
+      const s = emitter(i % 2 ? 'reaper_destroyer_beam' : 'reaper_capital_beam', i);
+      s.weapons[0].beamRemaining = 1.2;
+      mix.reaperStream(s, 0, false);
+    }
+    mix.flush();
+    expect(startReaperStream).toHaveBeenCalledTimes(2);
+    expect(startReaperStream).toHaveBeenCalledWith('destroyer', 1, .8, false, true);
+    expect(startReaperStream).toHaveBeenCalledWith('capital', 2, .8, false, true);
+    mix.flush(0);
+    expect(stop).toHaveBeenCalledTimes(2);
+    mix.flush(1);
+    expect(startReaperStream).toHaveBeenCalledWith('destroyer', 1, .8, false, false);
+    mix.stopStreams();
+    expect(stop).toHaveBeenCalledTimes(4);
+  });
+
+  it('prioritises the occupied emitter and stops even when a killed ship retains a mount timer', () => {
+    const { mix, emitter, startReaperStream, stop } = fixture();
+    const s = emitter('ascendant_main_beam', -5);
+    s.weapons[0].beamRemaining = 2;
+    mix.reaperStream(emitter('reaper_capital_beam', 1), 0, false);
+    mix.reaperStream(s, 0, true);
+    mix.flush();
+    expect(startReaperStream).toHaveBeenCalledWith('ascendant', 5, -.8, true, true);
+    s.alive = false;
+    mix.flush();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+});

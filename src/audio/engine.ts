@@ -1,3 +1,4 @@
+import { MetalStream } from './stream';
 import { ConvergenceScore } from './convergence';
 import { activityAfter, Ambience, distanceCutoff, Exterior } from './field';
 
@@ -156,6 +157,7 @@ export class AudioEngine {
   private lastMuted = false;
   private lastSeat?: AudioScene['seat'];
   private lastPlay = new Map<SoundId, number>();
+  private lastStream = { capital: -Infinity, destroyer: -Infinity, ascendant: -Infinity };
   /** The space sounds are sent into: a long dark tail made once from noise. */
   private space?: ConvolverNode;
   /** How many times each sound has been played, for its tuning (see detuneOf). */
@@ -702,6 +704,46 @@ export class AudioEngine {
         this.tone('triangle', 330, 330, 0.34, 0.045 * att, bus, 0.34);
         break;
     }
+  }
+
+  /** One foreground emitter per size. BattleAcoustics owns the lifetime
+   * and stops the particulate wash as soon as the mount stops emitting. */
+  startReaperStream(kind: 'capital' | 'destroyer' | 'ascendant', distance: number, pan: number,
+                    aboard: boolean, attack = true): MetalStream | undefined {
+    const ctx = this.ctx;
+    const { muted, master, sfx, vacuum } = this.settings;
+    if (!ctx || !this.noiseBuffer || muted || master <= 0 || sfx <= 0 || (vacuum && !aboard)) return;
+    const id = aboard ? 'gunner_beam' : 'reaper_beam';
+    const small = kind === 'destroyer';
+    const level = aboard ? .57 : (small ? .64 : 1) / (1 + Math.max(0, distance) / 25);
+    if (!Number.isFinite(level) || level < .035) return;
+    const count = (this.played.get(id) ?? 0) + 1;
+    this.played.set(id, count);
+    const pitch = (small ? 1.46 : kind === 'ascendant' ? .84 : 1) * detuneOf(count, .039);
+    const bus = this.voice(id, aboard ? 0 : pan, aboard ? 0 : distance);
+    // Very short interrupted discharges can restart between two accelerated
+    // frames. Keep the wash, but never stack a screenful of opening horns.
+    if (attack && ctx.currentTime - this.lastStream[kind] >= .26) {
+      this.lastStream[kind] = ctx.currentTime;
+      this.activity = activityAfter(this.activity, 0, .23 * level);
+      // The pressure front arrives before an inharmonic, descending horn.
+      // Both decay early. There is no pitched carrier for the sustained part.
+      this.sweep(bus, 152 * pitch, 35 * pitch, .017, .42, .49 * level, 'triangle');
+      this.sweep(bus, 74 * pitch, 26 * pitch, .032, .69, .36 * level);
+      this.noise(.28, 'lowpass', 690 * pitch, 1, .72 * level, bus);
+      if (!aboard) {
+        this.noise(.082, 'highpass', 2750, 1, .245 * level, bus);
+        this.noise(.26, 'bandpass', 1330 * pitch, 1.6, .35 * level, bus, .027);
+      }
+      this.sweep(bus, 58 * pitch, 35 * pitch, .081, .81, .24 * level, aboard ? 'triangle' : 'sawtooth', .037);
+      this.sweep(bus, 116.8 * pitch, 81 * pitch, .105, .66, .109 * level, 'triangle', .042);
+      this.sweep(bus, 173 * pitch, 96 * pitch, .133, .48, .092 * level, 'triangle', .054);
+    }
+    return new MetalStream(ctx, this.noiseBuffer, bus, pitch, level, aboard, count * 6417, () => {
+      // A short metallic recoil from the original side, never a second shot.
+      this.noise(.12, 'bandpass', (aboard ? 438 : 1130) * pitch, 1.2, .17 * level, bus);
+      this.tone('triangle', 108 * pitch, 43, .195, .125 * level, bus);
+    });
   }
 
   /** Score one fleet event, independent of its ship count and the salvo sound budget. */
