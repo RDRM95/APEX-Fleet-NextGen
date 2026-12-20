@@ -35,6 +35,9 @@ export type SoundId =
   | 'deck_strike'
   | 'deck_collapse'
   | 'fighter_pass'
+  | 'klendagon_charge'
+  | 'klendagon_release'
+  | 'klendagon_contact'
   | 'explosion_small'
   | 'explosion_large'
   | 'reaper_death'
@@ -64,17 +67,20 @@ export interface AudioSettings {
 
 /** Sounds made outside the listener's own ship: silent with `vacuum` on. */
 const OUTSIDE: ReadonlySet<SoundId> = new Set<SoundId>(['oculus_pulse', 'ma_small', 'ma_large', 'hades_internal', 'nuclear_internal', 'nuclear_external', 'thanix', 'reaper_beam',
-  'impact_barrier', 'impact_hull', 'explosion_small', 'explosion_large', 'reaper_death', 'reaper_death_small', 'gardian', 'torpedo', 'rail_fire', 'barrier_down', 'fighter_launch', 'fighter_pass']);
+  'impact_barrier', 'impact_hull', 'explosion_small', 'explosion_large', 'reaper_death', 'reaper_death_small', 'gardian', 'torpedo', 'rail_fire', 'barrier_down', 'fighter_launch', 'fighter_pass',
+  'klendagon_charge', 'klendagon_release', 'klendagon_contact']);
 
 // Preserve a few slots for contact cues even during a large simultaneous salvo.
 // Longer voices need time to decay before another can start.
 const MIN_INTERVAL: Partial<Record<SoundId, number>> = {
+  klendagon_charge: 0.18, klendagon_release: 0.65, klendagon_contact: 0.58,
   impact_hull: 0.088, impact_barrier: 0.092, barrier_down: 0.31,
   deck_strike: 0.14, deck_field: 0.14, deck_collapse: 0.43, fighter_pass: 0.52,
   explosion_large: 0.26, explosion_small: 0.105, reaper_death: 1.3, reaper_death_small: 0.68,
   reaper_beam: 0.26, rail_fire: 0.14, ma_large: 0.09, thanix: 0.14, gardian: 0.08,
 };
 const FOREGROUND: ReadonlySet<SoundId> = new Set<SoundId>([
+  'klendagon_charge', 'klendagon_release', 'klendagon_contact',
   'impact_hull', 'impact_barrier', 'barrier_down', 'explosion_large', 'reaper_death', 'reaper_death_small', 'fighter_pass',
 ]);
 
@@ -86,6 +92,7 @@ const FOREGROUND: ReadonlySet<SoundId> = new Set<SoundId>([
 export function spaceOf(id: SoundId): number {
   if (id.startsWith('ui') || id === 'alert' || id === 'target_lock' || id === 'battery_ready' || id === 'gunner_glance' || id === 'gunner_warning' || id === 'console_blip') return 0;
   if (id.startsWith('deck_')) return 0.09;
+  if (id.startsWith('klendagon_')) return id === 'klendagon_charge' ? 0.26 : 0.5;
   if (id.startsWith('nuclear_') || id === 'explosion_large' || id === 'reaper_death' || id === 'rail_fire') return 0.5;
   if (id === 'reaper_beam' || id === 'explosion_small' || id === 'reaper_death_small' || id === 'hades_internal' || id === 'barrier_down') return 0.42;
   if (id === 'ma_large' || id === 'thanix' || id === 'impact_hull' || id === 'impact_barrier' || id === 'oculus_pulse') return 0.32;
@@ -364,7 +371,8 @@ export class AudioEngine {
       this.budget = 0;
     }
     const priority = FOREGROUND.has(id);
-    if (outside && !id.startsWith('nuclear_') && this.budget >= (priority ? 11 : 7)) return;
+    const landmark = id.startsWith('nuclear_') || id === 'klendagon_release' || id === 'klendagon_contact';
+    if (outside && !landmark && this.budget >= (priority ? 11 : 7)) return;
     const last = this.lastPlay.get(id) ?? -Infinity;
     const minGap = MIN_INTERVAL[id] ?? (id.startsWith('ui') ? 0.03 : id.startsWith('nuclear_') ? 0.12 : 0.05);
     if (now - last < minGap) return;
@@ -590,6 +598,36 @@ export class AudioEngine {
         this.sweep(bus, 386, 74, 0.047, 0.45, 0.10 * att, 'triangle');
         this.sweep(bus, 89, 36, 0.064, 0.78, 0.16 * att);
         this.noise(0.38, 'bandpass', 655, 2, 0.093 * att, bus, 0.05);
+        break;
+      case 'klendagon_charge': {
+        // Each coil crosses one audible step as its actual cooldown advances.
+        // Short separate notes also stop naturally when paused or interrupted.
+        const root = 105 * 2 ** (2.2 * Math.min(1, intensity));
+        this.tone('triangle', root, root * 1.48, .55, .086 * att, bus);
+        this.tone('sine', root * 2.71, root * 3.1, .68, .04 * att, bus, .044);
+        this.sweep(bus, 77, 43, .075, .45, .115 * att, 'sine');
+        this.noise(.17, 'bandpass', 2200 * j, 2, .085 * att, bus);
+        break;
+      }
+      case 'klendagon_release':
+        // A sharp break, then a low, dissonant field note opening in two.
+        this.noise(.075, 'highpass', 2860, 1, .34 * att, bus);
+        this.tone('triangle', 1870 * j, 144, .37, .23 * att, bus);
+        this.sweep(bus, 134 * j, 30, .042, 1.56, .42 * att, 'triangle');
+        this.sweep(bus, 217 * j, 54, .061, 1.18, .155 * att, 'sawtooth');
+        this.sweep(bus, 72, 22, .068, 2.28, .48 * att, 'sine', .036);
+        this.noise(1.34, 'lowpass', 740, .9, .56 * att, bus, .083);
+        this.noise(1.14, 'bandpass', 1570, 6, .14 * att, bus, .18);
+        this.tone('sine', 642, 281, 1.48, .045 * att, bus, .25);
+        break;
+      case 'klendagon_contact':
+        // Arrives from the target only after a real strike, never on a miss.
+        this.noise(.18, 'bandpass', 1350, 1.1, .63 * att, bus);
+        this.sweep(bus, 285 * j, 65, .018, .91, .22 * att, 'triangle');
+        this.sweep(bus, 91, 25, .056, 1.48, .39 * att, 'sine');
+        this.noise(1.24, 'lowpass', 365, 1, .69 * att, bus, .054);
+        this.sweep(bus, 66, 37, .09, 1.56, .28 * att, 'sine', .225);
+        this.tone('sine', 1160, 775, .98, .045 * att, bus, .13);
         break;
       case 'fighter_pass':
         this.sweep(bus, 438 * j, 158 * j, 0.19, 0.62, 0.080 * att, 'triangle');
