@@ -17,6 +17,7 @@ import { battleLocation } from './locations';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
+import { BreachEffects } from './breach';
 import { MoltenStreams } from './moltenStream';
 import { BARRIER_EFFICIENCY, isReaperStream } from '@/data/weapons';
 import { SHIP_CLASSES } from '@/data/ships';
@@ -173,6 +174,7 @@ export class BattleView {
   private arrivals?: ConvergenceArrival;
   private klendagon?: KlendagonEffect;
   private readonly molten = new MoltenStreams();
+  private readonly breaches = new BreachEffects();
   private readonly streamStart = new THREE.Vector3();
   private readonly streamEnd = new THREE.Vector3();
   private rosterSeen = 0;
@@ -319,7 +321,7 @@ export class BattleView {
     // Camera-relative fill so hulls stay readable when viewed against the sun.
     this.fillLight = new THREE.DirectionalLight(0xb4ccff, FILL_LIGHT);
     this.scene.add(this.fillLight, this.fillLight.target);
-    this.scene.add(this.molten.mesh, this.effects.group, this.instances.group, this.emitterLights.group);
+    this.scene.add(this.breaches.mesh, this.molten.mesh, this.effects.group, this.instances.group, this.emitterLights.group);
     const farGeom = new THREE.BufferGeometry();
     farGeom.setAttribute('position', new THREE.BufferAttribute(this.farPositions, 3).setUsage(THREE.DynamicDrawUsage));
     farGeom.setAttribute('color', new THREE.BufferAttribute(this.farColours, 3).setUsage(THREE.DynamicDrawUsage));
@@ -347,6 +349,7 @@ export class BattleView {
     this.fieldFrames.clear();
     this.instances.dispose();
     this.effects.clear();
+    this.breaches.clear();
     this.arrivals?.dispose();
     this.klendagon?.dispose();
     this.arrivals = undefined;
@@ -816,6 +819,7 @@ export class BattleView {
     this.drawStreams(alpha);
     this.effects.setPointDefence(sim.flashes, KM);
     this.klendagon?.update(this.sim, alpha);
+    this.breaches.update(dt, this.rig.camera, !!this.settings.reducedFlash);
     this.effects.update(dt);
     // The exposure comes back by itself after a flash has pulled it down: quickly at first, as an iris opens.
     if (this.exposureDip > 0) {
@@ -945,7 +949,7 @@ export class BattleView {
       if (target && !target.escaped) {
         const victim = this.visuals.get(target.id);
         const amount = weapon.def.damage * .22;
-        if (target.barriers > 0) {
+        if (pulse.barrierDamage > 0 && !pulse.barriersCollapsed && pulse.hullDamage <= 0) {
           const field = this.fieldSource(target, victim);
           if (field && sim.time >= (this.nextBeamShieldAt.get(target.id) ?? 0)) {
             const hit = this.effects.barriers.hit(target.id, target.classId, field, end, amount, false, start);
@@ -955,8 +959,9 @@ export class BattleView {
             }
             this.nextBeamShieldAt.set(target.id, sim.time + .22);
           } else if (field) this.effects.barriers.surface(target.classId, field, end, start, end);
-        } else if (victim?.built.group.visible && !victim.removed &&
+        } else if (pulse.hullDamage > 0 && victim?.built.group.visible && !victim.removed &&
           sim.time >= (this.nextBeamWoundAt.get(target.id) ?? 0)) {
+          if (target.barriers <= 0) this.effects.barriers.exposed(target.id);
           this.nextBeamWoundAt.set(target.id, sim.time + .22);
           this.woundAt(victim, end, amount, 1, this.tmpD.copy(end).sub(start), 2.2);
           this.noteBlow(victim, 'kinetic', end, this.tmpD.copy(end).sub(start));
@@ -1031,6 +1036,9 @@ export class BattleView {
     const width = woundWidth(hullDamage, ship.maxHull) * length;
     const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
     addWound(damage, on ?? local, width, heat, along, width * furrow);
+    // The caller owns this display position. Place sparks, breach jets and
+    // the visible stream endpoint at the same point as the armour scar.
+    if (on) world.copy(on).applyQuaternion(g.quaternion).add(g.position);
   }
 
   /** Remember the blow that has just reached a hull: what kind, where, and which way it was going (`way`, in the world). */
@@ -1330,6 +1338,8 @@ export class BattleView {
           // A nuclear warhead goes off against whatever stopped it: the barrier where one held, the plating where none did.
           const shooter = this.sim.getShip(e.shipId);
           const incoming = shooter ? this.impactOrigin.set(shooter.pos.x, shooter.pos.y, shooter.pos.z).multiplyScalar(KM) : undefined;
+          if (t && e.hullDamage > 0 && e.barrierDamage === 0 && e.barriersAfter === 0)
+            this.effects.barriers.exposed(t.id);
           const field = t && e.barrierDamage > 0 ? this.fieldSource(t, v) : undefined;
           if (t && shooter?.weapons.some((w) => w.def.id === e.weaponId && w.def.warhead === 'nuclear')) {
             const centre = this.tmpB.set(t.pos.x * KM, t.pos.y * KM, t.pos.z * KM);
@@ -1339,7 +1349,7 @@ export class BattleView {
             // A missile is reported at its own place, a kilometre off; the warhead is drawn at the surface it met.
             const surface = centre.clone().addScaledVector(outward.clone().normalize(), Math.min(outward.length(), length * 0.5));
             if (field) {
-              const contact = this.effects.barriers.hit(t.id, t.classId, field, surface, e.barrierDamage * 3, false, incoming);
+              const contact = this.effects.barriers.hit(t.id, t.classId, field, surface, e.barrierDamage, !!e.barriersCollapsed, incoming);
               if (contact && e.hullDamage <= 0) surface.copy(contact);
             }
             if (v && !v.removed && e.hullDamage > 0) {
@@ -1351,9 +1361,8 @@ export class BattleView {
               this.hullAnchor(t.id), this.detonationDetail(surface, e.damage));
             break;
           }
-          const barrierContact = field && t ? this.effects.barriers.hit(t.id, t.classId, field, pos, e.barrierDamage, false, incoming) : undefined;
+          const barrierContact = field && t ? this.effects.barriers.hit(t.id, t.classId, field, pos, e.barrierDamage, !!e.barriersCollapsed, incoming) : undefined;
           if (barrierContact && e.hullDamage <= 0) pos.copy(barrierContact);
-          if (e.weaponId === 'klendagon_rift') this.klendagon?.impact(pos, e.t, e.shipId);
           if (v && !v.removed && e.hullDamage > 0 && !e.glancing) {
             // The round has reached the plating: it leaves its mark, and if the hull dies of it, this is how.
             const from = shooter;
@@ -1362,6 +1371,8 @@ export class BattleView {
             this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
             this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
           }
+          if (e.weaponId === 'klendagon_rift') this.klendagon?.impact(pos, e.t, e.shipId);
+          if (t) this.breaches.impact(e, pos, barrierContact, incoming, t, v?.built.group ?? field);
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;
         }
@@ -1384,21 +1395,27 @@ export class BattleView {
           const length = visual?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits;
           const entry = e.entry ? new THREE.Vector3(e.entry.x * KM, e.entry.y * KM, e.entry.z * KM)
             : centre.clone().addScaledVector(this.tmpA.set(ship.heading.x, ship.heading.y, ship.heading.z), -length * 0.3);
-          this.effects.internalDetonation(entry, centre, e.payloadDamage, e.internalDamage, length, new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM),
-            this.hullAnchor(ship.id), this.detonationDetail(centre, e.payloadDamage));
           if (visual && visual.built.group.visible) {
-            // Where the round went in, and the light of its warhead inside the hull, seen through every hole in it.
+            // Centre the delayed vent and the heated scar on the same piece of plating.
             this.woundAt(visual, entry, Math.max(e.internalDamage, ship.maxHull * 0.02));
             this.noteBlow(visual, 'nuclear', entry, this.tmpD.copy(centre).sub(entry));
             if (visual.damage) visual.innerFlash = Math.max(visual.innerFlash ?? 0, 2.5);
           }
+          this.effects.internalDetonation(entry, centre, e.payloadDamage, e.internalDamage, length, new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM),
+            this.hullAnchor(ship.id), this.detonationDetail(centre, e.payloadDamage));
+          this.breaches.internal(e, entry, centre, ship, visual?.built.group);
           break;
         }
         case 'barriers_down': {
+          if (e.located) break; // The projectile already started its rupture.
           const ship = this.sim.getShip(e.shipId);
           const visual = ship ? this.visuals.get(ship.id) : undefined;
           const field = ship && this.fieldSource(ship, visual);
-          if (ship && field) this.effects.barriers.hit(ship.id, ship.classId, field, field.position, 0, true);
+          if (ship && field) {
+            const at = e.pos ? this.tmpB.set(e.pos.x, e.pos.y, e.pos.z).multiplyScalar(KM) : field.position;
+            const source = e.from ? this.impactOrigin.set(e.from.x, e.from.y, e.from.z).multiplyScalar(KM) : undefined;
+            this.effects.barriers.hit(ship.id, ship.classId, field, at, e.damage ?? 0, true, source);
+          }
           break;
         }
         case 'missile_intercepted': {
@@ -1791,6 +1808,7 @@ export class BattleView {
     this.interior?.dispose();
     this.arrivals?.dispose();
     this.klendagon?.dispose();
+    this.breaches.dispose();
     this.molten.dispose();
     this.effects.dispose();
     this.activeBeams.clear();

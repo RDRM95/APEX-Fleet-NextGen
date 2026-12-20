@@ -24,7 +24,21 @@ In an isolated 40-seed run at 94 km, 38 opening shots destroyed the capital and 
 - Frigates make crossing passes. Heavier hulls ease into station. Fighters prefer screen targets and break away from capital attacks. Moving passes trade some sustained light fire for speed and clearance.
 - Press **?** for searchable controls. **Y** switches Watch, **P** hides the side panels, **J** and **K** cycle warships and **N** follows fighters. Hold **Shift** to browse opponents. Changing the camera preserves the fleet selection.
 
-![The last packet reaches the Alliance barrier after the emitter stops](contacts/jet-15.webp)
+## Reading a HADES impact
+
+Only the struck area of the fitted kinetic field lights up. An absorbed shot sends a ripple across the local surface for 0.41 seconds. The rest of the ship stays clear. The envelope follows the hull section by section, with a shared span across separated Reaper limbs.
+
+If the field fails, it tears open at the last hit and disappears in 0.23 seconds. Incoming hits on exposed plating leave sparks and a hot scar. Stronger hits cover more surface, up to a limit set by hull length. A HADES round that actually penetrates cues a second sound and delayed vent jets. A blocked shot cannot trigger that sequence. Penetration and collapse are separate events, so a partial breach can occur while some field strength remains.
+
+The images below use controlled contacts in the battle renderer. The second pair shows a rupture with penetration, followed by venting from inside. The final pair shows a later impact on exposed plating and the remaining scar.
+
+| Alliance field catches a hit | Reaper field catches a hit |
+| --- | --- |
+| ![Alliance field at impact](contacts/alliance-contact.webp) | ![Reaper field at impact](contacts/hades-field.webp) |
+| **Field rupture and entry** | **HADES venting** |
+| ![Collapsed field](contacts/hades-tear.webp) | ![Delayed jets](contacts/hades-vent.webp) |
+| **Direct hit** | **Cooling armour** |
+| ![Bare plating hit](contacts/hades-hull.webp) | ![After the hit](contacts/hades-scar.webp) |
 
 ## Visual audit
 
@@ -35,10 +49,6 @@ The owner's [reference notes and linked imagery](../apex/research/REAPER_CANON_R
 | ![Earlier capital](contacts/before-reaper_capital-clean.webp) | ![Revised standard capital](contacts/combat-reaper_capital-clean.webp) |
 | ![Earlier hull damage](contacts/before-alliance_dreadnought-scar.webp) | ![Opaque scorched plating](contacts/combat-alliance_dreadnought-scar.webp) |
 
-| Alliance barrier | Sovereign barrier |
-| --- | --- |
-| ![Dreadnought field](contacts/combat-alliance_dreadnought-ripple.webp) | ![Vanguard field](contacts/combat-sovereign-ripple.webp) |
-
 | Damaged vanguard | Separated capital |
 | --- | --- |
 | ![Hot fissures](contacts/combat-sovereign-scar.webp) | ![Closed rupture surfaces](contacts/combat-reaper_capital-dead.webp) |
@@ -48,7 +58,7 @@ The owner's [reference notes and linked imagery](../apex/research/REAPER_CANON_R
 From a source checkout with dependencies installed, run the following.
 
 ```sh
-npm test -- --testTimeout=120000 tests/unique-deployment.test.ts tests/klendagon.test.ts tests/reaper-streams.test.ts tests/engagement-range.test.ts tests/barrier-envelope.test.ts tests/solid-damage.test.ts tests/rupture-face.test.ts tests/fighter-pass.test.ts tests/line-flight.test.ts
+npm test -- --testTimeout=120000 tests/unique-deployment.test.ts tests/klendagon.test.ts tests/reaper-streams.test.ts tests/engagement-range.test.ts tests/barrier-envelope.test.ts tests/impact-events.test.ts tests/field-contact.test.ts tests/atlas-breach.test.ts tests/solid-damage.test.ts tests/rupture-face.test.ts tests/fighter-pass.test.ts tests/line-flight.test.ts
 ```
 
 A controlled 90-second fighter drill used eight Tridents and a frigate against an isolated capital with damage suppressed. Within 11 nominal km, samples below 24% of maximum fighter speed fell from 74.26% to 1.67%. Both runs released 16 torpedoes. In the revised pass, cannon shots at the capital fell from 4,888 to 44. This drill compares movement under controlled conditions and does not predict a normal battle's winner.

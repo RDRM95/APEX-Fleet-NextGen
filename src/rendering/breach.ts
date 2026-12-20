@@ -41,7 +41,7 @@ void main() {
   vec3 crosswise = cross(n,tangent);
   float seed = fract(.317*strand + .213*roll);
   float time = clamp(age * (1. + .42*seed), 0., 1.);
-  float open = 1. - pow(1. - time, 3.);
+  float open = 1. - pow(max(0., 1. - time), 3.);
   float reach = smoothstep(-.03,.29,time);
   float jag = position.x * 13. + strand * 33. + roll;
   float noise = sin(jag) * cos(2.7*jag) * sin(3.14159*u);
@@ -87,7 +87,7 @@ void main() {
       // spray in a wider cone. The centre is hidden by intact plating.
       float trail = primary ? s : (.32*u + .81*open) * (.6 + seed);
       p = n*(.03 + ejection*trail) +
-          (tangent*hand*sweep*trail + crosswise*curl) * pow(trail,1.32);
+          (tangent*hand*sweep*trail + crosswise*curl) * pow(max(0., trail),1.32);
       width = primary ? .212 : .045+.028*seed;
       intensity = primary ? .86 : 1.06;
     } else {
@@ -122,7 +122,7 @@ void main(){
   float u = vTrace.y;
   float edge = max(0.,1.-abs(vTrace.x));
   float tip = smoothstep(0.,.14,u) * (1.-smoothstep(.73,1.,u));
-  float core = pow(edge,8.) * (1.-smoothstep(.11,1.,vTrace.w));
+  float core = pow(max(0., edge),8.) * (1.-smoothstep(.11,1.,vTrace.w));
   vec3 colour = mix(vTint,vec3(2.4,2.25,1.9),core*core);
   float alpha = (.82*edge*edge + .18*core) * vTrace.z * tip * flashScale;
   gl_FragColor = vec4(colour,alpha);
