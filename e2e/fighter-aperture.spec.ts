@@ -8,7 +8,7 @@ declare global { interface Window { reaperwar: any } }
 test('the fighter canopy leaves the view through the glass unobstructed', async ({ page }) => {
   test.slow();
   const config = buildCustomBattle({
-    seed: 5, rulesId: 'multiverse_crossover', environment: 'earth_orbit', startingDistanceKm: 30, maxDuration: 300,
+    seed: 5, rulesId: 'multiverse_crossover', environment: 'earth_orbit', startingDistanceKm: 35, maxDuration: 300,
     sideA: { faction: 'alliance', name: 'Alliance', formation: 'line_abreast', counts: { alliance_fighter: 3, alliance_cruiser: 1 } },
     sideB: { faction: 'reaper', name: 'Reapers', formation: 'line_abreast', counts: { reaper_destroyer: 4, reaper_capital: 1 } },
   });
