@@ -97,7 +97,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
 }
-.hud .hud-top .hud-speed { grid-template-columns: .75fr repeat(3, minmax(0, 1fr)); }
+.hud .hud-top .hud-speed { grid-template-columns: minmax(0, .74fr) minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, .89fr); }
 .hud .hud-top .display-tools { grid-template-columns: 1.1fr 1fr; }
 .hud .display-tools .hud-panels-toggle { display: block; }
 .hud .hud-top .btn { padding: .25em .12em; letter-spacing: .02em; }
@@ -253,4 +253,177 @@
 .hud .hud-left .fleet-pages button.btn {
   padding: .1em;
   font-size: 1.45em;
+}
+
+/* Quick camera changes use the title row, leaving all ten camera keys in
+   place. The browsing controls never modify the player's selection. */
+.hud .camera-bank .panel-title { min-width: 0; align-items: center; }
+.hud .camera-cue { flex: 1; text-align: right; }
+.hud .browse-cameras, .hud .hud-utilities { display: flex; gap: 3px; }
+.hud .browse-cameras { flex: 0 0 auto; }
+.hud .hud-top .browse-cameras .btn {
+  min-width: 2.05em;
+  min-height: 1.68em;
+  font-size: 1.05em;
+  padding: .12em .38em;
+}
+.hud .hud-top .browse-cameras [data-action$='-ship'] {
+  min-width: 1.65em;
+  min-height: 1.24em;
+  font: 500 1.45em/1 var(--sans);
+  padding: 0;
+}
+.hud .hud-utilities [data-action='menu'] { flex: 1; }
+.hud .hud-utilities [data-action='shortcuts'] { min-width: 2.25em; color: var(--cyan); font-family: var(--mono); }
+.hud .command-help { width: 100%; }
+.hud .rail-tabs { display: none; }
+.hud .target-name { display: block; font: 600 1.38em/1.05 var(--head); letter-spacing: .025em; }
+.hud .target-class { margin: .24em 0 .66em; font-size: .97em; }
+.hud .condition-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .52em .92em;
+  margin: .6em 0 .82em;
+}
+.hud .condition-grid .stat {
+  display: flex;
+  flex-direction: column;
+  gap: .16em;
+  margin: 0;
+  padding: 0 0 .47em;
+  background-size: 100% 3px;
+  font-size: 1em;
+}
+.hud .condition-grid .stat b { font-size: .87em; letter-spacing: .12em; }
+.hud .condition-grid .stat span { font-size: .98em; text-align: left; }
+.hud .target-panel:not(.show-details) .target-extra { display: none; }
+.hud .target-extra { border-top: 1px solid var(--quiet-line); margin-top: .4em; padding-top: .5em; }
+.hud .target-panel > .stat { grid-template-columns: minmax(6.5em, auto) 1fr; }
+.hud .target-panel [data-action='ship-motion-state'] span { color: var(--cyan); }
+.hud .orders [data-order='retreat'] { color: var(--red); }
+.hud .orders [data-order].active { background: var(--btn-on); border-color: var(--cyan); }
+.hud .orders [data-order='retreat'].active { border-color: var(--red); box-shadow: inset 0 -2px var(--red); }
+
+@container (max-width: 650px) {
+  .hud.panels-open .rail-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    grid-column: 1 / -1;
+    gap: 4px;
+  }
+  .hud .hud-top .rail-tabs .btn { min-height: 2.5em; background: var(--panel); }
+  .hud .rail-tabs .btn.active { color: var(--cyan); box-shadow: inset 0 -2px var(--cyan); }
+  .hud.panels-open[data-rail='orders'] .hud-left,
+  .hud.panels-open[data-rail='ships'] .hud-right { display: none; }
+  .hud.panels-open :is(.hud-left, .hud-right) {
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    padding: 0;
+  }
+  .hud .target-card .btn, .hud .orders .btn { min-height: 2.6em; }
+  .hud .hud-top .display-tools .btn { min-height: 2em; }
+  .hud .hud-top .camera-keys .btn { min-height: 2.4em; }
+  .hud .hud-top .browse-cameras .btn { min-width: 32px; min-height: 28px; }
+  .hud .hud-top .browse-cameras .btn[data-action='chase-fighter'] { padding-inline: .9em; }
+}
+
+/* A native dialog remains above the flight overlays and the theatre. The
+   normal HUD hiding rules are intentionally bypassed for this modal alone. */
+#ui > .hud .battle-guide[open] {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(max(1080px, 77em), 96vw);
+  max-width: 96vw;
+  height: min(58em, 94dvh);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--cyan);
+  background: linear-gradient(120deg, var(--panel), transparent 65%), #060e19;
+  color: var(--text);
+  font: 500 clamp(13px, .88vw, 18px)/1.3 var(--sans);
+  box-shadow: 0 24px 80px #0009;
+  cursor: default;
+}
+.hud .battle-guide::backdrop { background: #010610cf; }
+.hud .battle-guide header {
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  padding: 1em 1.5em;
+  border-bottom: 1px solid var(--quiet-line);
+}
+.hud .battle-guide :is(h2, h3) { margin: 0; font-family: var(--head); font-weight: 600; text-transform: uppercase; }
+.hud .battle-guide h2 { font-size: 1.74em; line-height: 1.1; letter-spacing: .04em; }
+.hud .battle-guide header span { color: var(--orange); font: 500 .81em var(--mono); }
+.hud .battle-guide input {
+  width: min(35%, 25em);
+  margin-left: auto;
+  font-size: 1em;
+  padding: .65em .8em;
+  background: #050c14;
+  border: 1px solid var(--line);
+}
+.hud .battle-guide input::placeholder { color: var(--text-dim); }
+.hud .battle-guide .btn { font-size: .98em; }
+.hud .battle-guide .btn kbd { margin-left: .45em; color: var(--cyan); font: .89em var(--mono); }
+.hud .battle-guide :is(input, .btn, .guide-body):focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: -2px;
+}
+.hud .guide-body { overflow: auto; padding: 1em 1.5em 1.5em; scrollbar-color: var(--line) transparent; }
+.hud .guide-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  gap: 1em 2.1em;
+}
+.hud .guide-sections h3 {
+  color: var(--cyan);
+  font-size: 1.12em;
+  letter-spacing: .12em;
+  padding: .3em 0 .5em;
+  border-bottom: 1px solid var(--line);
+}
+.hud .guide-command:not([hidden]) {
+  display: flex;
+  gap: .7em;
+  align-items: center;
+  justify-content: space-between;
+  padding: .37em 0;
+  border-bottom: 1px solid #aacbff16;
+}
+.hud .guide-command kbd {
+  flex: 0 0 auto;
+  color: var(--cyan);
+  border: 1px solid var(--line);
+  background: var(--btn);
+  border-radius: 3px;
+  font: 500 .83em var(--mono);
+  padding: .14em .48em;
+  min-width: 2.2em;
+  text-align: center;
+}
+.hud .guide-command span { order: -1; }
+.hud .guide-empty { color: var(--text-dim); }
+.hud .battle-guide:has(input:not(:placeholder-shown)) .guide-sections {
+  grid-auto-flow: row;
+  grid-template-rows: none;
+  align-items: start;
+}
+@media (min-width: 961px) and (max-height: 795px) {
+  .hud .guide-command:not([hidden]) { padding-block: .2em; }
+  .hud .guide-body { padding-block: .75em; }
+}
+@media (max-width: 960px) {
+  .hud .guide-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; grid-template-rows: none; }
+}
+@media (max-width: 645px) {
+  .hud .guide-sections { grid-template-columns: 1fr; }
+  .hud .battle-guide header { flex-wrap: wrap; padding: .9em 1em; }
+  .hud .battle-guide input { order: 1; width: 100%; }
+  .hud .battle-guide .btn { margin-left: auto; }
+  .hud .guide-body { padding: .5em 1em 1em; }
 }

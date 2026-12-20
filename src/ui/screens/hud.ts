@@ -2,6 +2,7 @@ import { CONVERGENCE } from '@/scenarios/convergence';
 import { ConvergenceSignal } from '../convergenceSignal';
 import type { App, BattleController } from '../app';
 import { OVERLAY_DETAIL_LABELS, resolveOverlayDetail, type OverlayDetail, type ResolvedOverlayDetail } from '../fleetLabels';
+import { createBattleGuide } from '../battleControls';
 import { SPEEDS } from '../app';
 import { el, fmtNum, fmtTime, setChildren } from '../dom';
 import { applyTheme, panelTitle, themeFor } from '../factionTheme';
@@ -28,6 +29,10 @@ export interface Hud {
   tick(dt: number, events: BattleEvent[]): void;
   toast(text: string): void;
   showEnd(result: BattleResult): void;
+  readonly menuOpen: boolean;
+  readonly shortcutsOpen: boolean;
+  toggleShortcuts(): void;
+  togglePanels(): void;
   toggleMenu(): void;
   setComparison(report?: ComparisonReport, side?: 'a' | 'b'): void;
 }
@@ -132,6 +137,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   let comparison: ComparisonReport | undefined;
   let comparisonSide: 'a' | 'b' | undefined;
   let menuOpen = false;
+  let guide: ReturnType<typeof createBattleGuide> | undefined;
   let resumeAfterMenu = false;
   let endShown = false;
   const killLedger = new ShipKillScoreboard();
@@ -169,7 +175,17 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const speedRow = el('div', { class: 'row hud-speed' });
   const cameraRow = el('div', { class: 'camera-keys' });
   const cameraCue = el('span', { class: 'camera-cue' });
-  const watchBtn = el('button', { class: 'btn small', 'data-action': 'watch-battle', onclick: () => ctrl.toggleWatch() }, 'Watch battle');
+  const browse = el('div', { class: 'browse-cameras', role: 'group', 'aria-label': 'Switch ships without changing orders' }, [
+    ...([-1, 1] as const).map(step => el('button', { class: 'btn', 'data-action': step < 0 ? 'prev-ship' : 'next-ship',
+      title: (step < 0 ? 'Previous allied ship (J)' : 'Next allied ship (K)') + ' · Shift for hostiles',
+      'aria-label': step < 0 ? 'Follow previous ship' : 'Follow next ship',
+      onclick: (e: MouseEvent) => ctrl.browseShip(step, false, e.shiftKey),
+    }, step < 0 ? '‹' : '›')),
+    el('button', { class: 'btn', 'data-action': 'chase-fighter', title: 'Chase next fighter (N) · Shift for hostiles',
+      onclick: (e: MouseEvent) => ctrl.browseShip(1, true, e.shiftKey) }, 'Fighter'),
+  ]);
+  const chaseFighter = browse.querySelector<HTMLButtonElement>('[data-action="chase-fighter"]')!;
+  const watchBtn = el('button', { class: 'btn small', 'data-action': 'watch-battle', title: 'Watch battle or return to command (Y)', onclick: () => ctrl.toggleWatch() }, 'Watch battle');
   const gunCamBtn = el('button', { class: 'btn small', 'data-action': 'auto-gun-cam', title: 'While with one ship (follow, chase or cockpit), cut to its main gun for each shot and back. Main cannons only. Key G', onclick: () => ctrl.toggleAutoGunCam() }, 'Gun cam (G)');
   const theatreBtn = el('button', { class: 'btn small', 'data-action': 'theatre', title: 'Theatre mode: the battle and nothing else, with cinema bars (T)', onclick: () => ctrl.setTheatre(true) }, 'Theatre (T)');
   const overlayBtn = el('button', { class: 'btn small', 'data-action': 'toggle-overlay', title: 'Toggle tactical overlay (O)', onclick: () => ctrl.toggleOverlay() }, 'Overlay: on (O)');
@@ -177,6 +193,12 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const enemyList = el('div', { class: 'ship-list scroll' });
   const shipActions = el('div', { class: 'row ship-actions' });
   const targetPanel = el('div', { class: 'target-panel' });
+  const detailsBtn = el('button', { class: 'btn small', 'data-action': 'target-details', 'aria-expanded': 'false',
+    onclick: () => {
+      const expanded = targetPanel.classList.toggle('show-details');
+      detailsBtn.setAttribute('aria-expanded', String(expanded));
+      detailsBtn.textContent = expanded ? 'Less −' : 'Details +';
+    } }, 'Details +');
   let actionsKey = '';
   const ordersPanel = el('div', { class: 'orders' });
   const approach = ctrl.config.ftlApproach && ctrl.config.ftlApproach !== 'off' ? createApproachPanel(ctrl) : undefined;
@@ -206,7 +228,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const releasePrimaryBtn = el('button', { class: 'btn', 'data-action': 'release-primary-volley', onclick: () => ctrl.releasePrimaryVolley(fireFleetId()) }, 'Release volley');
   fireScope.addEventListener('change', () => ctrl.hud.refresh());
 
-  for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) formationSel.append(el('option', { value: f }, FORMATION_LABELS[f]));
+  const formations: Record<FormationType, string> = {
+    defensive_screen: 'Defence screen', line_abreast: 'Defensive line', strike_wedge: 'Strike group',
+    capital_column: 'Capital column', fighter_screen: 'Fighter screen', dispersed: 'Dispersed',
+  };
+  for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) {
+    formationSel.append(el('option', { value: f, title: FORMATION_LABELS[f] }, formations[f]));
+  }
   for (const p of PRIORITIES) prioritySel.append(el('option', { value: p.id }, p.label));
   formationSel.addEventListener('change', () => ctrl.order({ formation: formationSel.value as FormationType }));
   prioritySel.addEventListener('change', () => ctrl.order({ priority: prioritySel.value as TargetPriority }));
@@ -247,12 +275,30 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const panelContext = () => ctrl.view.rig.mode === 'cockpit' ? 'seat' : compact ? 'compact' : 'map';
   const panelsVisible = () => ctrl.hudLevel === 'full' && ctrl.view.rig.mode !== 'gunnery'
     && (panelPrefs.get(panelContext()) ?? panelContext() === 'map');
+  const togglePanels = () => {
+    if (ctrl.view.rig.mode === 'gunnery') return;
+    panelPrefs.set(panelContext(), !panelsVisible());
+    while (ctrl.hudLevel !== 'full') ctrl.toggleHud();
+    ctrl.hud.refresh();
+  };
   const panelsBtn = el('button', { class: 'btn small hud-panels-toggle', 'data-action': 'toggle-panels',
-    title: 'Show or hide command panels. H cycles the entire display.', onclick: () => {
-      panelPrefs.set(panelContext(), !panelsVisible());
-      while (ctrl.hudLevel !== 'full') ctrl.toggleHud();
-      ctrl.hud.refresh();
-    } }, 'Panels');
+    title: 'Show or hide command panels (P) · H cycles the entire display', onclick: togglePanels }, 'Panels');
+  const shortcutsBtn = el('button', { class: 'btn small', 'data-action': 'shortcuts', 'aria-label': 'Battle controls and shortcuts',
+    'aria-haspopup': 'dialog', title: 'Battle controls and shortcuts (?)', onclick: () => ctrl.toggleShortcuts() }, '?');
+  const railTabs = el('div', { class: 'rail-tabs', role: 'group', 'aria-label': 'Command panels' });
+  const showRail = (rail: 'ships' | 'orders') => {
+    root.dataset.rail = rail;
+    for (const btn of railTabs.querySelectorAll('button')) {
+      const active = btn.dataset.rail === rail;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  };
+  for (const rail of ['ships', 'orders'] as const) {
+    railTabs.append(el('button', { class: 'btn', 'data-rail': rail, onclick: () => showRail(rail) },
+      rail === 'ships' ? 'Fleet lists' : 'Selection & orders'));
+  }
+
   const site = LOCATIONS[battleLocation(ctrl.config)];
   const header = el('div', { class: 'hud-top' }, [
     el('div', { class: 'panel mission', title: `${ctrl.config.name} · Seed ${ctrl.config.seed}` }, [
@@ -260,13 +306,17 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       clock, statusLine,
     ]),
     el('div', { class: 'panel sim-rate' }, [el('div', { class: 'panel-title' }, [el('span', {}, title('simulation')), pace]), speedRow]),
-    el('div', { class: 'panel camera-bank' }, [el('div', { class: 'panel-title' }, [title('camera'), cameraCue]), cameraRow]),
+    el('div', { class: 'panel camera-bank' }, [el('div', { class: 'panel-title' }, [title('camera'), cameraCue, browse]), cameraRow]),
     el('div', { class: 'panel orange hud-timeline', title: `${site.name} · ${site.system} · ${site.cluster}\n${rules.name}\n${rules.tagline}` }, [
       el('div', { class: 'panel-title' }, title('timeline')), el('div', {}, rules.name),
       el('strong', {}, site.name), el('small', {}, `${site.system} · ${site.cluster}`),
     ]),
     el('div', { class: 'panel display-tools' }, [watchBtn, theatreBtn, overlayBtn, gunCamBtn, panelsBtn,
-      el('button', { class: 'btn small', title: 'Battle menu (Esc)', 'data-action': 'menu', onclick: () => toggleMenu() }, 'Menu')]),
+      el('div', { class: 'hud-utilities' }, [
+        el('button', { class: 'btn small', title: 'Battle menu (Esc)', 'data-action': 'menu', onclick: () => toggleMenu() }, 'Menu'),
+        shortcutsBtn,
+      ])]),
+    railTabs,
   ]);
 
   const banner = el('div', { class: 'faction-banner', 'data-hud': 'faction-banner' }, [el('b', {}, theme.name), el('small', {}, theme.net)]);
@@ -278,7 +328,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
 
   const right = el('div', { class: 'hud-right' }, [
     approach?.panel,
-    el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('target')), shipActions, targetPanel]),
+    el('div', { class: 'panel target-card' }, [el('div', { class: 'panel-title' }, [title('target'), detailsBtn]), shipActions, targetPanel]),
     el('div', { class: 'panel orange' }, [
       el('div', { class: 'panel-title' }, title('orders')),
       el('div', { class: 'row', style: { marginBottom: '8px' } }, [el('label', { class: 'field', style: { flex: '1' } }, ['Formation', formationSel]), el('label', { class: 'field', style: { flex: '1' } }, ['Priority', prioritySel])]),
@@ -290,7 +340,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         rules.special.hadesRounds ? el('div', { class: 'dim', 'data-action': 'hades-payload-note', style: { fontSize: '10px' } }, 'HADES penetrators carry internal nuclear warheads. Concentrated battery salvos create successive internal detonations after penetration.') : null,
         el('div', { class: 'dim', style: { fontSize: '10px' } }, 'Scope applies to spinal fire only. Movement and other orders command all player fleets. Secondary weapons and point defence remain active.'),
       ]),
-      el('details', { class: 'command-help' }, [el('summary', {}, 'Controls & shortcuts'), 'Left-click: select · Shift: multi-select · Shift-drag: select an area (Ctrl-drag adds; B makes a plain drag select) · Right-click enemy: attack · Shift-right-drag: attack every enemy in an area · Right-click open space: move the selection’s fleets there (one ship selected, or Alt held: only those ships) · C: take a ship’s helm (W/S throttle, A/D turn, R/F climb, X stop) · X: hold · V: rejoin fleet · L then click: long rail fires down that line · Right-click ally: follow · Double-click: focus camera · Tab: select fleet · Space: pause · [ ]: speed · 1–0: cameras · G: auto gun camera · H: hide HUD · O: tactical overlay']),
+      el('button', { class: 'btn small command-help', 'aria-haspopup': 'dialog', onclick: () => ctrl.toggleShortcuts() }, 'Controls & shortcuts (?)'),
     ]),
     el('div', { class: 'panel red intel-panel' }, [el('div', { class: 'panel-title' }, title('intel')), intelBox]),
   ]);
@@ -301,6 +351,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   ]);
 
   const root = el('div', { class: 'hud' }, [header, left, right, bottom, subtitle, toastHost]);
+  showRail('orders');
   applyTheme(root, theme);
   const signal = ctrl.config.scenarioId === CONVERGENCE ? new ConvergenceSignal(ctrl.config, app.prefs.subtitles) : undefined;
   if (signal) root.append(signal.root);
@@ -342,6 +393,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         el('div', { class: 'panel-title' }, 'PAUSED'),
         el('div', { class: 'col' }, [
           el('button', { class: 'btn primary', onclick: () => toggleMenu() }, 'Resume'),
+          el('button', { class: 'btn', 'aria-haspopup': 'dialog', onclick: () => ctrl.toggleShortcuts() }, 'Controls & shortcuts (?)'),
           el('button', { class: 'btn', onclick: () => {
             app.startBattle(ctrl.config, { replay: true, comparison, comparisonSide });
           } }, 'Restart (same seed)'),
@@ -374,6 +426,14 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       ]),
     );
   };
+  function toggleShortcuts(): void {
+    if (!guide) {
+      guide = createBattleGuide(ctrl);
+      root.append(guide.dialog);
+    }
+    guide.toggle();
+  }
+
   function toggleMenu(): void {
     menuOpen = !menuOpen;
     if (menuOpen) {
@@ -542,7 +602,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
 
   const renderTarget = () => {
     const ids = [...ctrl.view.selectedIds];
-    shipActions.hidden = ids.length !== 1;
+    shipActions.hidden = detailsBtn.hidden = ids.length !== 1;
     if (ids.length === 0) {
       targetPanel.replaceChildren(el('div', { class: 'dim', style: { fontSize: '12px' } }, 'No selection. Click a ship in the view or the fleet list.'));
       return;
@@ -623,31 +683,35 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       return row;
     };
     targetPanel.replaceChildren(
-      el('div', { style: { fontSize: '14px', marginBottom: '6px', color: FACTIONS[s.faction].colour } }, s.name),
-      el('div', { class: 'dim', style: { fontSize: '11px', marginBottom: '8px' } }, `${cls.name} · ${FACTIONS[s.faction].name}`),
-      gauge('Hull', s.hull, s.maxHull),
-      gauge('Barriers', s.barriers, s.maxBarriers),
-      gauge('Armour', s.armour, s.maxArmour),
-      gauge('Heat', s.heat, s.heatCapacity, s.heatCapacity > 0 ? `${fmtNum((100 * s.heat) / s.heatCapacity)}%${s.overheated ? ' OVERHEAT' : ''}` : 'n/a'),
-      ...(s.weapons.some((w) => w.ammo !== undefined)
-        ? [stat('Torpedoes', `${s.weapons.reduce((a, w) => a + (w.ammo ?? 0), 0)} / ${s.weapons.reduce((a, w) => a + (w.def.magazine ?? 0), 0)}${s.rearming ? ' · REARMING' : ''}`)]
-        : []),
-      ...(s.weapons.some((w) => w.def.burst)
-        ? [stat('Point defence', s.weapons.filter((w) => w.def.burst).every((w) => (w.burstLeft ?? 1) <= 0) ? 'RECOVERING' : `${s.weapons.filter((w) => w.def.burst && (w.burstLeft ?? 1) > 0).length} / ${s.weapons.filter((w) => w.def.burst).length} mounts ready`)]
-        : []),
-      stat('Speed', `${(Math.hypot(s.vel.x, s.vel.y, s.vel.z) * 1000 / BATTLESPACE_SCALE).toFixed(0)} m/s`),
-      stat('Propulsion', s.inertialCoast ? 'INERTIAL COAST / NO MAIN BURN' :
-        (s.engineThrust??0)>.09 ?
-          'POWERED THRUST '+Math.round((s.engineThrust??0)*100)+'%' :
-          'RCS / STATION KEEPING'),
-      stat('Subsystems', `ENG ${fmtNum(s.subsystems.engines * 100)}% · WPN ${fmtNum(s.subsystems.weapons * 100)}% · SNS ${fmtNum(s.subsystems.sensors * 100)}%`),
-      stat('Target', target ? target.name : '—'),
-      feedbackStat('Main battery', batteryText, 'ship-battery-status'),
-      feedbackStat('Base cycle', cadence, 'ship-firing-cadence'),
-      ...(broadsides > 0 ? [stat('Broadsides', `${broadsides} independent mounts`)] : []),
-      feedbackStat('Range / max', rangeText, 'ship-engagement-range'),
-      stat('Record', `${s.stats.shotsFired} fired · ${s.stats.hits} hits · ${s.stats.kills} kills`),
+      el('strong', { class: 'target-name', style: { color: FACTIONS[s.faction].colour } }, s.name),
+      el('div', { class: 'target-class dim' }, `${cls.name} · ${FACTIONS[s.faction].name}`),
+      el('div', { class: 'condition-grid' }, [
+        gauge('Hull', s.hull, s.maxHull),
+        gauge('Barriers', s.barriers, s.maxBarriers),
+        gauge('Armour', s.armour, s.maxArmour),
+        gauge('Heat', s.heat, s.heatCapacity, s.heatCapacity > 0 ? `${fmtNum((100 * s.heat) / s.heatCapacity)}%${s.overheated ? ' OVERHEAT' : ''}` : 'n/a'),
+      ]),
       feedbackStat('Status', movement, 'ship-motion-state'),
+      stat('Speed', `${(Math.hypot(s.vel.x, s.vel.y, s.vel.z) * 1000 / BATTLESPACE_SCALE).toFixed(0)} m/s`),
+      feedbackStat('Main battery', batteryText, 'ship-battery-status'),
+      el('div', { class: 'target-extra' }, [
+        ...(s.weapons.some((w) => w.ammo !== undefined)
+          ? [stat('Torpedoes', `${s.weapons.reduce((a, w) => a + (w.ammo ?? 0), 0)} / ${s.weapons.reduce((a, w) => a + (w.def.magazine ?? 0), 0)}${s.rearming ? ' · REARMING' : ''}`)]
+          : []),
+        ...(s.weapons.some((w) => w.def.burst)
+          ? [stat('Point defence', s.weapons.filter((w) => w.def.burst).every((w) => (w.burstLeft ?? 1) <= 0) ? 'RECOVERING' : `${s.weapons.filter((w) => w.def.burst && (w.burstLeft ?? 1) > 0).length} / ${s.weapons.filter((w) => w.def.burst).length} mounts ready`)]
+          : []),
+        stat('Propulsion', s.inertialCoast ? 'INERTIAL COAST / NO MAIN BURN' :
+          (s.engineThrust??0)>.09 ?
+            'POWERED THRUST '+Math.round((s.engineThrust??0)*100)+'%' :
+            'RCS / STATION KEEPING'),
+        stat('Subsystems', `ENG ${fmtNum(s.subsystems.engines * 100)}% · WPN ${fmtNum(s.subsystems.weapons * 100)}% · SNS ${fmtNum(s.subsystems.sensors * 100)}%`),
+        stat('Target', target ? target.name : '—'),
+        feedbackStat('Base cycle', cadence, 'ship-firing-cadence'),
+        ...(broadsides > 0 ? [stat('Broadsides', `${broadsides} independent mounts`)] : []),
+        feedbackStat('Range / max', rangeText, 'ship-engagement-range'),
+        stat('Record', `${s.stats.shotsFired} fired · ${s.stats.hits} hits · ${s.stats.kills} kills`),
+      ]),
     );
   };
 
@@ -692,9 +756,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       command: 'WASD pan · Q/E orbit · Wheel zoom',
       free: 'WASD fly · R/F altitude · Shift boost',
       cockpit: `${ship} · 9 cycle fighters · Arrows look`,
-      chase: `${ship} · ${CHASE_VIEWS[rig.chaseIndex].name} · 0 cycle`,
-      follow: `${ship} · 9 cockpit · 0 chase`,
-      cinematic: 'Automatic cuts · T theatre',
+      chase: `${ship} · ${CHASE_VIEWS[rig.chaseIndex].name} · 0 angle · N fighter`,
+      follow: `${ship} · J/K ships`,
+      cinematic: 'N fighter · J/K ships · T theatre',
       gunnery: `${ship} · 1 tactical`,
       projectile: 'Projectile tracking · 1 tactical',
       reaper: 'Reaper view · 1 tactical',
@@ -703,6 +767,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     const f = playerFleet();
     if (f) {
       formationSel.value = f.orders.formation;
+      formationSel.title = FORMATION_LABELS[f.orders.formation];
       prioritySel.value = f.orders.priority;
       for (const b of ordersPanel.querySelectorAll<HTMLButtonElement>('[data-order]')) b.classList.toggle('active', b.dataset.order === f.orders.order);
       fightersBtn.classList.toggle('active', f.orders.fightersDeployed);
@@ -774,6 +839,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       if (x.side === ctrl.config.perspectiveSide) { allies++; if (x.role === 'fighter') friendlyFighters++; }
       else { enemies++; if (x.role === 'fighter') hostileFighters++; }
     }
+    chaseFighter.disabled = !friendlyFighters && !hostileFighters;
     friendlyCount.textContent = fmtNum(allies);
     enemyCount.textContent = fmtNum(enemies);
     statusLine.title = `Active vessels including ${fmtNum(friendlyFighters)} allied and ${fmtNum(hostileFighters)} hostile fighters. Reserves and escaped ships excluded.`;
@@ -874,6 +940,10 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     toast,
     showEnd,
     toggleMenu,
+    toggleShortcuts,
+    togglePanels,
+    get menuOpen() { return menuOpen; },
+    get shortcutsOpen() { return guide?.dialog.open ?? false; },
     setComparison: (r, side) => {
       comparison = r;
       comparisonSide = side;
