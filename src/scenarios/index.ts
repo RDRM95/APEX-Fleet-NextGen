@@ -1,3 +1,4 @@
+import { FTL_MIN_OPENING_KM } from '@/simulation/constants';
 import { convergence } from './convergence';
 import { v3, type Vec3 } from '@/core/vec3';
 import { stageThreeDimensionalTheatre } from './theatre';
@@ -689,6 +690,7 @@ export interface CustomBattleInput {
   rosterMode?: 'mass_effect' | 'multiverse';
   environment: Environment;
   startingDistanceKm: number;
+  ftlApproach?: BattleConfig['ftlApproach'];
   sideA: CustomFleetInput;
   sideB: CustomFleetInput;
   maxDuration?: number;
@@ -758,6 +760,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     id: `custom-${r.id}-${input.seed}`,
     name: `Custom: ${sideName(input.sideA, input.extraA)} vs ${sideName(input.sideB, input.extraB)}`,
     scenarioId: 'custom',
+    ...(input.startingDistanceKm >= FTL_MIN_OPENING_KM ? { ftlApproach: input.ftlApproach ?? 'auto' } : {}),
     seed: input.seed,
     rules: r,
     environment: input.environment,

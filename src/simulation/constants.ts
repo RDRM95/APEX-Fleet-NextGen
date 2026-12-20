@@ -7,3 +7,8 @@
  * are unaffected because speeds and ranges scale together.
  */
 export const BATTLESPACE_SCALE = 0.4;
+
+/** User-facing distances are in unscaled km. */
+export const FTL_MIN_OPENING_KM = 300;
+export const FTL_SPOOL_SECONDS = 6;
+export const FTL_MIN_EXIT_KM = 80;

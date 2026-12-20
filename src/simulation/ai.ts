@@ -251,6 +251,9 @@ export function engagementBand(ship: ShipState, range = shipEngagementRange(ship
 }
 
 function formationCore(ships: readonly ShipState[]): ShipState[] {
+  // The mobile line sets the approach speed. An installation has no engine.
+  if (ships.some(s => s.maxSpeed === 0) && ships.some(s => s.maxSpeed > 0))
+    ships = ships.filter(s => s.maxSpeed > 0);
   const capitals = ships.filter(s => s.role === 'dreadnought' || s.role === 'reaper_capital');
   if (capitals.length) return capitals;
   const cruisers = ships.filter(s => s.role === 'cruiser' || s.role === 'reaper_destroyer');
@@ -679,6 +682,7 @@ function lineShift(ctx: AiContext, fleet: FleetState, core: ShipState[]): Vec3 {
     let sum = v3(), n = 0;
     for (const s of ctx.ships) {
       if (s.fleetId !== fleet.spec.id || s.role === 'fighter' || (kind !== 2 && lineKind(s) !== kind)) continue;
+      if (s.maxSpeed === 0 && core[0].maxSpeed > 0) continue;
       sum = add(sum, s.slot); n++;
     }
     full = n ? scale(sum, 1 / n) : v3();
@@ -743,7 +747,9 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
   const noRetreat = fleet.spec.faction === 'reaper';
   const withdrawing = !noRetreat && (o.order === 'withdraw' || o.order === 'retreat');
   const convoy = noRetreat && o.order === 'attack' && canonHarvest(ctx) && mine.every(harvestAuxiliary);
-  if (convoy) {
+  if (fleet.guarding && o.order === 'attack') {
+    fleet.engagementMode = 'hold';
+  } else if (convoy) {
     desired = convoyLine(ctx, fleet);
     fleet.engagementMode = 'hold';
   } else if (attackOrder(fleet) || (noRetreat && (o.order === 'withdraw' || o.order === 'retreat'))) {
@@ -864,7 +870,7 @@ const roleStations = new WeakMap<FleetState, RoleStations>();
 function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
   let cached = roleStations.get(fleet);
   if (!cached || cached.formation !== fleet.orders.formation || cached.shipCount !== ctx.ships.length) {
-    const members = ctx.ships.filter(member => member.fleetId === fleet.spec.id);
+    const members = ctx.ships.filter(member => member.fleetId === fleet.spec.id && member.maxSpeed > 0);
     const sums = new Map<string, { centre: Vec3; count: number }>();
     for (const member of members) {
       const key = member.role;
@@ -1072,9 +1078,9 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     return { position: addScaled(slotPos, fleet.heading, -CONVOY_GAP), speedFraction: 1, face: fleet.enemyCentre };
   }
   // A fighter on an attack run follows its wing independently of the fleet slot.
-  if (ship.role === 'fighter' && target) return fighterAttackGoal(ctx, ship, target);
+  if (!fleet.guarding && ship.role === 'fighter' && target) return fighterAttackGoal(ctx, ship, target);
   const slotPos = slotToWorld(fleet.anchor, fleet.heading, inFormation && ship.openingSlot ? ship.openingSlot : ship.slot);
-  const engaging = attackOrder(fleet) || (noRetreat && (fleet.orders.order === 'withdraw' || fleet.orders.order === 'retreat'));
+  const engaging = (!fleet.guarding && attackOrder(fleet)) || (noRetreat && (fleet.orders.order === 'withdraw' || fleet.orders.order === 'retreat'));
   if (!target || !engaging) return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
   // No hull leaves the formation for its own range before the fleet has opened: it keeps its place and lays its guns.
   if (inFormation) {
@@ -1192,4 +1198,20 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
   const released = noRetreat || fleet.openedAt === undefined ? 1 : Math.min(1, Math.max(0, (ctx.time - fleet.openedAt) / OPENING_RELEASE_SECONDS));
   return { position, speedFraction: 1, face: combatFacing(ship, target, position, battery, aspect, dist), sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
+}
+
+/** World-space observations, altitude baselines and fighter waypoints expire
+ * on a discontinuous move. Retain the targets, orders and formation slots. */
+export function resetApproach(fleets: ReadonlyMap<string, FleetState>, ships: readonly ShipState[], moved: ReadonlySet<FleetState>): void {
+  for (const fleet of fleets.values()) {
+    fleet.decisionTimer = 0;
+    fleet.enemyCentre = undefined;
+    if (moved.has(fleet)) altitudeLanes.delete(fleet);
+  }
+  for (const ship of ships) {
+    // Keep staggered individual targeting timers, including in very large waves.
+    if (ship.role !== 'fighter') continue;
+    const wing = wings.get(ship);
+    if (wing) wing.pass = undefined;
+  }
 }

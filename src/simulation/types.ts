@@ -35,6 +35,8 @@ export type OrderType =
 export type TargetPriority = 'default' | 'reaper_destroyers' | 'reaper_capitals' | 'capitals' | 'escorts' | 'fighters';
 
 export interface FleetOrders {
+  /** Arm or cancel the opening FTL approach. */
+  ftl?: boolean;
   order: OrderType;
   /** Target ship id for attack_target / escort / intercept. */
   targetId?: string;
@@ -96,6 +98,8 @@ export type Environment =
   | 'relay';
 
 export interface BattleConfig {
+  /** Absent for authored encounters, shorter approaches and legacy replays. */
+  ftlApproach?: 'auto' | 'manual' | 'off';
   id: string;
   name: string;
   scenarioId: string;
@@ -299,6 +303,13 @@ export interface BeamVisual {
 }
 
 export interface FleetState {
+  guarding?: boolean;
+  ftl?: {
+    phase: 'ready' | 'charging' | 'used' | 'locked';
+    until?: number;
+    reason?: string;
+    distanceKm?: number;
+  };
   spec: FleetSpec;
   orders: FleetOrders;
   anchor: Vec3;
@@ -358,6 +369,7 @@ export type BattleEvent =
   | { t: number; type: 'fleet_withdraw'; fleetId: string; side: Side }
   | { t: number; type: 'ship_withdrawing'; shipId: string }
   | { t: number; type: 'reinforcement_arrival'; fleetId: string; side: Side }
+  | { t: number; type: 'ftl_arrival'; fleetId: string; side: Side; shipIds: string[]; origin: Vec3; delta: Vec3 }
   | { t: number; type: 'order_issued'; fleetId: string; order: string }
   | { t: number; type: 'comms'; faction: FactionId; side: Side; text: string }
   | { t: number; type: 'objective_completed'; side: Side; text: string }

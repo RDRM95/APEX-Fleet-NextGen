@@ -29,6 +29,10 @@ import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, 
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
 import { assignSlots } from './formations';
+import { ApproachControl } from './approach';
+import { canonHarvest } from './reaperDoctrine';
+import { guardLine } from './guard';
+import { formDefenceLine } from './defence';
 import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { advanceMotion } from './motion';
@@ -127,6 +131,8 @@ export class BattleSimulation implements AiContext {
   private shipCounter = new Map<string, number>();
   private readonly shipNames: ShipNameGenerator;
   private fleetRules = new Map<string, RuleSet>();
+  private guarding = false;
+  private readonly approach?: ApproachControl;
   private pendingFleets: FleetSpec[] = [];
   /** Fleets called in ahead of their timetable (see `step`). Kept apart from the config, which is not altered. */
   private readonly broughtForward = new Map<FleetSpec, number>();
@@ -154,6 +160,7 @@ export class BattleSimulation implements AiContext {
   constructor(config: BattleConfig) {
     assertLoreCompatible(config);
     this.config = config;
+    if (config.ftlApproach && config.ftlApproach !== 'off') this.approach = new ApproachControl(config);
     this.rules = config.rules;
     this.rng = new Rng(config.seed);
     // Reserve future arrivals too: an earlier generated name must not steal a
@@ -164,6 +171,8 @@ export class BattleSimulation implements AiContext {
       if ((f.arrivalTime ?? 0) <= 0) this.deployFleet(f);
       else this.pendingFleets.push(f);
     }
+    formDefenceLine(this.ships, this.fleets, 0);
+    if (config.scenarioId === 'custom') this.guarding = guardLine(this.ships, this.fleets, true, canonHarvest(this));
     this.pendingFleets.sort((a, b) => (a.arrivalTime ?? 0) - (b.arrivalTime ?? 0));
     this.comms(undefined, 'battle_start');
   }
@@ -195,10 +204,11 @@ export class BattleSimulation implements AiContext {
         created.push(ship);
       }
     }
+    this.approach?.register(fleet, created);
     fleet.startPoints = created.reduce((a, s) => a + s.pointValue, 0);
     // Slots.
     const slots = assignSlots(
-      created.map((s) => ({ id: s.id, role: s.role, lengthKm: s.lengthKm })),
+      created.map((s) => ({ id: s.id, classId: s.classId, role: s.role, lengthKm: s.lengthKm })),
       fleet.orders.formation,
       fleetSlotSeed(this.config.seed, fleet.spec.id),
     );
@@ -561,6 +571,7 @@ export class BattleSimulation implements AiContext {
     }
     const prevFormation = fleet.orders.formation;
     const prevOrder=fleet.orders.order;
+    if (patch.order && patch.order !== 'attack' && fleet.guarding) fleet.guarding = false;
     fleet.orders = { ...fleet.orders, ...patch, ...(patch.position ? { position: scale(patch.position, S) } : {}) };
     if(patch.order==='retreat' && prevOrder!=='retreat'){
       for(const ship of this.ships)if(ship.fleetId===fleetId && ship.alive && !ship.escaped)
@@ -749,11 +760,11 @@ export class BattleSimulation implements AiContext {
   private reassignSlots(fleet: FleetState): void {
     const mine = this.ships.filter((s) => s.fleetId === fleet.spec.id && s.alive && !s.escaped);
     const slots = assignSlots(
-      mine.map((s) => ({ id: s.id, role: s.role, lengthKm: s.lengthKm })),
+      mine.map((s) => ({ id: s.id, classId: s.classId, role: s.role, lengthKm: s.lengthKm })),
       fleet.orders.formation,
       fleetSlotSeed(this.config.seed, fleet.spec.id),
     );
-    for (const s of mine) s.slot = slots.get(s.id) ?? s.slot;
+    for (const s of mine) if (s.maxSpeed > 0) s.slot = slots.get(s.id) ?? s.slot;
     this.assignOpeningStations(fleet, mine);
   }
 
@@ -780,11 +791,17 @@ export class BattleSimulation implements AiContext {
         this.pendingFleets.sort((a, b) => this.arrivalOf(a) - this.arrivalOf(b));
       }
     }
+    const firstArrival = this.ships.length;
     while (this.pendingFleets.length > 0 && this.arrivalOf(this.pendingFleets[0]) <= this.time) {
       const f = this.pendingFleets.shift()!;
       this.deployFleet(f);
       this.comms(f.side, 'battle_start', undefined, this.fleets.get(f.id));
     }
+
+    const wave = this.ships.length > firstArrival;
+    if (wave) formDefenceLine(this.ships, this.fleets, firstArrival);
+    if (this.guarding || (wave && this.config.scenarioId === 'custom')) this.guarding = guardLine(this.ships, this.fleets, wave, canonHarvest(this));
+    this.approach?.step(this, dt, event => this.emit(event));
 
     for (const fleet of this.fleets.values()) {
       fleet.commsCooldown = Math.max(0, fleet.commsCooldown - dt);
