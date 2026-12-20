@@ -41,6 +41,8 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  // Preserve both the 400-second attrition verdict and the later end by elimination.
+  ['tests/nuclear-battery.test.ts', 'cb3c161e3f8291554fedf84938ca8c867af60d14a33def817a58fb146653f314'],
   ['tests/visual-weight.test.ts', '7ff181d97e9694c482fe9df25d37d63d3514add56b4d5835ef9eea0444ab74f7'],
   ['tests/snapshot-mirror.test.ts', 'd7661aa62776a337e16c06a6ec4dfbe87ea1c7cd1dc7095e13cffe836eeb8389'],
   ['tests/ship-reference.test.ts', '6b16d011c91cc0de08ae6cddfd675a79484cbb6038f744acb485732d62e26ce5'],
