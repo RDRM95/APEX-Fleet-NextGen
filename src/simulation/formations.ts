@@ -2,6 +2,7 @@ import { v3, type Vec3 } from '@/core/vec3';
 import type { ShipRole } from '@/data/types';
 import type { FormationType } from './types';
 import { BATTLESPACE_SCALE } from './constants';
+import { DEFENCE_GAP_KM, isFixedDefence } from './defence';
 
 /**
  * Formation slot assignment. Slots are expressed in fleet-local space: +z is
@@ -12,6 +13,7 @@ import { BATTLESPACE_SCALE } from './constants';
 
 export interface SlotShip {
   id: string;
+  classId?: string;
   role: ShipRole;
   lengthKm: number;
 }
@@ -51,6 +53,31 @@ export const ALTITUDE_BAND_SHARE = 0.07;
 export const ALTITUDE_BAND_LIMIT = 6;
 
 export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 0): Map<string, Vec3> {
+  const fixed = ships.filter(s => s.classId && isFixedDefence(s.classId));
+  if (!fixed.length) return mobileSlots(ships, formation, seed);
+
+  // A station can carry fighters, but it cannot follow a carrier into the rear
+  // ranks. Form the mobile fleet independently, then screen its foremost hull.
+  const mobile = ships.filter(s => !s.classId || !isFixedDefence(s.classId));
+  const slots = mobileSlots(mobile, formation, seed);
+  const deployedRadius = (ship: SlotShip) => Math.max(0.02, ship.lengthKm / 2) * 1.1;
+  let leadingEdge = 0;
+  for (const s of mobile) leadingEdge = Math.max(leadingEdge, slots.get(s.id)!.z + deployedRadius(s));
+  fixed.sort((a, b) => b.lengthKm - a.lengthKm);
+  const pitch = Math.max(1.2, fixed[0].lengthKm * 1.6);
+  const depth = mobile.length ? leadingEdge + DEFENCE_GAP_KM + deployedRadius(fixed[0]) : 0;
+  // Centre the largest stations and stack very long lines into altitude bands.
+  const columns = Math.max(9, Math.ceil(Math.sqrt(fixed.length * 3)));
+  for (let i = 0; i < fixed.length; i++) {
+    const row = Math.floor(i / columns);
+    const count = Math.min(columns, fixed.length - row * columns);
+    const x = spreadIndex(i % columns) - (count % 2 ? 0 : 0.5);
+    slots.set(fixed[i].id, v3(x * pitch, spreadIndex(row) * pitch, depth));
+  }
+  return slots;
+}
+
+function mobileSlots(ships: SlotShip[], formation: FormationType, seed: number): Map<string, Vec3> {
   const counts = [0, 0, 0, 0];
   for (const ship of ships) counts[tier(ship.role)]++;
   const large = counts.some((count, i) => count > CHUNK_LIMITS[i]);
