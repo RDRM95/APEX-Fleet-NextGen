@@ -142,3 +142,34 @@
 }
 .approach-controls strong { color: var(--text); }
 .approach-controls label + small { margin-block-start: .45em; }
+
+.hud .ftl-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5em;
+  align-items: center;
+  border-inline-start: 2px solid var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+.hud .ftl-panel .panel-title { flex-wrap: wrap; }
+.hud .ftl-panel [role='status'] { color: var(--text-dim); line-height: 1.25; }
+.hud .ftl-panel .btn { color: var(--cyan); align-self: stretch; min-height: 2.6em; }
+.hud .ftl-panel[data-phase='charging'] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-inline-start-color: var(--orange);
+}
+.hud .ftl-panel[data-phase='charging']::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 2px;
+  width: var(--charge);
+  background: var(--orange);
+}
+.hud .ftl-panel[data-phase='charging'] :is(.btn, [role='timer']) { color: var(--orange); }
+.hud .ftl-panel[data-phase='charging'] .btn { border-color: var(--orange); }
+@container (max-width: 540px) {
+  .hud .ftl-panel:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+}

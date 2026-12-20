@@ -17,7 +17,8 @@ import { battleLocation, LOCATIONS } from '@/rendering/locations';
 import './battle-console.css';
 import type { ComparisonReport } from '@/scenarios/comparison';
 import { engagementBand, shipEngagementRange } from '@/simulation/ai';
-import { BATTLESPACE_SCALE } from '@/simulation/constants';
+import { BATTLESPACE_SCALE, FTL_SPOOL_SECONDS } from '@/simulation/constants';
+import { isFixedDefence } from '@/simulation/defence';
 import { distance } from '@/core/vec3';
 import { ShipKillScoreboard } from '@/simulation/killScoreboard';
 
@@ -35,8 +36,8 @@ export interface Hud {
  * The fleet orders a player can give. Each does one thing that shows on the battlefield and leaves every hull free
  * to shoot at what comes within its guns. Measured on one battle (order given at 30 s, the next two minutes):
  * Attack, 95 % of hulls firing; Hold position, 65 %, the fleet staying where it is; Withdraw, 49 %, falling back
- * 39 km behind its line; Retreat, the fleet leaves. Six others were removed because they did nothing a player
- * could see or rely on: Advance was Attack under another name, Defend position was Hold, Flank no longer differed
+ * 39 km behind its line; Retreat, the fleet leaves. Advance appears separately when the fleet guards fixed
+ * defences and can send its mobile ships ahead. Defend position was Hold, Flank no longer differed
  * from Attack once hulls fight what is in range, and Break through, Screen and Regroup took hulls out of the fight.
  */
 const ORDERS: { id: OrderType; label: string }[] = [
@@ -52,6 +53,74 @@ const PRIORITIES: { id: TargetPriority; label: string }[] = [
   { id: 'capitals', label: 'Capital ships' },
   { id: 'escorts', label: 'Escorts' },
 ];
+
+// FTL is a movement order for all commanded fleets. Unlike spinal fire it
+// never follows the battery scope or selection. Keep the abort action visible
+// while any fleet is charging, even if the lead fleet has already jumped.
+function createApproachPanel(ctrl: BattleController) {
+  const timer = el('span', { role: 'timer' });
+  const status = el('div', { 'data-action': 'ftl-status', role: 'status' });
+  const button = el('button', {
+    class: 'btn', 'data-action': 'ftl-command',
+    onclick: () => {
+      const arm = panel.dataset.phase === 'ready';
+      ctrl.order({ ftl: arm });
+      if (!arm) ctrl.hud.toast('FTL ABORT ORDERED');
+    },
+  });
+  const panel = el('div', { class: 'panel ftl-panel', hidden: true }, [
+    el('div', {}, [el('div', { class: 'panel-title' }, ['FTL approach', timer]), status]), button,
+  ]);
+  const refresh = (notify: Hud['toast']) => {
+    const drives = ctrl.playerFleetIds.flatMap(id => {
+      const fleet = ctrl.sim.fleets.get(id);
+      if (!fleet?.ftl) return [];
+      const drive = { name: fleet.spec.name, ...fleet.ftl };
+      // Orders are mirrored at once, but the drive updates on the next
+      // simulation tick. Let a paused player queue and cancel before resume.
+      if (drive.phase === 'ready' && fleet.guarding) {
+        drive.phase = 'locked';
+        drive.reason = 'Guarding defence line';
+      } else if (drive.phase === 'ready' || drive.phase === 'charging') {
+        drive.phase = fleet.orders.ftl ? 'charging' : 'ready';
+      }
+      return [drive];
+    });
+    panel.hidden = !drives.length;
+    if (panel.hidden) return;
+    const charging = drives.filter(d => d.phase === 'charging');
+    const ready = drives.filter(d => d.phase === 'ready').length;
+    const locked = drives.filter(d => d.phase === 'locked');
+    const used = drives.length - ready - charging.length - locked.length;
+    const phase = charging.length ? 'charging' : ready ? 'ready' : locked.length ? 'locked' : 'used';
+    const remaining = charging.reduce<number>((t, d) =>
+      d.until === undefined ? t : Math.min(t, Math.max(0, d.until - ctrl.sim.time)), FTL_SPOOL_SECONDS);
+    const started = phase === 'charging' && panel.dataset.phase !== phase;
+    panel.dataset.phase = phase;
+    if (started) notify('FTL APPROACH · ARMED');
+    panel.title = drives.map(d => d.name + ' · ' + (d.reason || d.phase) +
+      (d.distanceKm !== undefined ? ` · ${d.distanceKm.toFixed(1)} km` : '')).join('\n');
+    timer.textContent = charging.length ? `${remaining.toFixed(1)} s` : '';
+    panel.style.setProperty('--charge', charging.length ? `${100 * (1 - remaining / FTL_SPOOL_SECONDS)}%` : '0%');
+    button.hidden = !ready && !charging.length;
+    button.disabled = button.hidden || ctrl.sim.finished;
+    button.textContent = charging.length ? 'Abort FTL' : 'Engage FTL';
+    button.title = charging.length ? 'Cancel all charging fleets' : 'Order all ready fleets to jump';
+    const summary = drives.length === 1 ? {
+      charging: drives[0].until === undefined ? 'Armed' : 'Charging',
+      ready: `Ready · ${FTL_SPOOL_SECONDS} s charge`,
+      used: `Used · ${drives[0].distanceKm?.toFixed(1) ?? '—'} km · Sublight`,
+      locked: 'Locked',
+    }[phase] : [
+      charging.length && `${charging.length} charging`, ready && `${ready} ready`,
+      locked.length && `${locked.length} locked`, used && `${used} used`,
+    ].filter(Boolean).join(' · ');
+    const reasons = phase === 'locked' ? new Set(locked.map(d => d.reason).filter(Boolean)) : [];
+    const text = [summary, ...reasons].join(' · ');
+    if (status.textContent !== text) status.textContent = text;
+  };
+  return { panel, refresh };
+}
 
 export function createHud(app: App, ctrl: BattleController): Hud {
   const sim = () => ctrl.sim;
@@ -110,6 +179,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const targetPanel = el('div', { class: 'target-panel' });
   let actionsKey = '';
   const ordersPanel = el('div', { class: 'orders' });
+  const approach = ctrl.config.ftlApproach && ctrl.config.ftlApproach !== 'off' ? createApproachPanel(ctrl) : undefined;
   const formationSel = el('select');
   const prioritySel = el('select');
   const commsBox = el('div', { class: 'comms' });
@@ -159,7 +229,12 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   } }, 'PD: missiles');
 
   for (const o of ORDERS) ordersPanel.append(el('button', { class: 'btn', 'data-order': o.id, onclick: () => ctrl.order({ order: o.id }) }, o.label));
-  ordersPanel.append(fightersBtn, focusBtn, protectBtn, pdBtn);
+  const advanceBtn = el('button', {
+    class: 'btn', 'data-order': 'advance', hidden: true, style: { gridColumn: '1 / -1' },
+    title: 'Send mobile ships ahead. Platforms and stations stay on the defence line.',
+    onclick: () => ctrl.order({ order: 'advance' }),
+  }, 'Advance past defences');
+  ordersPanel.append(advanceBtn, fightersBtn, focusBtn, protectBtn, pdBtn);
 
   const playerFleet = () => {
     const id = ctrl.playerFleetIds[0];
@@ -180,7 +255,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     } }, 'Panels');
   const site = LOCATIONS[battleLocation(ctrl.config)];
   const header = el('div', { class: 'hud-top' }, [
-    el('div', { class: 'panel mission', title: ctrl.config.name }, [
+    el('div', { class: 'panel mission', title: `${ctrl.config.name} · Seed ${ctrl.config.seed}` }, [
       el('div', { class: 'panel-title' }, [el('span', {}, ctrl.config.name), el('span', { class: `badge ${rules.category}` }, rules.category === 'canon' ? 'CANON' : 'AU')]),
       clock, statusLine,
     ]),
@@ -202,6 +277,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   ]);
 
   const right = el('div', { class: 'hud-right' }, [
+    approach?.panel,
     el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('target')), shipActions, targetPanel]),
     el('div', { class: 'panel orange' }, [
       el('div', { class: 'panel-title' }, title('orders')),
@@ -524,6 +600,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     if (battery && battery.volleyRemaining > 0) batteryText += ` · RELEASE ${battery.volleyRemaining.toFixed(1)}s`;
     const fleet = sim().fleets.get(s.fleetId);
     const movement = !s.alive ? 'Destroyed' : s.escaped ? 'Escaped' : s.rearming ? 'Rearming' : s.withdrawing ? 'Recovering'
+      : isFixedDefence(s.classId) ? 'Fixed defence'
+      : fleet?.guarding && !s.command ? 'Guarding defence line'
       : fleet?.orders.order === 'retreat' ? 'Retreating' : fleet?.orders.order === 'withdraw' ? 'Withdrawing'
       : fleet?.orders.order === 'escort' || s.escortId ? 'Escorting'
       : fleet?.orders.order === 'hold_formation' || fleet?.orders.order === 'defend_position' ? 'Holding'
@@ -633,6 +711,11 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       protectBtn.classList.toggle('active', f.orders.protectCapitals);
       pdBtn.classList.toggle('active', f.orders.pointDefenceMissiles);
     }
+    approach?.refresh(toast);
+    advanceBtn.hidden = !ctrl.playerFleetIds.some(id => {
+      const fleet = sim().fleets.get(id);
+      return fleet?.guarding || fleet?.orders.order === 'advance';
+    });
     const fleetIds = ctrl.fireControlFleetIds;
     const optionIds = Array.from(fireScope.options).slice(1).map((o) => o.value);
     if (fleetIds.length !== optionIds.length || fleetIds.some((id, i) => id !== optionIds[i])) {
@@ -718,7 +801,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
 
   let subtitleTimer = 0;
   const tick = (dt: number, events: BattleEvent[]) => {
+    let friendlyJump = false, hostileJump = false, reinforcements = false;
     for (const e of events) {
+      if (e.type === 'reinforcement_arrival') reinforcements = true;
+      if (e.type === 'ftl_arrival') {
+        if (e.side === ctrl.config.perspectiveSide) friendlyJump = true;
+        else hostileJump = true;
+      }
       if (signal && e.type === 'reinforcement_arrival') signal.arrive(e.fleetId, e.t);
       if (e.type === 'comms') {
         const faction = FACTIONS[e.faction];
@@ -732,6 +821,11 @@ export function createHud(app: App, ctrl: BattleController): Hud {
           subtitleTimer = 4;
         }
       }
+    }
+    // A simultaneous approach needs one notice. Keep the dedicated
+    // reinforcement warning if a scheduled wave also arrived this frame.
+    if (!reinforcements && (friendlyJump || hostileJump)) {
+      toast(friendlyJump ? (hostileJump ? 'BOTH SIDES EXIT FTL' : 'FTL COMPLETE · SUBLIGHT') : 'HOSTILE FTL ARRIVAL');
     }
     if (signal?.update(sim().time)) {
       subtitle.style.display = 'none';
