@@ -50,3 +50,20 @@ test('articulated hulls preview distinct poses, keep the pose when expanded and 
   await expect(poses).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('a shared Harbinger view opens directly and remains an ordinary editable Shipyard', async ({ page }) => {
+  await page.goto('/?ship=harbinger&pose=charge&expand=1');
+  const yard = page.locator('.shipyard');
+  await expect(yard).toHaveAttribute('data-state', 'ready', { timeout: 45_000 });
+  await expect(yard).toHaveAttribute('data-ship', 'harbinger');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Charge', exact: true })).toBeChecked();
+  await page.keyboard.press('Escape');
+  const search = page.getByRole('searchbox', { name: 'Search ships' });
+  await expect(search).toHaveValue('harbinger');
+  await search.fill('reaper_capital');
+  await expect(yard).toHaveAttribute('data-ship', 'reaper_capital');
+  await expect(yard).toHaveAttribute('data-pose', 'static');
+  await page.getByRole('button', { name: /Main menu/ }).click();
+  await expect(page.locator('[data-atlas-edition]')).toHaveText(/Atlas.*(Source|Build [0-9]+)/);
+});

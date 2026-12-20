@@ -8,13 +8,14 @@ import { FACTIONS } from '@/data/factions';
 import { applyRulesToShip, applyRulesToWeapon } from '@/timelines/rules';
 import type { ShipClassDef } from '@/data/types';
 
-export function renderDatabase(app: App): HTMLElement {
+export function renderDatabase(app: App, preview?: { ship: string; pose: string | null; expand: boolean }): HTMLElement {
   const rules = app.currentRules();
   const strictLore = 'strictLore' in rules && rules.strictLore === true;
-  let current: ShipClassDef = SHIP_CLASS_LIST[0];
+  const requested = preview && SHIP_CLASS_LIST.find(ship => ship.id === preview.ship);
+  let current: ShipClassDef = requested ?? SHIP_CLASS_LIST[0];
   const nav = el('nav', { class: 'codex-nav scroll', 'aria-label': 'Ship classes' });
   const bodyPane = el('div', { class: 'codex-body scroll' });
-  const yard = createShipyard();
+  const yard = createShipyard(requested ? preview : undefined);
   const seconds = (value: number): string => `${fmtNum(value, 2)} s`;
   const mountFacing = (degrees: number, arc: number): string => {
     if (arc >= 360) return 'all-round';
@@ -166,6 +167,7 @@ export function renderDatabase(app: App): HTMLElement {
     ]),
     nav,
   ]);
+  if (requested) search.value = requested.id;
   filter();
   renderEntry();
 

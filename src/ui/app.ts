@@ -1406,8 +1406,12 @@ export class App {
     this.show('menu');
     installShipReferenceInspector();
     // ?benchmark=standard, large or armada starts the corresponding benchmark immediately.
-    const wanted = new URLSearchParams(window.location.search).get('benchmark');
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('benchmark');
     if (wanted === 'standard' || wanted === 'large' || wanted === 'armada') this.runBenchmark(wanted);
+    else if (params.get('ship')) this.show('database', {
+      ship: params.get('ship'), pose: params.get('pose'), expand: params.get('expand') === '1',
+    });
     document.getElementById('boot')?.classList.add('hidden');
   }
 
@@ -1484,7 +1488,7 @@ export class App {
         node = renderCodex(this);
         break;
       case 'database':
-        node = renderDatabase(this);
+        node = renderDatabase(this, params as Parameters<typeof renderDatabase>[1]);
         break;
       case 'custom':
         node = renderCustom(this, params as { template?: CustomBattleInput } | undefined);

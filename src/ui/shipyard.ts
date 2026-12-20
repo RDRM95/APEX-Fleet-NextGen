@@ -24,7 +24,7 @@ const clamp = (v: number, min: number, max: number): number => Math.min(max, Mat
 
 /** One isolated renderer per visit. The default stationary inspection view
  * only draws on demand. An optional turntable pauses when scrolled offscreen. */
-export function createShipyard() {
+export function createShipyard(preview?: { pose: string | null; expand: boolean }) {
   const canvas = el('canvas', {
     'data-shipyard': '',
     tabIndex: 0,
@@ -375,6 +375,11 @@ export function createShipyard() {
       if (context) {
         scene = new ShipyardScene(canvas, context);
         select(current);
+        if (preview && element.dataset.state === 'loading') {
+          const choice = poses.find(p => p.id === preview.pose);
+          if (choice && scene.articulated) selectPose(choice.id);
+          if (preview.expand) expand.click();
+        }
         return;
       }
     } catch {

@@ -65,14 +65,14 @@ export function renderMenu(app: App): HTMLElement {
   const header = el('header', { class: 'ops-head' }, [
     el('div', { class: 'ops-edition' }, [
       el('div', { class: 'ops-brand' }, [el('i'), el('b', {}, 'APEX'), ' FLEET']),
-      el('span', {}, 'Reaper War Remastered'),
+      el('span', { 'data-atlas-edition': '' }, build ? 'Atlas  /  Build ' + build : 'Atlas  /  Source'),
     ]),
     el('nav', { 'aria-label': 'Operations' }, [
       menuButton('Operations', () => choose(features[0]), 'current'),
       menuButton('Custom Battle', () => app.show('custom'), '', 'browse', 'Fleet builder'),
       menuButton('Fleet Database', () => app.show('database'), '', 'compass', 'Shipyard'),
       menuButton('Orbital Atlas', () => openAtlas(app, missionLocation(chosen),
-        location => app.show('custom', { location })), '', 'globe', 'Atlas'),
+        location => app.show('custom', { location })), '', 'globe', 'Star map'),
       menuButton('Codex', () => app.show('codex'), ''),
     ]),
     el('aside', {}, [
@@ -236,7 +236,7 @@ export function renderMenu(app: App): HTMLElement {
     el(
       'small',
       { title: 'Unofficial fan project. Mass Effect belongs to Electronic Arts and BioWare.' },
-      build ? 'Atlas  /  Build ' + build : 'Atlas  /  ' + __APP_VERSION__,
+      'Reaper War Remastered',
     ),
   ]);
   choose(chosen);

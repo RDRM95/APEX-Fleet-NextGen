@@ -8,10 +8,14 @@
 
 1. [Download Atlas for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
 2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5194/?profile=local-gpu).
-3. Open **Shipyard**, search for **Harbinger** and select **Expand**. Switch from **Travel** to **Combat** to **Charge**. Drag to orbit, scroll to zoom and select **Static** to return to the neutral pose.
+3. For an optional model preview, [open Harbinger in the running game](http://127.0.0.1:5194/?profile=local-gpu&ship=harbinger&pose=charge&expand=1) or click **Shipyard** and type **Harbinger** into **Find a ship or role**. Switch from **Travel** to **Combat** to **Charge**. Drag to orbit, scroll to zoom and select **Static** to return to the neutral pose.
 4. For a fleet action, choose **Convergence → Launch battle**. For a first run, leave **Vanguard**, **Standard** and **Director** selected. Choose **Return to command** to take control of the fleet. Press **Space** to pause and **T** for theatre mode.
 
 Keep the whole extracted folder. The launcher checks this edition’s own update channel each time, with a verified local copy for offline play. It uses port 5194 for independent saves and settings. The [Build 8 launcher](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) stays on Convergence, so keep it for comparison. Atlas has its own local saves. [Player guide, security and recovery options](docs/PLAYER.md)
+
+**Which edition is running?** The Atlas player opens on port `5194` and shows the build number under the logo. The Convergence launcher opens on `5192`. If you have both, use the launcher inside `APEX-Fleet-NextGen-atlas-live`.
+
+**Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
 
 ## Shipyard
 
@@ -74,7 +78,7 @@ Click a fleet name to select it, **Show ships** to page through individual hulls
 
 ## Explore the Orbital Atlas
 
-Open **Atlas** from the main menu. Drag to orbit and use the wheel to zoom. Switch from Earth to Luna, Palaven to Menae or Nanus, the Charon Relay to Pluto, or the Citadel to its Presidium. Choose **Plan battle** to take the selected location into Fleet builder.
+Open **Star map** from the main menu. Drag to orbit and use the wheel to zoom. Switch from Earth to Luna, Palaven to Menae or Nanus, the Charon Relay to Pluto, or the Citadel to its Presidium. Choose **Plan battle** to take the selected location into Fleet builder.
 
 Try **Collector Base → Plan battle → Load Omega 4 fleets** for an encounter in the galactic core or **Dark Space → Plan battle → Load Rim expedition fleets** to face the Reapers beyond the Milky Way. You can also keep your own fleets.
 
