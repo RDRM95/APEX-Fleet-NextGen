@@ -320,7 +320,7 @@ export function applyRulesToWeapon(
   if (w.id === 'reaper_destroyer_beam' && codexDestroyers(rules)) damage *= CODEX_DESTROYER.beamDamage;
 
   const hades = (w.id === 'cerberus_hades_spinal' && rules.category !== 'canon' && !rules.strictLore) ||
-    (faction !== 'reaper' && isMassEffectFaction(faction) && !rules.strictLore && rules.special.hadesRounds && isMA);
+    (faction !== 'reaper' && isMassEffectFaction(faction) && !rules.strictLore && rules.special.hadesRounds && isMA && w.id !== 'klendagon_rift');
 
   return {
     ...w,
@@ -329,7 +329,9 @@ export function applyRulesToWeapon(
     ...(w.blast ? { blast: { ...w.blast, damage: w.blast.damage * (w.damage > 0 ? damage / w.damage : 1) } } : {}),
     penetration: isMA ? w.penetration * t.massAcceleratorPenetration : w.penetration,
     range: isMA ? w.range * t.massAcceleratorRange : w.range,
-    cooldown: (rules.strictLore && w.id === 'alliance_dn_main' ? 2 : w.cooldown) / t.fireRate,
+    // Project Klendagon uses a dedicated recharge cycle across AU refits.
+    cooldown: w.id === 'klendagon_rift' ? w.cooldown
+      : (rules.strictLore && w.id === 'alliance_dn_main' ? 2 : w.cooldown) / t.fireRate,
     accuracy: Math.min(0.99, w.accuracy * t.accuracy),
     armourBypass: hades ? 0.5 : 0,
     barrierEfficiencyMultiplier: (hades ? 0.6 : 1) * (w.barrierFactor ?? 1),

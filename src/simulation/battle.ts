@@ -1,3 +1,4 @@
+import { uniqueBattleConfig } from './uniqueHulls';
 import { TargetBlocks } from './targetBlocks';
 import { bayInBattle } from './carrierBays';
 import { Rng } from '@/core/rng';
@@ -159,6 +160,7 @@ export class BattleSimulation implements AiContext {
 
   constructor(config: BattleConfig) {
     assertLoreCompatible(config);
+    config = uniqueBattleConfig(config);
     this.config = config;
     if (config.ftlApproach && config.ftlApproach !== 'off') this.approach = new ApproachControl(config);
     this.rules = config.rules;
@@ -370,7 +372,8 @@ export class BattleSimulation implements AiContext {
           mount: m,
           def,
           // Stagger initial cooldowns so batteries do not fire in lockstep.
-          cooldown: def.cooldown * this.rng.next() * 0.6,
+          // The prototype always charges from cold, including on reserve arrival.
+          cooldown: def.id === 'klendagon_rift' ? 8 : def.cooldown * this.rng.next() * 0.6,
           offset: v3(hp.offset[0] / 1000, hp.offset[1] / 1000, hp.offset[2] / 1000),
           facing: (hp.facing * Math.PI) / 180,
           beamRemaining: 0,
@@ -1231,7 +1234,8 @@ export class BattleSimulation implements AiContext {
     // Fire.
     if (!def.antiSmall && ship.role !== 'fighter') this.open(fleet);
     const reloadJitter = 0.95 + 0.1 * this.rng.next();
-    w.cooldown = def.cooldown * (this.rules.strictLore && def.id === 'alliance_dn_main' ? 1 : reloadJitter);
+    const fixedReload = def.id === 'klendagon_rift' || (this.rules.strictLore && def.id === 'alliance_dn_main');
+    w.cooldown = def.cooldown * (fixedReload ? 1 : reloadJitter);
     ship.heat += def.heat;
     ship.stats.shotsFired++;
     if (w.burstLeft !== undefined && def.burst) {

@@ -1,3 +1,5 @@
+import { isUniqueHull, uniqueBattleConfig } from './uniqueHulls';
+import { assertLoreCompatible } from '@/timelines/lore';
 import { SHIP_CLASSES } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
 import { applyRulesToShip, applyRulesToWeapon, cloneRules } from '@/timelines/rules';
@@ -73,6 +75,12 @@ function classLosses(groups: ClassGroup[], total: number): Map<ClassGroup, numbe
 }
 
 export function resolveQuickBattle(config: BattleConfig): QuickBattleReport {
+  config = uniqueBattleConfig(config);
+  // Hand-edited rosters must obey the same availability rules for named
+  // vessels as the builder and the full simulation.
+  if (config.rules.strictLore && config.fleets.some(f => f.ships.some(s => isUniqueHull(s.classId)))) {
+    assertLoreCompatible(config);
+  }
   const groups: ClassGroup[]=[];
   const warnings: string[]=[
     'Aggregate estimate, not a simulated combat result; individual targeting, missile interception and battlefield manoeuvres are omitted.',

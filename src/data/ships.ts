@@ -10,6 +10,36 @@ import { COVENANT_EXPANSION_SHIPS } from './haloCovenant';
 /** Invented tuning for an explicitly alternate-universe hull, not a lore measurement. */
 const auEstimate = (value: number) => ({ value, provenance: 'AU_MODIFIED' as const, note: 'AU simulation estimate; not a canonical specification.' });
 
+const capital: ShipClassDef = {
+  id: 'reaper_capital',
+  name: 'Sovereign-class Reaper capital ship',
+  shortName: 'Reaper capital',
+  faction: 'reaper',
+  role: 'reaper_capital',
+  designProvenance: canon('Sovereign-class capital ships are canon. Hull is an original model.'),
+  lengthM: canon(2000, 'Codex: Reaper Capital Ship — roughly two kilometres long.'),
+  hull: estimate(32000),
+  armour: estimate(320),
+  barriers: estimate(42000),
+  barrierRegen: estimate(240),
+  maxSpeed: estimate(0.8),
+  acceleration: estimate(0.14),
+  turnRate: estimate(3),
+  sensorRange: estimate(160),
+  signature: 3.2,
+  ecm: 0.35,
+  crewQuality: 1.3,
+  hardpoints: [
+    { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
+    { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
+    { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 8 },
+  ],
+  fighterComplement: { classId: 'reaper_oculus', count: 4 },
+  pointValue: 2600,
+  description:
+    'Two-kilometre harvester with barriers that held off an entire fleet at the Citadel. Its magnetohydrodynamic weapon yields hundreds of kilotons per shot and can destroy a dreadnought.',
+};
+
 /**
  * Ship classes. Lengths follow canon where established. Hull / armour /
  * barrier values are SIMULATION_ESTIMATES tuned so that canon relationships
@@ -1385,34 +1415,14 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     description:
       'Smaller Reaper unit used for landings and close escort. Its barriers are extraordinary for its size, and its beam destroys frigates and cruisers in a single pass.',
   },
-  reaper_capital: {
-    id: 'reaper_capital',
-    name: 'Sovereign-class Reaper capital ship',
-    shortName: 'Reaper capital',
-    faction: 'reaper',
-    role: 'reaper_capital',
-    designProvenance: canon('Sovereign-class capital ships are canon. Hull is an original model.'),
-    lengthM: canon(2000, 'Codex: Reaper Capital Ship — roughly two kilometres long.'),
-    hull: estimate(32000),
-    armour: estimate(320),
-    barriers: estimate(42000),
-    barrierRegen: estimate(240),
-    maxSpeed: estimate(0.8),
-    acceleration: estimate(0.14),
-    turnRate: estimate(3),
-    sensorRange: estimate(160),
-    signature: 3.2,
-    ecm: 0.35,
-    crewQuality: 1.3,
-    hardpoints: [
-      { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
-      { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
-      { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 8 },
-    ],
-    fighterComplement: { classId: 'reaper_oculus', count: 4 },
-    pointValue: 2600,
-    description:
-      'Two-kilometre harvester with barriers that held off an entire fleet at the Citadel. Its magnetohydrodynamic weapon yields hundreds of kilotons per shot and can destroy a dreadnought.',
+  reaper_capital: capital,
+  sovereign: {
+    ...capital,
+    id: 'sovereign',
+    name: 'Sovereign',
+    shortName: 'Sovereign',
+    designProvenance: canon('Sovereign, also known as Nazara, led the attack on the Citadel in 2183. The original model represents this individual Reaper.'),
+    description: 'The Reaper vanguard left in the galaxy to watch for the next harvest. Sovereign led the geth assault on the Citadel and attempted to open the relay to dark space. One per battle. Uses the standard two-kilometre capital profile.',
   },
   reaper_ascendant: {
     id: 'reaper_ascendant',

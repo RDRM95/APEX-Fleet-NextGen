@@ -1,3 +1,4 @@
+import { uniqueBattleConfig } from './uniqueHulls';
 import { BattleSimulation } from './battle';
 import type { FleetBatteryStatus, PrimaryBatteryStatus } from './fireControl';
 import type { FromWorker, ToWorker } from './simWorkerCore';
@@ -24,13 +25,13 @@ export class RemoteBattle extends SimMirror {
   private watchShipId?: string;
 
   constructor(config: BattleConfig, private readonly post: (message: ToWorker, transfer?: ArrayBuffer[]) => void, private readonly tickSeconds: number) {
-    super(config);
+    super(uniqueBattleConfig(config));
     // Deploy here as well, without ever stepping, so there are ships to draw on the first frame. Deployment is
     // deterministic, so these are the ships the worker has.
-    const deployed = new BattleSimulation(config);
+    const deployed = new BattleSimulation(this.config);
     this.apply(new SnapshotEncoder(deployed).encode());
     for (const id of deployed.fleets.keys()) this.fleetBattery.set(id, deployed.fleetBatteryStatus(id));
-    post({ type: 'start', config });
+    post({ type: 'start', config: this.config });
   }
 
   /** Give an answer from the worker to the mirror. It is applied by the next `advance`. */
