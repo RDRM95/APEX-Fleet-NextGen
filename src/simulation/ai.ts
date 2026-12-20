@@ -1,3 +1,4 @@
+import { fighterRun, flightFor, flyWing, screenSweep, type Flight } from './fighterFlight';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
@@ -313,8 +314,12 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
   if (intercepting) score = (1 + wounded * 0.2) / (1 + relativeRange * relativeRange);
   else score *= relativeRange <= 1 ? 1.15 : 1 / (relativeRange * relativeRange);
   if (target.role === 'fighter' && shooter.role !== 'fighter') score *= 0.05;
-  // Interceptors prioritise hostile fighters over repeatedly chasing capitals.
-  if (shooter.role === 'fighter' && target.role === 'fighter') score *= 3.2;
+  // Let the wing clear its local screen. A fleet focus alone should
+  // rarely draw it past an equally close escort to chase a dreadnought.
+  if (shooter.role === 'fighter') {
+    if (target.role === 'fighter') score *= 5;
+    else if (isCapitalShip(target) && fleet.orders.priority === 'default' && fleet.orders.order !== 'attack_target') score *= .19;
+  }
   // The fleet's focus draws only the hulls that can already hit it; a commanded target draws them all.
   const commandedFocus = fleet.orders.order === 'attack_target' && fleet.orders.targetId === target.id;
   if (!intercepting && fleet.orders.focusFire && fleet.focusTargetId === target.id && (relativeRange <= 1 || commandedFocus)) score *= 1 + d.focusFire * 2;
@@ -347,12 +352,11 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
  */
 /** Fighters fly in wings of this many. */
 export const WING_SIZE = 4;
-interface FighterPass { targetId: string; until: number; waypoint: Vec3 }
 interface WingMember {
   number: number;
   ids: string[];
   battery?: BatteryAspect;
-  pass?: FighterPass;
+  flight: Flight;
 }
 const wings = new WeakMap<ShipState, WingMember>();
 
@@ -368,7 +372,8 @@ function memberOf(ship: ShipState): WingMember {
     const first = Math.floor((number - 1) / WING_SIZE) * WING_SIZE + 1;
     for (let k = 0; k < WING_SIZE; k++) ids.push(prefix + (first + k));
   }
-  const wing = { number, ids, battery: undefined, pass: undefined };
+  const wing = { number, ids, battery: undefined,
+    flight: flightFor(Math.floor(((number || 1) - 1) / WING_SIZE)) };
   wings.set(ship, wing);
   return wing;
 }
@@ -426,12 +431,17 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // Point defence still works independently. A processor never selects a
   // warship as prey, so a large convoy skips the whole enemy search.
   if (ship.faction === 'reaper' && harvestAuxiliary(ship) && canonHarvest(ctx) && fleet.orders.order === 'attack') return undefined;
+  // A spent strike craft can still cover the screen while it waits to
+  // rearm. It has no reason to hover by a capital with only its light guns.
+  const spent = ship.role === 'fighter' && ship.weapons.some(w => w.def.antiCapital) &&
+    !ship.weapons.some(w => w.def.antiCapital && (w.ammo ?? 1) > 0);
+  const commanded = fleet.orders.order === 'attack_target' ? fleet.orders.targetId : undefined;
   // A wing attacks one target: every fighter but the leader takes the leader's.
   if (ship.role === 'fighter' && !ship.rearming) {
     const leader = wingLeader(ctx, ship);
     if (leader && leader !== ship) {
       const theirs = leader.targetId ? ctx.getShip(leader.targetId) : undefined;
-      if (validEnemy(ship, theirs)) {
+      if (validEnemy(ship, theirs) && (!spent || !isCapitalShip(theirs) || theirs.id === commanded)) {
         if (theirs.id !== ship.targetId) ship.targetLockUntil = ctx.time + 5;
         return theirs.id;
       }
@@ -442,8 +452,8 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const sensor = ship.sensorRange * (0.4 + 0.6 * ship.subsystems.sensors);
   const active = validEnemy(ship, current);
   const currentDistance = active ? distance(ship.pos, current.pos) : Infinity;
-  const currentValid = active && currentDistance <= sensor * 1.7;
-  const commanded = fleet.orders.order === 'attack_target' ? fleet.orders.targetId : undefined;
+  const currentValid = active && currentDistance <= sensor * 1.7 &&
+    (!spent || !isCapitalShip(current) || current.id === commanded);
   // A hull with capital-killing rounds aboard hunts capital ships (see keptForCapitals in fireControl): it takes an
   // enemy capital ship as its target wherever its fleet can see one, and fights the escorts it passes with its
   // other batteries. A commanded target, or a fleet priority that names escorts or fighters, comes first.
@@ -523,6 +533,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
       const e = enemies[i];
       if (!validEnemy(ship, e)) continue;
       if (!packed) separation = distance(ship.pos, e.pos);
+      if (spent && isCapitalShip(e) && e.id !== commanded) continue;
       if (sharing && !best && separation < nearestAt && counts(e)) { nearestAt = separation; nearest = e; }
       if (e === current) continue;
       if (separation > sight) continue;
@@ -992,40 +1003,25 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): 
   const dist = Math.sqrt(lengthSq(to));
   const leadSeconds = Math.min(1.8, dist / Math.max(0.2, ship.maxSpeed + Math.sqrt(lengthSq(target.vel))));
   const lead = addScaled(target.pos, target.vel, leadSeconds);
-  const ongoing = member.pass;
-  const breakingOff = ongoing !== undefined && ongoing.targetId === target.id && ctx.time < ongoing.until;
-  // A wing-mate flies on its leader: in with it, and out again with it once its own run is done.
-  if (breakingOff) return { position: ongoing.waypoint, speedFraction: 1, face: lead };
+  const flight = member.flight;
   const wing = stationOf(ctx, ship, member, target.id);
+  // Switch to moving flight goals before the arrival controller would
+  // brake. On the way in, keep the normal launch and wing rendezvous.
+  const gate = Math.max(6, ship.maxSpeed ** 2 / Math.max(.01, ship.acceleration) * 2) + target.radiusKm;
   if (wing) {
     const off = distance(ship.pos, wing.station);
-    const pass = wings.get(wing.leader)?.pass;
-    const leaderBreaking = pass !== undefined && pass.targetId === target.id && ctx.time < pass.until;
-    // Its leader turns away a moment before it would. A craft still closing on the target then finishes its own
-    // run (below) instead of following at once: turning with the leader cut every wing-mate's firing run short,
-    // and a wing did a seventh to a third less damage.
-    const pressing = leaderBreaking && dot(ship.vel, to) > 0;
-    if (off <= WING_REJOIN && !pressing) {
-      // The motion controller steers for a place as if to stop there, and so trails a moving one by its response
-      // time (top speed over thrust). Steering for where the place will be that long from now cancels the lag.
+    if (off <= WING_REJOIN) {
+      const sprint = 1 + (WING_CATCH_UP - 1) * Math.min(1, off / (WING_SPACING * 4));
+      if (dist <= gate) return flyWing(ship, wing.leader, wing.station, sprint, target.pos, memberOf(wing.leader).flight);
       const response = Math.max(0.4, ship.maxSpeed / Math.max(1e-6, ship.acceleration));
-      const ahead = addScaled(wing.station, wing.leader.vel, response);
-      // Guns on the target on the way in; on the way out the wing faces where it is going, as its leader does.
-      return { position: ahead, speedFraction: 1, face: leaderBreaking ? add(ship.pos, wing.leader.heading) : lead,
-        sprint: 1 + (WING_CATCH_UP - 1) * Math.min(1, off / (WING_SPACING * 4)) };
+      return { position: addScaled(wing.station, wing.leader.vel, response), speedFraction: 1, face: lead, sprint };
     }
   }
+  if (dist <= gate || (flight.pass?.exit && flight.pass.until > ctx.time))
+    return fighterRun(ship, target, lead, dist, ctx.time, flight);
+  flight.pass = flight.thrust = undefined;
   const right = normalize(v3(ship.heading.z, 0, -ship.heading.x));
   const lane = Math.max(-1, Math.min(1, ship.slot.x / Math.max(1, 3 * S)));
-  if (dist < Math.max(range * 0.32, 0.65 * S) && dot(ship.vel, normalize(to)) > 0) {
-    // The craft banks away and extends past the contact before its next pass.
-    // A fixed station at the target centre creates a permanent dogfight knot.
-    const waypoint = addScaled(addScaled(ship.pos, ship.heading, range * 0.92),
-      right, (lane || 0.35) * range * 0.38);
-    member.pass = { targetId: target.id,
-      until: ctx.time + Math.max(1.2, range / Math.max(1, ship.maxSpeed) * 0.82), waypoint };
-    return { position: waypoint, speedFraction: 1, face: waypoint };
-  }
   return { position: addScaled(lead, right, lane * range * 0.16), speedFraction: 1, face: lead };
 }
 
@@ -1040,6 +1036,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // The player's own order to this ship comes before its fleet's place for it.
   const command = ship.command;
   if (command) {
+    if (ship.role === 'fighter') memberOf(ship).flight.pass = undefined;
     if (command.kind === 'helm') {
       const ahead = add(ship.pos, scale(command.heading, HELM_REACH));
       // All stop: the place where the way it has on runs out, so that it slows and does not turn back.
@@ -1050,6 +1047,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     return { position: command.position, speedFraction: 1, face: target ? combatFacing(ship, target, command.position) : undefined };
   }
   if (ship.role === 'fighter' && (!fleet.orders.fightersDeployed || ship.rearming) && ship.carrierId) {
+    memberOf(ship).flight.pass = undefined;
     const carrier = ctx.getShip(ship.carrierId);
     // It comes back to a bay of its carrier, not to the carrier's middle: to a place just off the bay's mouth,
     // clear of the hull, which a fighter will not fly into. (An Oculus has no bay: it returns to its Reaper.)
@@ -1081,6 +1079,11 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   if (!fleet.guarding && ship.role === 'fighter' && target) return fighterAttackGoal(ctx, ship, target);
   const slotPos = slotToWorld(fleet.anchor, fleet.heading, inFormation && ship.openingSlot ? ship.openingSlot : ship.slot);
   const engaging = (!fleet.guarding && attackOrder(fleet)) || (noRetreat && (fleet.orders.order === 'withdraw' || fleet.orders.order === 'retreat'));
+  if (engaging && ship.role === 'fighter' && !target && fleet.orders.fightersDeployed) {
+    const flight = memberOf(ship).flight;
+    if (flight.runs || ship.stationTimer !== undefined || ship.weapons.some(w => w.ammo === 0))
+      return screenSweep(ship, slotPos, fleet.heading, ctx.time, flight);
+  }
   if (!target || !engaging) return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
   // No hull leaves the formation for its own range before the fleet has opened: it keeps its place and lays its guns.
   if (inFormation) {
@@ -1212,6 +1215,6 @@ export function resetApproach(fleets: ReadonlyMap<string, FleetState>, ships: re
     // Keep staggered individual targeting timers, including in very large waves.
     if (ship.role !== 'fighter') continue;
     const wing = wings.get(ship);
-    if (wing) wing.pass = undefined;
+    if (wing) wing.flight.pass = wing.flight.thrust = undefined;
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { distance, length } from '@/core/vec3';
 import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { BattleSimulation, STATION_SECONDS } from '@/simulation/battle';
 import { WING_SIZE, WING_SPACING, wingLeader, wingStation } from '@/simulation/ai';
@@ -131,16 +132,35 @@ describe('fighter wings', () => {
     // The frigate is there so that side A has a hull: a side of fighters alone ends the battle at once. It holds
     // its fire and the destroyer does no damage, so only the fighters act.
     for (const s of sim.ships) if (s.side === 'B' || s.role === 'frigate') for (const w of s.weapons) w.def = { ...w.def, damage: 0, range: s.role === 'frigate' ? 0 : w.def.range };
-    while (!sim.finished && sim.time < 90) sim.step();
+    const pilots = sim.ships.filter(s => s.role === 'fighter');
+    const sorties = pilots.map(() => ({ inbound: false, exits: 0 }));
+    let close = 0, moving = 0;
+    while (!sim.finished && sim.time < 90) {
+      sim.step();
+      pilots.forEach((pilot, i) => {
+        const gap = distance(pilot.pos, destroyer.pos);
+        if (gap < 2.2) {
+          sorties[i].inbound = true;
+          close++;
+          if (length(pilot.vel) > .35 * pilot.maxSpeed) moving++;
+        } else if (gap > 2.6 && sorties[i].inbound) {
+          sorties[i].inbound = false;
+          sorties[i].exits++;
+        }
+      });
+    }
     expect(sim.time).toBeGreaterThan(89);
+    expect(moving / close).toBeGreaterThan(.9);
+    expect(sorties.filter(s => s.exits >= 3).length).toBeGreaterThanOrEqual(6);
     let guns = 0, torpedoes = 0;
     for (const event of sim.events) if (event.type === 'weapon_fired' && event.targetId === destroyer.id) { if (event.weaponId === 'fighter_gun') guns++; else if (event.weaponId === 'fighter_torpedo') torpedoes++; }
-    // Measured: 16 torpedoes (two a craft) and 4,694 gun rounds in 90 s. Before, the 16 torpedoes were all they fired.
+    // Passing the contact puts it outside the forward arc for the return bank.
+    // The old 3,000-shot minimum rewarded hovering and tail-first firing.
     expect(torpedoes).toBe(16);
-    expect(guns).toBeGreaterThan(3000);
+    expect(guns).toBeGreaterThan(700);
   });
 
-  it('a fighter out of torpedoes stays over its target with its guns before it turns for its carrier', () => {
+  it('a fighter out of torpedoes makes moving passes on a destroyer before returning to its carrier', () => {
     // One carrier's wings against a destroyer that cannot be hurt and does no damage; the carrier holds its fire.
     const sim = new BattleSimulation(buildCustomBattle({ seed: 3, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 40, maxDuration: 200,
       sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_carrier: 1 } },
@@ -158,8 +178,8 @@ describe('fighter wings', () => {
       }
       for (const fighter of sim.ships) if (fighter.role === 'fighter' && fighter.rearming && !turned.has(fighter.id)) turned.set(fighter.id, sim.time);
     }
-    // Measured: all 24 fighters spend their torpedoes, and each turns for the carrier exactly STATION_SECONDS later,
-    // having fired 2,049 gun rounds between them in that time. Before, each turned in the tick its last torpedo left.
+    // Each fighter stays in action for the full station time. Count its
+    // gun passes before it turns home and check that it can sortie again.
     expect(spent.size).toBe(24);
     expect(turned.size).toBe(24);
     let rounds = 0;
@@ -171,28 +191,27 @@ describe('fighter wings', () => {
       if (event.type !== 'weapon_fired' || event.weaponId !== 'fighter_gun' || !spent.has(event.shipId)) continue;
       if (event.t > spent.get(event.shipId)! && event.t <= turned.get(event.shipId)!) rounds++;
     }
-    expect(rounds).toBeGreaterThan(1500);
-    // They still go home, reload and come back: measured, three reloads each in 150 s.
+    expect(rounds).toBeGreaterThan(350);
+    // The wings reload and come back at least twice on average.
     expect(sim.events.filter(e => e.type === 'fighter_rearmed').length).toBeGreaterThanOrEqual(48);
   });
 
-  it('fighters spend four tenths of a battle firing and make more than four attack runs a minute', () => {
-    // Over six seeds, not one: a fighter's battle differs a great deal from seed to seed (3.7 to 5.8 runs a minute).
-    const row = { seconds: { firing: 0, idle: 0 }, hullSeconds: 0, runs: 0 };
+  it('flies repeated high-speed runs with time to clear the target between passes', () => {
+    const row = { firing: 0, idle: 0, hullSeconds: 0, runs: 0, firingSpeed: 0, firingSamples: 0 };
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const one = measureActivity(new BattleSimulation(buildScenario('battle_of_earth', 'canon_me3', seed)), 300).rows.get('A fighter')!;
-      row.seconds.firing += one.seconds.firing; row.seconds.idle += one.seconds.idle; row.hullSeconds += one.hullSeconds; row.runs += one.runs;
+      row.firing += one.seconds.firing;
+      row.idle += one.seconds.idle;
+      row.hullSeconds += one.hullSeconds;
+      row.runs += one.runs;
+      row.firingSpeed += one.firingSpeed;
+      row.firingSamples += one.firingSamples;
     }
-    // Measured, seed 1: firing 47 %, idle 0.4 %, 5.1 attack runs a minute each (prime_apex: 43 % and 3.3). Before
-    // wings flew in formation, 49 % and 5.9 (41 % and 3.9): a wing goes in together, and there are fewer runs. When a fighter turned for its carrier the moment its torpedoes were gone this battle measured
-    // 37 % and 3.5; before fighters strafed at all, 20 % (three seeds).
-    //
-    // 7 Dec 2026: fighters leave by their carrier's bays and hold off them to rearm (carrierBays.ts). Measured over
-    // seeds 1 to 6, before and after: firing 56.1 % and 57.4 %; attack runs a minute 4.72 and 4.64; and a fighter
-    // lives a fifth longer (8,977 hull-seconds and 10,804). Seed 1 alone went from 4.8 runs a minute to 3.7 and seed 5
-    // from 4.6 to 5.8, which is why this is no longer measured on seed 1 alone.
-    expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.5);
-    expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.05);
-    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(4.2);
+    // An egress is intentional. Require speed through the contact as well
+    // as recurrent attacks instead of maximising time inside the firing arc.
+    expect(row.firing / row.hullSeconds).toBeGreaterThan(.30);
+    expect(row.firingSpeed / row.firingSamples).toBeGreaterThan(.45);
+    expect(row.idle / row.hullSeconds).toBeLessThan(.05);
+    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(2);
   });
 });
