@@ -1,9 +1,11 @@
+import { TargetBlocks } from './targetBlocks';
 import { bayInBattle } from './carrierBays';
 import { Rng } from '@/core/rng';
 import {
   add,
   addScaled,
   clone,
+  copy,
   cross,
   distance,
   dot,
@@ -484,11 +486,19 @@ export class BattleSimulation implements AiContext {
    */
   private packed: Record<Side, Float64Array> = { A: new Float64Array(0), B: new Float64Array(0) };
   private packedLive = false;
+  private readonly blocks = { A: new TargetBlocks(), B: new TargetBlocks() };
+  private readonly indexed: Record<Side, TargetBlocks | undefined> = { A: undefined, B: undefined };
+
+  enemyBlocks(side: Side): TargetBlocks | undefined {
+    return this.packedLive ? this.indexed[side === 'A' ? 'B' : 'A'] : undefined;
+  }
 
   private packPositions(): void {
     this.refreshSideCache();
     for (const side of ['A', 'B'] as const) {
       const list = this.sideCache[side];
+      this.indexed[side] = list.length >= 512 ? this.blocks[side] : undefined;
+      this.indexed[side]?.refresh(list);
       if (this.packed[side].length < list.length * 3) this.packed[side] = new Float64Array(list.length * 3 + 96);
       const out = this.packed[side];
       for (let k = 0; k < list.length; k++) { const pos = list[k].pos; out[3 * k] = pos.x; out[3 * k + 1] = pos.y; out[3 * k + 2] = pos.z; }
@@ -804,7 +814,9 @@ export class BattleSimulation implements AiContext {
       // advanceMotion replaces position every fixed tick. Retain the old
       // position for interpolation, even during coast or stationary arrival.
       ship.prevPos = ship.pos;
-      ship.prevHeading = clone(ship.heading);
+      // The ship owns a dedicated interpolation vector. Keep it distinct
+      // from the live heading without allocating a vector per ship per tick.
+      copy(ship.prevHeading, ship.heading);
       const fleet = this.fleets.get(ship.fleetId)!;
       ship.aiTimer -= dt;
       // A hull whose target has just died or left decides again now. It used to wait for its next turn, up to
@@ -817,7 +829,11 @@ export class BattleSimulation implements AiContext {
         if (ship.withdrawing && !wasWithdrawing) this.emit({ t: this.time, type: 'ship_withdrawing', shipId: ship.id });
       }
       this.updateMovement(ship, fleet, dt);
-      if (place >= 0) { const out = this.packed[ship.side]; out[3 * place] = ship.pos.x; out[3 * place + 1] = ship.pos.y; out[3 * place + 2] = ship.pos.z; }
+      if (place >= 0) {
+        const out = this.packed[ship.side];
+        out[3 * place] = ship.pos.x; out[3 * place + 1] = ship.pos.y; out[3 * place + 2] = ship.pos.z;
+        this.indexed[ship.side]?.include(place, ship.pos);
+      }
       this.updateHousekeeping(ship, dt);
       if (ship.hangar) this.updateCarrier(ship, fleet, dt);
       this.updateWeapons(ship, fleet, dt);
