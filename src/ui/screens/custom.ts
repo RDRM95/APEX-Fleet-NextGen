@@ -19,6 +19,7 @@ import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 import { storage } from '@/core/storage';
 
 const formatCount = (n: number) => n.toLocaleString('en-US');
+const hullCount = (n: number) => formatCount(n) + (n === 1 ? ' hull' : ' hulls');
 
 /** Default fleet compositions per faction (fixed, not scaled by timeline). */
 export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: FormationType; counts: Record<string, number> }> = {
@@ -294,7 +295,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   ]);
   const presets = el('section', { class: 'fleet-scale', 'aria-label': 'Fleet size presets' }, [
     el('div', { class: 'deployment-title' }, [
-      el('b', {}, 'Alliance vs Reapers'),
+      el('b', {}, 'Fleet size presets'),
       el('label', { class: 'preset-mode' }, [modeLabel, modeSelect]),
     ]),
     el('div', { class: 'deployment-buttons' }, [
@@ -302,7 +303,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         const n = formatCount(size);
         return el('button', {
           class: 'btn', 'data-action': 'fleet-size-' + size,
-          title: 'Load ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
+          title: 'Load Alliance vs Reapers with ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
           onclick: () => loadDeployment(fleetPreset(input, size, modeSelect.value as FleetPresetRules)),
         }, [
           el('strong', {}, n + ' vs ' + n),
@@ -339,7 +340,9 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       .reduce((n, [id, count]) => n + (getShipClass(id).role === 'fighter' ? count : 0), 0), 0);
     subheading.textContent = fighters
       ? `${immediate.length} FLEET${immediate.length === 1 ? '' : 'S'} AT LAUNCH · ${formatCount(fighters)} FIGHTER${fighters === 1 ? '' : 'S'} DEPLOYED`
-      : 'SCENARIO BUILDER · UNITED FLEETS';
+      : input.sideA.counts.cerberus_klendagon && input.sideB.counts.sovereign
+        ? 'CERBERUS · DESTROY · ' + (input.rulesId === 'prime_apex' ? 'PRIME APEX' : currentRules().name.toUpperCase())
+        : 'SCENARIO BUILDER · UNITED FLEETS';
     // Later launches from hangars are intentionally absent from the starting count.
     const summary = formatCount(starting) + ' at launch' + (later ? ' + ' + formatCount(later) + ' scheduled' : '');
     report.replaceChildren(
@@ -358,7 +361,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       (c.role !== 'fighter' || Object.hasOwn(f.counts, c.id)) && isShipAllowedInRules(c, currentRules()))
       .sort((a, b) => Number(isUniqueHull(b.id)) - Number(isUniqueHull(a.id)));
     return el('div', { class: 'entry-block', 'data-fleet-card': key, tabIndex: -1 }, [
-      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${formatCount(hulls(f.counts, f.faction))} hulls · ${power(points(f.counts, f.faction))}`)]),
+      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${hullCount(hulls(f.counts, f.faction))} · ${power(points(f.counts, f.faction))}`)]),
       el('div', { class: 'row' }, [
         el('label', { class: 'field', style: { flex: '1' } }, ['Faction', el('select', { 'data-faction': key, onchange: (e: Event) => {
           const fac = (e.target as HTMLSelectElement).value as CustomFaction;
@@ -414,7 +417,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         ]);
       })) : null;
     return el('div', { class: `panel ${cls}` }, [
-      el('div', { class: nav ? 'panel-title fleet-heading' : 'panel-title' }, [title, el('span', { class: 'mono', 'data-power': side }, `${formatCount(n)} hulls · ${power(sidePoints(side))}`)]),
+      el('div', { class: nav ? 'panel-title fleet-heading' : 'panel-title' }, [title, el('span', { class: 'mono', 'data-power': side }, `${hullCount(n)} · ${power(sidePoints(side))}`)]),
       nav,
       fleetCard(main, side === 'A' ? 'sideA' : 'sideB', `${main.name} (main fleet)`),
       ...extras.map((f, i) => fleetCard(f, `${side}${i + 2}`, `${f.name} (allied fleet ${i + 1})`, () => {
@@ -461,7 +464,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     normaliseRoster();
     const linked = linkedToTimeline();
     if (linked) modeSelect.value = input.rulesId;
-    modeLabel.textContent = linked ? 'Battle rules' : 'Even sides';
+    modeLabel.textContent = linked ? 'Battle rules' : 'Preset rules';
     modeSelect.title = linked
       ? 'Switch the current timeline. Strict Lore removes incompatible hulls.'
       : 'Choose rules for even sides. Prime APEX always loads its own timeline.';
@@ -528,7 +531,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
           ]),
           el('div', { class: 'panel red' }, [
             el('div', { class: 'panel-title' }, 'SIDE B REINFORCEMENTS'),
-            el('div', { class: 'mono dim', 'data-power': 'reinforcements' }, `${hulls(input.reinforcementCounts ?? {}, rf)} hulls · ${power(points(input.reinforcementCounts ?? {}, rf))}${input.reinforcementTime ? '' : ' · not scheduled'}`),
+            el('div', { class: 'mono dim', 'data-power': 'reinforcements' }, `${hullCount(hulls(input.reinforcementCounts ?? {}, rf))} · ${power(points(input.reinforcementCounts ?? {}, rf))}${input.reinforcementTime ? '' : ' · not scheduled'}`),
             el('p', { class: 'dim', style: { fontSize: '10px' } }, 'This optional wave is shown separately from the main and allied fleet totals.'),
             el('label', { class: 'field' }, ['Arrival time (s, 0 = none)', el('input', { type: 'number', 'data-action': 'reinforcement-time', value: input.reinforcementTime ?? 0, min: 0, onchange: (e: Event) => {
               input.reinforcementTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); render();
