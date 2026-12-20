@@ -6,6 +6,7 @@ import { instantiateShip } from '@/rendering/ships';
 
 const hulls = [
   ['reaper_capital', 6, 20, 14_000],
+  ['sovereign', 6, 20, 15_000],
   ['harbinger', 4, 24, 15_500],
   ['reaper_destroyer', 4, 1.6, 11_500],
   ['reaper_ascendant', 6, 300, 15_000],

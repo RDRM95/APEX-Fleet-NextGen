@@ -24,8 +24,9 @@ import { getShipTemplate } from '@/rendering/ships';
  * that body broad, not tall, so the height asked for here came down and a breadth-to-height ratio was added.
  */
 const EXPECTED: Record<string, { length: number; muzzle: [number, number, number]; engine: [number, number, number]; maxTriangles: number }> = {
-  reaper_capital: { length: 20, muzzle: [0, -1.478, 1.821], engine: [0, 0, -9.913], maxTriangles: 14_000 },
-  harbinger: { length: 24, muzzle: [0, -2.026, 2.217], engine: [0, 0, -11.819], maxTriangles: 15_500 },
+  reaper_capital: { length: 20, muzzle: [0, -1.519, 2.186], engine: [0, 3.030, -9.878], maxTriangles: 14_000 },
+  sovereign: { length: 20, muzzle: [0, -1.519, 2.186], engine: [0, 3.468, -9.878], maxTriangles: 15_000 },
+  harbinger: { length: 24, muzzle: [0, -2.026, 2.217], engine: [0, 2.719, -11.778], maxTriangles: 15_500 },
   reaper_destroyer: { length: 1.6, muzzle: [0, -0.196, 0.028], engine: [0, 0, -0.765], maxTriangles: 11_500 },
 };
 
@@ -62,7 +63,7 @@ function extent(classId: string, pick: (name: string) => boolean): { width: numb
   return { width: box.max.x - box.min.x, height: box.max.y - box.min.y, length: box.max.z - box.min.z, from: box.min.z, to: box.max.z };
 }
 const isBody = (name: string): boolean => name === 'hull' || name === 'carapace';
-const isLimb = (name: string): boolean => name.startsWith('reaper-arm') || name === 'reaper-joint';
+const isLimb = (name: string): boolean => name.startsWith('reaper-arm') || name === 'reaper-joint' || name === 'reaper-claw';
 
 describe('a capital Reaper is a body with limbs, not limbs with a body', () => {
   // Measured before, on the Sovereign-class hull (2 km overall): body 1,060 m long, 278 m wide and 290 m tall; limbs
@@ -74,10 +75,25 @@ describe('a capital Reaper is a body with limbs, not limbs with a body', () => {
     expect(limbs.length).toBeLessThan(body.length);
     expect(body.width / limbs.width).toBeGreaterThan(0.5);
     expect(body.width / overall).toBeGreaterThan(0.2);
-    // Broad and shallow, as the references show it: a spear seen from above, a blade seen from the side.
-    expect(body.height / overall).toBeGreaterThan(0.12);
-    expect(body.height / overall).toBeLessThan(0.17);
-    expect(body.width / body.height).toBeGreaterThan(1.35);
+    // A shallow cross section can still have a strongly swept profile.
+    // Measure the thickest station separately from the overall rise.
+    const slices = Array.from({length: 100}, () => new THREE.Box3());
+    const v = new THREE.Vector3();
+    getShipTemplate(classId).group.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !isBody(o.name)) return;
+      const p = o.geometry.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        slices[Math.min(99, Math.floor(100 * (v.z - body.from) / body.length))].expandByPoint(v);
+      }
+    });
+    const thickness = Math.max(...slices.map(box => box.max.y - box.min.y));
+    expect(thickness / overall).toBeGreaterThan(0.12);
+    expect(thickness / overall).toBeLessThan(0.17);
+    expect(body.width / thickness).toBeGreaterThan(1.35);
+    expect(body.height / overall).toBeGreaterThan(0.18);
+    expect(body.height / overall).toBeLessThan(0.26);
+    expect(slices[0].max.y - slices[60].getCenter(v).y).toBeGreaterThan(0.07 * overall);
     // The limbs still reach well beyond the hood, and still spread wider than it.
     expect(limbs.to - body.to).toBeGreaterThan(overall * 0.3);
     expect(limbs.width).toBeGreaterThan(body.width * 1.4);

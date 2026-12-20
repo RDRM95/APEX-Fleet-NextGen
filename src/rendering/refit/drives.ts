@@ -153,7 +153,7 @@ type Layer = { pos: number[]; normals: number[] };
  * supplies the core light. No new outlets, flare sprites or thrust markers. */
 export function driveRefit(id: string, ship: BuiltShip, k: RefitKit): void {
   const nodes = ship.engineNodes;
-  if (!nodes.length || /^(reaper_|axiom_|harbinger|collector_|covenant_)/.test(id)) return;
+  if (!nodes.length || /^(reaper_|axiom_|harbinger|sovereign|collector_|covenant_)/.test(id)) return;
   if (id === 'alliance_frigate_thanix' || id === 'cerberus_phantom') return slots(ship, k);
   const curved = /^(asari_|destiny_|geth_|salarian_)/.test(id);
   const compact = /fighter|interceptor|longsword/.test(id);

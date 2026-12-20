@@ -286,7 +286,7 @@ export function reaperRefit(id: string, ship: BuiltShip, k: RefitKit): boolean {
   if (
     !auxiliary &&
     !axiom &&
-    !['reaper_capital', 'reaper_destroyer', 'reaper_ascendant', 'harbinger'].includes(id)
+    !['reaper_capital', 'reaper_destroyer', 'reaper_ascendant', 'harbinger', 'sovereign'].includes(id)
   )
     return false;
   const buffers = new Map<number, number[]>();
@@ -321,13 +321,14 @@ function mask(id: string, eye: T.Vector3, r: number, paint: Pigment, colours: nu
   const narrow = id === 'reaper_destroyer' || id === 'axiom_warden';
   const au = id === 'reaper_ascendant';
   const gleam = high ? 0xf5b140 : au ? 0xf24b49 : narrow ? 0x98ddff : 0x61afe5;
+  const sovereign = id === 'reaper_capital' || id === 'sovereign';
   const rows = high ? 3 : au ? 5 : narrow ? 2 : 4;
   for (const side of [-1, 1]) {
     const project = (u: number, v: number, relief: number) => {
-      const x = (0.021 + 0.60 * u) * (1 - v * (narrow ? 0.31 : 0.14));
-      const y = 0.105 - v * (high ? 0.561 : 0.706) + (high ? 0.046 : 0.125) * u;
+      const x = (0.021 + (sovereign ? 0.49 : 0.60) * u) * (1 - v * (narrow ? 0.31 : 0.14));
+      const y = 0.105 - v * (high ? 0.561 : 0.706) + (high ? 0.046 : sovereign ? 0.31 : 0.125) * u;
       const top = 0.274 * (eye.z / 0.2);
-      const z = 0.101 - u * u * (narrow ? 0.18 : 0.26) - 0.151 * v * v - (narrow ? 0.061 : 0.012) * v;
+      const z = (sovereign ? 0.162 - 0.086 * u : 0.101) - u * u * (narrow ? 0.18 : 0.26) - 0.151 * v * v - (narrow ? 0.061 : 0.012) * v;
       return new T.Vector3(side * r * x, y * r, top + (z + relief) * r);
     };
     // Both halves face forward, including the edge-on bevel returns.
@@ -357,6 +358,15 @@ function mask(id: string, eye: T.Vector3, r: number, paint: Pigment, colours: nu
         patch(colour, [[u, v, 0.025], [end, v - inset, 0.026], [end - 0.035, v - inset + h, 0.026],
           [u + 0.032, v + h, 0.025]], lit);
       };
+      if (sovereign) {
+        // A central, overlapping brow with paired blue optical slits.
+        slot(0.11, 0.87, 0.11, inset * 0.54, 0x101b2a);
+        if (i === 1 || i === 3) {
+          slot(0.085, 0.53, 0.56, inset * 1.36, 0x267cba, true);
+          slot(0.09, 0.355, 0.57, inset * 0.65, 0xb0ecff, true);
+        }
+        continue;
+      }
       slot(0.125, 0.83, 0.41, inset * 2.65, 0x0a101a);
       slot(0.165, 0.52, 0.64, inset * 0.49, 0x72889c);
       if (high && i === 1) {
@@ -384,6 +394,7 @@ function mantle(id: string, ship: BuiltShip, paint: Pigment, transform: T.Matrix
   transform.compose(model.position, model.quaternion, model.scale);
   const colour = id === 'harbinger' ? 0xffa336 : id === 'reaper_ascendant' ? 0xaa3032 : 0xf51321;
   const armour = id.startsWith('axiom_') ? graphite :
+    id === 'sovereign' ? [0x1b2433, 0x253040, 0x323343, 0x191e2c, 0x272d37] :
     id === 'harbinger' ? [0x1c202d, 0x252938, 0x3c3c45, 0x202231, 0x272e3a] :
     id === 'reaper_ascendant' ? [0x281d26, 0x312a33, 0x3d3541, 0x211f2c, 0x32222b] :
     id === 'reaper_destroyer' ? [0x272e38, 0x373d46, 0x424e5b, 0x252833, 0x414755] : obsidian;
