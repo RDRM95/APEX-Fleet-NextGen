@@ -1,4 +1,5 @@
 import { CONVERGENCE } from '@/scenarios/convergence';
+import { isFixedDefence } from '@/simulation/defence';
 import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, type SoundId } from '@/audio/engine';
 import { deathSounds } from '@/rendering/deathSequence';
@@ -733,9 +734,15 @@ export class BattleController {
   }
 
   private onSimEvent(e: BattleEvent): void {
-    if (e.type === 'reinforcement_arrival' && this.config.scenarioId === CONVERGENCE) {
-      const spec = this.config.fleets.find(f => f.id === e.fleetId);
-      if (spec) audio.convergenceArrival(spec.faction);
+    if (e.type === 'reinforcement_arrival' || e.type === 'ftl_arrival') {
+      const spec = this.sim.fleets.get(e.fleetId)?.spec ?? this.config.fleets.find(f => f.id === e.fleetId);
+      if (e.type === 'reinforcement_arrival' && this.config.scenarioId === CONVERGENCE) {
+        if (spec) audio.convergenceArrival(spec.faction);
+        return;
+      }
+      if (spec && spec.ships.some(g => g.count > 0 && !isFixedDefence(g.classId))) audio.jumpArrival(spec.faction);
+      else if (e.type === 'reinforcement_arrival') audio.play('alert');
+      if (e.type === 'reinforcement_arrival') this.hud.toast('REINFORCEMENTS DETECTED');
       return;
     }
     if (this.autoGunCam && e.type === 'weapon_fired' && e.shipId === (this.view.gunneryLockedShipId ?? this.view.followId)) {
@@ -818,10 +825,6 @@ export class BattleController {
         audio.play(cue.atKill, d, cue.intensity, side(e.pos));
         break;
       }
-      case 'reinforcement_arrival':
-        audio.play('alert');
-        this.hud.toast('REINFORCEMENTS DETECTED');
-        break;
       case 'battle_end':
         this.ended = true;
         break;
@@ -1335,7 +1338,7 @@ export class BattleController {
     this.helmBox.remove();
     // The beds that sounded for the ship the camera was with fall silent with the battle.
     audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
-    if (this.config.scenarioId === CONVERGENCE) audio.stopConvergence();
+    audio.stopConvergence();
     this.view.dispose();
     this.worker?.terminate();
     this.overlay.resize(1, 1, 1);

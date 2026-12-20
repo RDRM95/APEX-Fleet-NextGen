@@ -78,6 +78,36 @@ describe('Every Earth Answers score and jump audio', () => {
     expect(signatures.size).toBe(waves.length);
   });
 
+  it('plays only exterior sweeps for ordinary arrivals and keeps a concurrent finale intact', () => {
+    const { engine, events, arrive, at } = graph();
+    engine.init();
+    const start = events.length;
+    for (let i = 0; i < 100; i++) engine.jumpArrival('reaper');
+    expect(events.length - start).toBe(4);
+    at(1);
+    engine.settings.vacuum = true;
+    engine.jumpArrival('alliance');
+    engine.settings.vacuum = false;
+    engine.settings.muted = true;
+    engine.jumpArrival('alliance');
+    engine.settings.muted = false;
+    engine.settings.sfx = 0;
+    engine.jumpArrival('alliance');
+    expect(events.length - start).toBe(4);
+    engine.settings.sfx = .5;
+    engine.startAmbience('convergence');
+    at(2);
+    const finale = arrive('super_earth');
+    expect(finale).toHaveLength(29);
+    const stops = finale.map(e => e.stop);
+    const before = events.length;
+    engine.jumpArrival('alliance');
+    expect(events.length - before).toBe(4);
+    expect(finale.map(e => e.stop)).toEqual(stops);
+    engine.stopConvergence();
+    expect(events.slice(before).every(e => e.stop < 2.1)).toBe(true);
+  });
+
   it('honours independent music, vacuum, effects and mute settings', () => {
     const { engine, arrive, at } = graph();
     engine.init();

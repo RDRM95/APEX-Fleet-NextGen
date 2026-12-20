@@ -124,6 +124,7 @@ export class AudioEngine {
   private ambience?: Ambience;
   private convergenceActive = false;
   private convergence?: ConvergenceScore;
+  private transit?: ConvergenceScore;
   private exterior?: Exterior;
   private activity = 0;
   private noiseOffset = 0;
@@ -572,7 +573,17 @@ export class AudioEngine {
     this.convergence.play(faction, this.settings.music > 0, this.settings.sfx > 0 && !this.settings.vacuum);
   }
 
+  /** The same exterior FTL sweep, without conducting or interrupting the Convergence score. */
+  jumpArrival(faction: string): void {
+    const { muted, master, sfx, vacuum } = this.settings;
+    if (muted || master <= 0 || sfx <= 0 || vacuum || !this.ctx || !this.musicBus || !this.exterior || !this.noiseBuffer) return;
+    this.transit ??= new ConvergenceScore(this.ctx, this.musicBus, this.exterior, this.noiseBuffer);
+    this.transit.play(faction, false, true);
+  }
+
   stopConvergence(): void {
+    this.transit?.dispose();
+    this.transit = undefined;
     this.convergenceActive = false;
     this.convergence?.dispose();
     this.convergence = undefined;
