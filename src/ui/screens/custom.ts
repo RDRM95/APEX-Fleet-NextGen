@@ -79,6 +79,45 @@ export function convergencePreset(input: Setup, faction?: ConvergenceFactionId):
   };
 }
 
+// Keep the slider and mode mounted while dragging across the FTL threshold.
+// This also preserves a saved mode if a short opening is chosen temporarily.
+function approachControls(input: Setup) {
+  const distance = el('span');
+  const mode = el('select', {
+    'data-action': 'ftl-approach', 'aria-describedby': 'ftl-rules',
+    onchange: () => { input.ftlApproach = mode.value as Setup['ftlApproach']; },
+  }, [
+    el('option', { value: 'auto' }, 'Auto · Both sides jump when clear'),
+    el('option', { value: 'manual' }, 'Manual · You command, AI auto'),
+    el('option', { value: 'off' }, 'Off · Both sides stay at sublight'),
+  ]);
+  mode.value = input.ftlApproach ?? 'auto';
+  const options = el('div', {}, [
+    el('label', { class: 'field' }, ['FTL approach', mode]),
+    el('small', { id: 'ftl-rules' }, 'One jump per fleet. You have 6 seconds to abort. Fleets drop out at least 80 km short of the enemy screen and close at sublight. No jumps under fire, on hold or guarding fixed defences.'),
+  ]);
+  const shortcut = el('button', {
+    class: 'btn small', 'data-action': 'ftl-range',
+    onclick: () => { slider.value = '300'; updateDistance(); mode.focus(); },
+  }, 'Set 300 km for FTL approach');
+  const slider = el('input', {
+    type: 'range', min: 24, max: 600, step: 2, value: input.startingDistanceKm,
+    'data-action': 'starting-distance', 'aria-label': 'Starting distance', oninput: () => updateDistance(),
+  });
+  const showDistance = () => {
+    distance.textContent = `Starting distance: ${input.startingDistanceKm} km`;
+    slider.setAttribute('aria-valuetext', `${input.startingDistanceKm} km`);
+    options.hidden = input.startingDistanceKm < 300;
+    shortcut.hidden = !options.hidden;
+  };
+  const updateDistance = () => { input.startingDistanceKm = Number(slider.value); showDistance(); };
+  showDistance();
+  return el('div', { class: 'approach-controls' }, [
+    el('label', { class: 'field' }, [distance, slider]), shortcut, options,
+    el('small', {}, [el('strong', {}, 'Defence line'), ' · Stations and gun platforms deploy in front. Order Advance to send mobile ships ahead.']),
+  ]);
+}
+
 export function renderCustom(app: App, params?: { template?: Setup; location?: LocationId }): HTMLElement {
   let input: Setup = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
   const setLocation = (location: LocationId) => {
@@ -413,10 +452,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
               el('option', { value: 'three_dimensional', selected: input.theatreLayout === 'three_dimensional' }, 'OPEN 3D — MULTI-LEVEL FLEETS'),
               el('option', { value: 'legacy_plane', selected: input.theatreLayout !== 'three_dimensional' }, 'ORIGINAL — REPLAY COMPATIBLE'),
             ])]),
-            el('label', { class: 'field' }, [`Starting distance: ${input.startingDistanceKm} km`, el('input', { type: 'range', 'data-action': 'starting-distance', min: 24, max: 600, step: 2, value: input.startingDistanceKm, oninput: (e: Event) => {
-              input.startingDistanceKm = Number((e.target as HTMLInputElement).value);
-              (e.target as HTMLElement).parentElement!.firstChild!.textContent = `Starting distance: ${input.startingDistanceKm} km`;
-            } })]),
+            approachControls(input),
             el('label', { class: 'field' }, ['Random seed', el('input', { type: 'number', value: input.seed, onchange: (e: Event) => (input.seed = Number((e.target as HTMLInputElement).value) || 0) })]),
             el('label', { class: 'field' }, ['Time limit (s)', el('input', { type: 'number', value: input.maxDuration ?? 420, min: 60, onchange: (e: Event) => (input.maxDuration = Math.max(60, Number((e.target as HTMLInputElement).value) || 420)) })]),
           ]),

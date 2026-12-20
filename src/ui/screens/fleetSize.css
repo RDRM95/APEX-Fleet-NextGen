@@ -125,3 +125,20 @@
   .fleet-scale .deployment-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fleet-scale .deployment-buttons small { display: block; }
 }
+
+.approach-controls {
+  display: grid;
+  gap: .55em;
+  margin-block: .9em;
+  padding: .7em .85em;
+  border-inline-start: 2px solid var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 5%, transparent);
+}
+.approach-controls .btn { color: var(--cyan); text-align: center; }
+.approach-controls small {
+  display: block;
+  color: var(--text-dim);
+  font: 400 clamp(13px, .94cqw, 19px) / 1.36 var(--sans);
+}
+.approach-controls strong { color: var(--text); }
+.approach-controls label + small { margin-block-start: .45em; }
