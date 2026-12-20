@@ -1,5 +1,5 @@
 import { portrait } from '../portraits';
-import { battleSizes, deploymentSummary, fleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
+import { battleSizes, deploymentSummary, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
@@ -171,6 +171,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   const sideHulls = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + hulls(f.counts, f.faction), 0);
   const sidePoints = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + points(f.counts, f.faction), 0);
 
+  const subheading = el('span', { class: 'sub', 'data-action': 'fleet-summary' });
   const report = el('div', { class: 'deployment-count', 'data-action': 'deployment-count', role: 'status' });
   // A preset choice must never rewrite a custom or saved scenario on entry.
   // Once loaded, both controls edit the same timeline until a different mode takes over.
@@ -195,29 +196,47 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       el('b', {}, 'Alliance vs Reapers'),
       el('label', { class: 'preset-mode' }, [modeLabel, modeSelect]),
     ]),
-    el('div', { class: 'deployment-buttons' }, battleSizes.map((size) => {
-      const n = formatCount(size);
-      return el('button', {
-        class: 'btn', 'data-action': 'fleet-size-' + size,
-        title: 'Load ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
-        onclick: () => {
-          presetLoaded = true;
-          input = fleetPreset(input, size, modeSelect.value as FleetPresetRules);
-          loadedFromBar = input;
-          rosterNotice = '';
-          body.querySelectorAll('.grid3 > *').forEach(node => { node.scrollTop = 0; });
-          render();
-        },
+    el('div', { class: 'deployment-buttons' }, [
+      ...battleSizes.map((size) => {
+        const n = formatCount(size);
+        return el('button', {
+          class: 'btn', 'data-action': 'fleet-size-' + size,
+          title: 'Load ' + n + ' ships per side. Keep the battlefield and replace all fleets and waves.',
+          onclick: () => loadDeployment(fleetPreset(input, size, modeSelect.value as FleetPresetRules)),
+        }, [
+          el('strong', {}, n + ' vs ' + n),
+          el('small', {}, formatCount(size * 2) + ' vessels'),
+        ]);
+      }),
+      el('button', {
+        class: 'btn four-fleets', 'data-action': 'preset-four-fleets',
+        title: 'Load a sample mix of 9,245 human ships and 3,106 Reapers. All four fleets deploy together in deep space at 24 km. Replaces the entire setup.',
+        onclick: () => loadDeployment(fourFleetPreset()),
       }, [
-        el('strong', {}, n + ' vs ' + n),
-        el('small', {}, formatCount(size * 2) + ' vessels'),
-      ]);
-    })),
+        el('strong', {}, 'Prime APEX'),
+        el('small', {}, '12,351 · Sample mix'),
+      ]),
+    ]),
     report,
   ]);
+  const loadDeployment = (setup: Setup) => {
+    presetLoaded = true;
+    input = setup;
+    loadedFromBar = setup;
+    rosterNotice = '';
+    body.querySelectorAll('.grid3 > *').forEach(node => { node.scrollTop = 0; });
+    body.scrollTop = 0;
+    render();
+  };
   const updateReport = () => {
     const { starting, later, total, classes } = deploymentSummary(input);
     const heavy = total >= HEAVY_BATTLE;
+    const immediate = [...sideFleets('A'), ...sideFleets('B')].filter(f => !f.arrivalTime && hulls(f.counts, f.faction) > 0);
+    const fighters = immediate.reduce((sum, fleet) => sum + Object.entries(fleet.counts)
+      .reduce((n, [id, count]) => n + (getShipClass(id).role === 'fighter' ? count : 0), 0), 0);
+    subheading.textContent = fighters
+      ? `${immediate.length} FLEET${immediate.length === 1 ? '' : 'S'} AT LAUNCH · ${formatCount(fighters)} FIGHTER${fighters === 1 ? '' : 'S'} DEPLOYED`
+      : 'SCENARIO BUILDER · UNITED FLEETS · NO HULL CAP';
     // Later launches from hangars are intentionally absent from the starting count.
     const summary = formatCount(starting) + ' at launch' + (later ? ' + ' + formatCount(later) + ' scheduled' : '');
     report.replaceChildren(
@@ -230,9 +249,12 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
 
   /** One fleet card. `key` is the data-count prefix: 'sideA'/'sideB' for the main fleets (kept for the tests), 'A2'/'B3'… for extras. */
   const fleetCard = (f: CustomFleetInput, key: string, title: string, onRemove?: () => void) => {
-    const classes = SHIP_CLASS_LIST.filter((c) => c.faction === f.faction && c.role !== 'fighter' && isShipAllowedInRules(c, currentRules()));
-    return el('div', { class: 'entry-block', 'data-fleet-card': key }, [
-      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${hulls(f.counts, f.faction)} hulls · ${power(points(f.counts, f.faction))}`)]),
+    // Only explicitly deployed fighters belong in the editor. Embarked
+    // craft still launch through their carrier's normal simulation rules.
+    const classes = SHIP_CLASS_LIST.filter((c) => c.faction === f.faction &&
+      (c.role !== 'fighter' || Object.hasOwn(f.counts, c.id)) && isShipAllowedInRules(c, currentRules()));
+    return el('div', { class: 'entry-block', 'data-fleet-card': key, tabIndex: -1 }, [
+      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${formatCount(hulls(f.counts, f.faction))} hulls · ${power(points(f.counts, f.faction))}`)]),
       el('div', { class: 'row' }, [
         el('label', { class: 'field', style: { flex: '1' } }, ['Faction', el('select', { 'data-faction': key, onchange: (e: Event) => {
           const fac = (e.target as HTMLSelectElement).value as CustomFaction;
@@ -257,8 +279,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         el('option', { value, selected: value === (f.oculus === undefined ? 'setting' : String(f.oculus)) }, label)))]) : null,
       el('table', {}, [
         el('tbody', {}, classes.map((c) => el('tr', {}, [
-          el('td', {class:'hull-line'}, [portrait(c.id),el('span',{},[c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)])]),
-          el('td', { class: 'num', style: { width: '68px' } }, el('input', { type: 'number', 'aria-label':c.name+' count', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '62px' }, onchange: (e: Event) => {
+          el('td', {class:'hull-line'}, [portrait(c.id),el('span',{},[c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, c.role === 'fighter' ? 'Deployed with fleet' : `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)])]),
+          el('td', { class: 'num', style: { width: '6.2em' } }, el('input', { type: 'number', 'aria-label':c.name+' count', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '5.8em' }, onchange: (e: Event) => {
             f.counts[c.id] = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0));
             render();
           } })),
@@ -272,8 +294,24 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     const main = side === 'A' ? input.sideA : input.sideB;
     const extras = side === 'A' ? (input.extraA ??= []) : (input.extraB ??= []);
     const n = sideHulls(side);
+    const nav = extras.length ? el('nav', { class: 'fleet-nav', 'aria-label': 'Jump to side ' + side + ' fleet' },
+      [main, ...extras].map((fleet, index) => {
+        const key = index ? side + (index + 1) : 'side' + side;
+        return el('button', {
+          class: 'btn small', 'data-jump-fleet': key,
+          onclick: () => {
+            const card = body.querySelector<HTMLElement>('[data-fleet-card="' + key + '"]')!;
+            card.focus({ preventScroll: true });
+            card.scrollIntoView({ block: 'start' });
+          },
+        }, [
+          el('span', {}, FACTIONS[fleet.faction].shortName + (fleet.faction === 'reaper' ? ' ' + (index + 1) : '')),
+          el('strong', {}, formatCount(hulls(fleet.counts, fleet.faction))),
+        ]);
+      })) : null;
     return el('div', { class: `panel ${cls}` }, [
-      el('div', { class: 'panel-title' }, [title, el('span', { class: 'mono', 'data-power': side }, `${n} hulls · ${power(sidePoints(side))}`)]),
+      el('div', { class: nav ? 'panel-title fleet-heading' : 'panel-title' }, [title, el('span', { class: 'mono', 'data-power': side }, `${formatCount(n)} hulls · ${power(sidePoints(side))}`)]),
+      nav,
       fleetCard(main, side === 'A' ? 'sideA' : 'sideB', `${main.name} (main fleet)`),
       ...extras.map((f, i) => fleetCard(f, `${side}${i + 2}`, `${f.name} (allied fleet ${i + 1})`, () => {
         extras.splice(i, 1);
@@ -319,10 +357,10 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     normaliseRoster();
     const linked = linkedToTimeline();
     if (linked) modeSelect.value = input.rulesId;
-    modeLabel.textContent = linked ? 'Battle rules' : 'Next preset';
+    modeLabel.textContent = linked ? 'Battle rules' : 'Even sides';
     modeSelect.title = linked
       ? 'Switch the current timeline. Strict Lore removes incompatible hulls.'
-      : 'Choose rules for the next size button. Loading a size replaces both fleets and all waves.';
+      : 'Choose rules for even sides. Prime APEX always loads its own timeline.';
     updateReport();
     const rf = input.reinforcementFaction ?? input.sideB.faction;
     body.replaceChildren(
@@ -375,7 +413,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
               el('option', { value: 'three_dimensional', selected: input.theatreLayout === 'three_dimensional' }, 'OPEN 3D — MULTI-LEVEL FLEETS'),
               el('option', { value: 'legacy_plane', selected: input.theatreLayout !== 'three_dimensional' }, 'ORIGINAL — REPLAY COMPATIBLE'),
             ])]),
-            el('label', { class: 'field' }, [`Starting distance: ${input.startingDistanceKm} km`, el('input', { type: 'range', 'data-action': 'starting-distance', min: 30, max: 600, step: 2, value: input.startingDistanceKm, oninput: (e: Event) => {
+            el('label', { class: 'field' }, [`Starting distance: ${input.startingDistanceKm} km`, el('input', { type: 'range', 'data-action': 'starting-distance', min: 24, max: 600, step: 2, value: input.startingDistanceKm, oninput: (e: Event) => {
               input.startingDistanceKm = Number((e.target as HTMLInputElement).value);
               (e.target as HTMLElement).parentElement!.firstChild!.textContent = `Starting distance: ${input.startingDistanceKm} km`;
             } })]),
@@ -466,7 +504,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   render();
 
   return el('div', { class: 'screen' }, [
-    el('div', { class: 'screen-header' }, [el('h1', {}, 'CUSTOM BATTLE'), el('span', { class: 'sub' }, 'SCENARIO BUILDER · UNITED FLEETS · NO HULL CAP')]),
+    el('div', { class: 'screen-header' }, [el('h1', {}, 'CUSTOM BATTLE'), subheading]),
     presets,
     body,
     el('div', { class: 'screen-footer' }, [

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCustomBattle } from '@/scenarios';
 import { withOculus } from '@/scenarios/oculus';
 import { BattleSimulation } from '@/simulation/battle';
-import { battleSizes, deploymentSummary, fleetPreset, type FleetSetup } from '@/ui/screens/fleetSize';
+import { battleSizes, deploymentSummary, fleetPreset, fourFleetPreset, type FleetSetup } from '@/ui/screens/fleetSize';
 
 const custom: FleetSetup = {
   seed: 1729, environment: 'deep_space', location: 'dark_space', theatreLayout: 'three_dimensional',
@@ -39,6 +39,28 @@ describe('Fleet builder deployment sizes', () => {
     expect(cfg.rules.strictLore).toBeFalsy();
     const sim = new BattleSimulation(cfg);
     for (const side of ['A', 'B']) expect(sim.ships.filter(s => s.alive && s.side === side)).toHaveLength(size);
+  });
+
+  it('opens the four APEX groups at once, including 5,000 deployed fighters', () => {
+    const setup = fourFleetPreset();
+    expect(deploymentSummary(setup)).toEqual({ starting: 12351, later: 0, total: 12351, classes: 10 });
+    const config = buildCustomBattle(setup);
+    expect(config.rules.id).toBe('prime_apex');
+    expect(setup).toMatchObject({ seed: 42, environment: 'deep_space', theatreLayout: 'three_dimensional', startingDistanceKm: 24 });
+    const totals = Object.fromEntries(config.fleets.map(f => [f.id, f.ships.reduce((n, ship) => n + ship.count, 0)]));
+    expect(totals).toEqual({ 'custom-a': 5694, 'custom-a2': 3551, 'custom-b': 1601, 'custom-b2': 1505 });
+    expect(config.fleets.every(f => !f.arrivalTime)).toBe(true);
+    expect(setup.sideA.counts.alliance_fighter).toBe(3000);
+    expect(setup.extraA![0].counts.cerberus_fighter).toBe(2000);
+  });
+
+  it('keeps edits local to one copy of the four-fleet setup', () => {
+    const setup = fourFleetPreset();
+    setup.sideA.counts.alliance_fighter = 0;
+    setup.extraA![0].counts.cerberus_fighter = 0;
+    setup.extraB![0].arrivalTime = 45;
+    expect(deploymentSummary(setup)).toMatchObject({ starting: 5846, later: 1505, total: 7351 });
+    expect(deploymentSummary(fourFleetPreset())).toMatchObject({ starting: 12351, later: 0 });
   });
 
   it('distinguishes hulls and classes, counts extra fleets once, and skips disabled waves', () => {

@@ -25,6 +25,32 @@ export function fleetPreset(input: FleetSetup, perSide: number, rulesId: FleetPr
   };
 }
 
+/** Reproduce the four fleet totals from the APEX battle. The class mix is
+ * illustrative. For the benchmark all four groups assemble at tick zero.
+ * A new object on each call keeps the editor independent of subsequent runs. */
+export function fourFleetPreset(): FleetSetup {
+  return {
+    seed: 42, rulesId: 'prime_apex', rosterMode: 'mass_effect',
+    environment: 'deep_space', theatreLayout: 'three_dimensional', startingDistanceKm: 24, maxDuration: 420,
+    sideA: {
+      faction: 'alliance', name: 'Systems Alliance', formation: 'line_abreast',
+      counts: { alliance_fighter: 3000, alliance_frigate: 2000, alliance_cruiser: 600, alliance_dreadnought: 94 },
+    },
+    extraA: [{
+      faction: 'cerberus', name: 'Cerberus', formation: 'line_abreast',
+      counts: { cerberus_fighter: 2000, cerberus_frigate: 1200, cerberus_cruiser: 300, cerberus_dreadnought: 51 },
+    }],
+    sideB: {
+      faction: 'reaper', name: 'Reaper first wave', formation: 'strike_wedge',
+      counts: { reaper_capital: 301, reaper_destroyer: 1300 },
+    },
+    extraB: [{
+      faction: 'reaper', name: 'Reaper second wave', formation: 'strike_wedge',
+      counts: { reaper_capital: 205, reaper_destroyer: 1300 },
+    }],
+  };
+}
+
 /** Same forces, rules and deployment as scripts/doctrine-benchmark.ts 1200 24 strict_lore 2048. */
 export function armadaBenchmarkConfig() {
   return buildCustomBattle(fleetPreset({
