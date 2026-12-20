@@ -1,8 +1,8 @@
 {
   "format": 1,
   "channel": "atlas-live",
-  "source": "2f53a966134796626bc57a6a84e27ce6835e6154",
-  "sequence": 16,
+  "source": "d3b1bc2e229b29a218f593b4776bb434bc60014c",
+  "sequence": 18,
   "files": [
     {
       "path": "assets/barlow-condensed-latin-500-normal-BZhxI-S8.woff2",
@@ -105,9 +105,9 @@
       "sha256": "58dbd3853a49adb7dcb441c4b8f5550deea3db10da11f6be92808f84a196c4b4"
     },
     {
-      "path": "assets/index-DBDHLRT6.js",
-      "bytes": 1555089,
-      "sha256": "ac8b5d0da6dbddb551a87770973467772db18cf6341fc3e68c47088e6e9cc657"
+      "path": "assets/index-DFuANhPa.js",
+      "bytes": 1555525,
+      "sha256": "48795c2bfad01d71edfaf39f7b86da7c901ef9d74fdccdfe316c0354ff5fc798"
     },
     {
       "path": "assets/index-Dk2mwTzI.css",
@@ -167,7 +167,7 @@
     {
       "path": "index.html",
       "bytes": 1490,
-      "sha256": "f6273019a2ac0e3ecadb96cdefbd566bd5310abbfb16c08a8107e1d7d8599b39"
+      "sha256": "413577ae88f5b4dcbe2fa7b78797457b3e8577e9c73076d548acaad2bd9181a7"
     }
   ]
 }

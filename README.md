@@ -45,6 +45,8 @@ Press **?** to find a shortcut. **Y** toggles Watch and **P** toggles panels. Cy
 
 A barrier is invisible at rest. A strike lights the armour contour at the point of impact. A widening ragged edge means the local field is failing. Subsequent bare hull hits heat the plating directly. A HADES round that gets inside produces a second, delayed burst at the entry wound. Its field and hull effects depend on how much of the strike actually reached each layer.
 
+[Replay a HADES penetration against Sovereign](atlas/ENGAGEMENTS.md#replay-the-omaha-hit) with the Cerberus Black Fleet Omaha at 54 km.
+
 ### Choose a seed
 
 Open **Fleet builder**. The **Battle seed** is the starting number for random choices like AI timing and hit rolls. The number you see is used for that launch. Changing the roster or visiting a different part of the editor keeps it stable. Each fresh setup rolls again unless **Lock seed** is checked. Typing a number locks it, including zero. **Randomise** gives you a new number and unlocks it. **Save setup** remembers the lock. Older saves with the previous default of 42 start in automatic mode. Other saved seed values stay locked.
