@@ -369,14 +369,26 @@ export function destructionPlan(role: string, seed: string, blow: FatalBlow = { 
     }
 
     case 'shattered': {
-      // Caught in a blast: the hull is broken across and along at once.
+      // The first tear leaves a recognisable end of the ship. A second,
+      // oblique crack forks from it through the longer end only. The lighter
+      // fragments peel away from one another as the intact end lists.
       plan.duration = Math.min(plan.duration, 0.3);
-      const across = crossCut(rng, rng.range(-0.12, 0.12), rng.range(0.2, 0.6));
-      const along = cutThrough(unit([rng.gaussian(0, 1), rng.gaussian(0, 1), rng.gaussian(0, 0.25)], [1, 0, 0]), [0, 0, 0]);
-      plan.sections = [[across, along], [across, otherSide(along)], [otherSide(across), along], [otherSide(across), otherSide(along)]]
-        .map((c) => section(c, 0.1, 0.8, { life: life() * 0.6 }));
-      // Thrown the way the blast was going.
-      plan.sections.forEach((s) => { s.drift = add(s.drift, dir, 0.08 * k); });
+      const z = (rng.chance(.5) ? 1 : -1) * rng.range(.04, .17);
+      const across = crossCut(rng, z, rng.range(.32, .74));
+      const intact = z > 0 ? across : otherSide(across);
+      const cleft = otherSide(intact);
+      const angle = rng.range(0, Math.PI * 2);
+      const fork = cutThrough(unit([Math.cos(angle), Math.sin(angle), rng.range(-.21, .21)]),
+        [side[0]*.012, side[1]*.012, z]);
+      plan.sections = [
+        section([intact], .068, .39, { life: life()*.82, burning: rng.range(1.1, 2.7) }),
+        section([cleft, fork], .095, .75, { life: life()*.61 }),
+        section([cleft, otherSide(fork)], .11, .88, { life: life()*.5 }),
+      ];
+      for (const s of plan.sections) {
+        s.drift = add(s.drift, dir, .08*k);
+        if (s.cuts[1]) s.drift = add(s.drift, s.cuts[1].normal, .038*k);
+      }
       plan.flash = 0.7; plan.edgeHeat = 0.7; plan.inner = 0.8; plan.shards = 3;
       break;
     }
