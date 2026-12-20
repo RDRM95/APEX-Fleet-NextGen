@@ -1032,7 +1032,16 @@ export class BattleView {
     // the line from there to the hull's axis.
     const axis = new THREE.Vector3(0, 0, THREE.MathUtils.clamp(local.z, -0.45 * length, 0.45 * length));
     const out = local.clone().sub(axis);
-    const on = out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * 0.8), out.clone().negate()) : undefined;
+    let on = out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * 0.8), out.clone().negate()) : undefined;
+    // A cross section through the forward claws or a forked bow can be empty.
+    // Continue inwards to the carapace instead of venting into that gap.
+    // This fallback shares the same frame-wide ray budget as the first cast.
+    if (!on && this.surfaceCasts < SURFACE_CASTS_A_FRAME) {
+      const inward = local.clone().negate();
+      if (inward.lengthSq() < 1e-8) inward.set(0, 0, -1);
+      inward.normalize();
+      on = this.castHull(v, inward.clone().multiplyScalar(-length * .8), inward);
+    }
     const width = woundWidth(hullDamage, ship.maxHull) * length;
     const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
     addWound(damage, on ?? local, width, heat, along, width * furrow);
@@ -1261,7 +1270,9 @@ export class BattleView {
     const q = this.eventQueue;
     this.eventQueue = [];
     let jumps: Jump[] | undefined;
-    for (const e of q) {
+    let entryPoint: THREE.Vector3 | undefined;
+    for (let index = 0; index < q.length; ++index) {
+      const e = q[index];
       switch (e.type) {
         case 'ftl_arrival':
         case 'reinforcement_arrival': {
@@ -1368,7 +1379,13 @@ export class BattleView {
             const from = shooter;
             const beam = e.damageType === 'reaper_beam' || e.damageType === 'thanix_stream' || e.damageType === 'laser';
             const way = from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : undefined;
-            this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
+            // The solver emits a confirmed internal event immediately after the
+            // strike. Resolve the pair against one piece of plating, once.
+            const next = e.internalDamage !== undefined ? q[index + 1] : undefined;
+            const paired = next?.type === 'hades_detonation' && next.targetId === e.targetId &&
+              next.shipId === e.shipId && next.weaponId === e.weaponId && next.t === e.t;
+            this.woundAt(v, pos, paired ? Math.max(e.hullDamage, v.ship.maxHull * .02) : e.hullDamage, 1, way, beam ? 2.6 : 1.8);
+            if (paired) entryPoint = pos.clone();
             this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
           }
           if (e.weaponId === 'klendagon_rift') this.klendagon?.impact(pos, e.t, e.shipId);
@@ -1387,17 +1404,18 @@ export class BattleView {
           break;
         }
         case 'hades_detonation': {
+          const projected = entryPoint;
+          entryPoint = undefined;
           const ship = this.sim.getShip(e.targetId);
           const visual = ship ? this.visuals.get(ship.id) : undefined;
           if (!ship || visual?.removed) break;
           // The simulation has confirmed it: the round reached the hull and its warhead went off inside.
           const centre = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM);
           const length = visual?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits;
-          const entry = e.entry ? new THREE.Vector3(e.entry.x * KM, e.entry.y * KM, e.entry.z * KM)
-            : centre.clone().addScaledVector(this.tmpA.set(ship.heading.x, ship.heading.y, ship.heading.z), -length * 0.3);
+          const entry = projected ?? (e.entry ? new THREE.Vector3(e.entry.x * KM, e.entry.y * KM, e.entry.z * KM)
+            : centre.clone().addScaledVector(this.tmpA.set(ship.heading.x, ship.heading.y, ship.heading.z), -length * 0.3));
           if (visual && visual.built.group.visible) {
-            // Centre the delayed vent and the heated scar on the same piece of plating.
-            this.woundAt(visual, entry, Math.max(e.internalDamage, ship.maxHull * 0.02));
+            if (!projected) this.woundAt(visual, entry, Math.max(e.internalDamage, ship.maxHull * 0.02));
             this.noteBlow(visual, 'nuclear', entry, this.tmpD.copy(centre).sub(entry));
             if (visual.damage) visual.innerFlash = Math.max(visual.innerFlash ?? 0, 2.5);
           }

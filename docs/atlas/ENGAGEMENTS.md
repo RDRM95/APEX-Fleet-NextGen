@@ -40,6 +40,18 @@ The images below use controlled contacts in the battle renderer. The second pair
 | **Direct hit** | **Cooling armour** |
 | ![Bare plating hit](contacts/hades-hull.webp) | ![After the hit](contacts/hades-scar.webp) |
 
+## Replay the Omaha hit
+
+1. Open **Fleet builder → Klendagon vs Sovereign · AU**. Set the Cerberus count for **Project Klendagon** to zero and add one **SSV Omaha — Cerberus Black Fleet**. Leave Sovereign alone on the opposite side.
+2. Choose **54 km** starting distance and seed **52**. Keep Prime APEX and Standard engagement range. Launch without giving orders. **Shift + J** selects an opposing warship.
+3. Watch the first few seconds at low speed. In this run the HADES strike at 2.45 seconds took Sovereign’s field from 42,000 to 39,465. The round reached armour while the field still had most of its strength. The orange stream is Sovereign returning fire.
+
+| 2.50 s · Entry | 2.75 s · Delayed jets |
+| --- | --- |
+| ![The field catches the incoming shot at the claw tips](contacts/omaha-50.webp) | ![Violet jets vent from the carapace behind the claws](contacts/omaha-55.webp) |
+
+These frames come from the running simulation with a fixed side camera. The field spans the claws, so the entry wound can sit well behind the first flash. The renderer checks the carapace when a cross section falls in a gap. The initial hit and internal vent share that location. Detailed placement is limited to four ray casts per frame across all ships. Under heavy fire the game falls back to simulation coordinates once those are spent.
+
 ## Visual audit
 
 The owner's [reference notes and linked imagery](../apex/research/REAPER_CANON_REFERENCE_2026-12-18.md) and the Reaper archive guided the side and top profiles. The ordinary capital remains 2 km long. The mantle now spans about 29.7% of that length across its shoulders, up from 24.2%. Its upward sweep raises the tail emitter by about 303 m. The unique vanguard measures 35.3% across its collar. All the pictures here are renders of original APEX geometry. The damage examples use controlled impacts and matched view directions.
@@ -58,7 +70,7 @@ The owner's [reference notes and linked imagery](../apex/research/REAPER_CANON_R
 From a source checkout with dependencies installed, run the following.
 
 ```sh
-npm test -- --testTimeout=120000 tests/unique-deployment.test.ts tests/klendagon.test.ts tests/reaper-streams.test.ts tests/engagement-range.test.ts tests/barrier-envelope.test.ts tests/impact-events.test.ts tests/field-contact.test.ts tests/atlas-breach.test.ts tests/solid-damage.test.ts tests/rupture-face.test.ts tests/fighter-pass.test.ts tests/line-flight.test.ts
+npm test -- --testTimeout=120000 tests/unique-deployment.test.ts tests/klendagon.test.ts tests/reaper-streams.test.ts tests/engagement-range.test.ts tests/barrier-envelope.test.ts tests/impact-events.test.ts tests/field-contact.test.ts tests/atlas-breach.test.ts tests/atlas-entry.test.ts tests/solid-damage.test.ts tests/rupture-face.test.ts tests/fighter-pass.test.ts tests/line-flight.test.ts
 ```
 
 A controlled 90-second fighter drill used eight Tridents and a frigate against an isolated capital with damage suppressed. Within 11 nominal km, samples below 24% of maximum fighter speed fell from 74.26% to 1.67%. Both runs released 16 torpedoes. In the revised pass, cannon shots at the capital fell from 4,888 to 44. This drill compares movement under controlled conditions and does not predict a normal battle's winner.
