@@ -8,8 +8,10 @@ import { hasModel } from '@/rendering/ships';
 export type SourceVisibility='on_screen'|'concept_only'|'text_only'|'apex_original';
 export type GeometryStatus=SourceVisibility;
 export type ReferencePriority='P0'|'P1'|'P2'|'APEX';
+export type ReferenceOrigin='user-reference-pack-v1'|'apex-roster';
 export type Approval='not_reviewed'|'needs_capture'|'pass'|'fail';
 export interface ShipReference {
+  readonly origin:ReferenceOrigin;
   readonly id:string;
   readonly name:string;
   readonly source_visibility:string;
@@ -25,7 +27,7 @@ export interface ShipReferenceMatch {
   readonly modelAvailable:boolean;
   readonly actualGameMesh:false;
   readonly approval:Exclude<Approval,'pass'>;
-  readonly source: 'user-reference-pack-v1';
+  readonly source:ReferenceOrigin;
   readonly geometrySource:'procedural_reconstruction'|'not_modelled';
   readonly notes:string;
 }
@@ -42,6 +44,7 @@ export const REFERENCE_CLASS_MAP:Readonly<Record<string,string>>=Object.freeze({
   'ALL-A01':'alliance_omaha',
   'CER-001':'cerberus_cruiser',
   'CER-003':'cerberus_dreadnought',
+  'CER-A03':'cerberus_klendagon',
   'TUR-001':'turian_cruiser',
   'TUR-002':'turian_dreadnought',
   'ASA-001':'destiny_ascension',
@@ -52,13 +55,32 @@ export const REFERENCE_CLASS_MAP:Readonly<Record<string,string>>=Object.freeze({
   'GET-002':'geth_dreadnought',
   'GET-003':'geth_fighter',
   'REP-001':'reaper_capital',
+  'REP-001-S':'sovereign',
   'REP-002':'harbinger',
   'REP-003':'reaper_destroyer',
   'REP-A01':'axiom_ancient',
   'TER-A01':'compact_siege',
 });
 
-const frozenRefs=source.ships.map(record=>{
+// The source index remains the 43 records delivered with the pack. Give a
+// named variant its own review key so an approval or screenshot attached to
+// REP-001 can never silently apply to Sovereign, or vice versa.
+const roster: ShipReference[] = [
+  {
+    id: 'REP-001-S', name: 'Sovereign', origin: 'apex-roster',
+    source_visibility: 'Sovereign at the Citadel, 2183. Class dimensions from REP-001.',
+    geometry_status: 'on_screen', build_priority: 'P1', length_m: 2000,
+    primary_source_ids: ['REP-001'], apex_original: false,
+  },
+  {
+    id: 'CER-A03', name: 'Project Klendagon', origin: 'apex-roster',
+    source_visibility: 'APEX original for the Destroy timeline. Length is the design specification.',
+    geometry_status: 'apex_original', build_priority: 'APEX', length_m: 4800,
+    primary_source_ids: ['APEX design brief'], apex_original: true,
+  },
+];
+const pack=source.ships.map(record=>({...record,origin:'user-reference-pack-v1' as const}));
+const frozenRefs=[...pack,...roster].map(record=>{
   const refs=Object.freeze([...record.primary_source_ids]);
   return Object.freeze({...record,primary_source_ids:refs}) as ShipReference;
 });
@@ -81,7 +103,7 @@ export function auditShipReferences():ShipReferenceMatch[]{
       reference,classId:available?candidate:null,modelAvailable:available,
       actualGameMesh:false as const,
       approval:available?'not_reviewed' as const:'needs_capture' as const,
-      source:'user-reference-pack-v1' as const,
+      source:reference.origin,
       geometrySource:available?'procedural_reconstruction' as const:'not_modelled' as const,
       notes:available?'Working procedural model; silhouette and scale NOT visually approved.':
         'Missing dedicated reference-matched model; retain existing game content.'

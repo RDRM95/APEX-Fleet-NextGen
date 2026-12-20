@@ -21,8 +21,12 @@ export const P0_SILHOUETTES: Readonly<Record<string,{silhouette:string;visualTes
   'REP-002': {silhouette:'Capital Reaper with distinct head and carapace.',visualTest:'Harbinger identifiable at three-quarter angle.'},
   'REP-003': {silhouette:'160-metre four-legged destroyer, folding facial plates and central forward beam.',visualTest:'Not a scaled-down Sovereign; check independent leg and facial joint rig.'}
 });
+const rosterChecks: Readonly<Record<string,string>> = {
+  'REP-001-S': 'Check Sovereign beside a line capital and Harbinger at the same distance. Compare the crown and limb profiles.',
+  'CER-A03': 'Check that the central relic and the two Cerberus support masses read separately at fleet scale.',
+};
 export interface ShipQAMetadata {
-  registryId:string;classId:string|null;name:string;
+  registryId:string;classId:string|null;name:string;origin:ShipReference['origin'];
   sourceVisibility:ShipReference['source_visibility'];geometryStatus:ShipReference['geometry_status'];
   priority:string;modelStatus:'missing'|'procedural_unverified';
   referenceLengthM:number|null;simulationLengthM:number|null;
@@ -45,7 +49,7 @@ export function buildShipQAAudit():ShipQAMetadata[]{
     const reference=m.reference.length_m;
     const small=cls?.role==='fighter';
     return {
-      registryId:m.reference.id,classId:id,name:m.reference.name,
+      registryId:m.reference.id,classId:id,name:m.reference.name,origin:m.source,
       sourceVisibility:m.reference.source_visibility,
       geometryStatus:m.reference.geometry_status,
       priority:m.reference.build_priority,
@@ -57,7 +61,7 @@ export function buildShipQAAudit():ShipQAMetadata[]{
       animationRig:articulated?'reaper_joints':'static',
       lod:{reduced:model?(small?FIGHTER_REDUCED_DISTANCE:model.lengthUnits*REDUCED_FACTOR):null,
         point:model?(small?FIGHTER_POINT_DISTANCE:model.lengthUnits*POINT_FACTOR):null,units:'render_units'},
-      silhouetteTarget:P0_SILHOUETTES[m.reference.id]?.visualTest,
+      silhouetteTarget:P0_SILHOUETTES[m.reference.id]?.visualTest??rosterChecks[m.reference.id],
       approval:'not_reviewed'
     };
   });

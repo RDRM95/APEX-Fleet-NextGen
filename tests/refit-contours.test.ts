@@ -27,6 +27,7 @@ describe('surface-fitted refits', () => {
       'axiom_ancient',
       'axiom_warden',
       'reaper_capital',
+      'sovereign',
       'reaper_oculus',
       'reaper_destroyer',
       'reaper_processor',

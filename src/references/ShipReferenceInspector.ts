@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getShipTemplate } from '@/rendering/ships';
-import { auditShipReferences, ShipReferenceRegistry, type ShipReferenceMatch } from './ShipReferenceRegistry';
+import { auditShipReferences, type ShipReferenceMatch } from './ShipReferenceRegistry';
 import visualReferences from './visual_references.json';
 
 const views=[
@@ -100,7 +100,7 @@ function showInspector():void{
   opacityLabel.append(alpha);top.append(opacityLabel);
   const exportReport=button('EXPORT QA JSON',()=>{
     const reviewed=records.map(match=>({
-      referenceId:match.reference.id,name:match.reference.name,
+      referenceId:match.reference.id,name:match.reference.name,source:match.source,
       geometryStatus:match.reference.geometry_status,sourceVisibility:match.reference.source_visibility,
       classId:match.classId,modelAvailable:match.modelAvailable,actualGameMesh:false,
       views:Object.fromEntries([...views,...heroViews].map(v=>[v.name,{
@@ -108,7 +108,7 @@ function showInspector():void{
         notes:sessionStorage.getItem(key(match.reference.id,v.name)+':note')??''
       }]))
     }));
-    const blob=new Blob([JSON.stringify({source:'user-reference-pack-v1',reviewed},null,2)],{type:'application/json'});
+    const blob=new Blob([JSON.stringify({sources:[...new Set(records.map(m=>m.source))],reviewed},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob);const link=document.createElement('a');
     link.href=url;link.download='reaper-war-ship-reference-audit.json';document.body.append(link);link.click();
     link.remove();URL.revokeObjectURL(url);
@@ -127,11 +127,11 @@ function showInspector():void{
     const ref=match.reference;
     const info=make('div');
     info.textContent=ref.name+' · '+ref.geometry_status+' · '+ref.build_priority+
-      ' · DATUM '+(ref.length_m===null?'NOT ESTABLISHED':ref.length_m+' m')+
+      (ref.origin==='apex-roster'&&ref.apex_original?' · DESIGN LENGTH ':' · DATUM ')+(ref.length_m===null?'NOT ESTABLISHED':ref.length_m+' m')+
       ' · '+(ref.apex_original?'APEX ORIGINAL':'NON-APEX REFERENCE');
     context.append(info);
     const provenance=make('span');
-    provenance.textContent='Sources: '+ref.primary_source_ids.join(', ')+
+    provenance.textContent=ref.source_visibility+' · '+ref.primary_source_ids.join(', ')+
       ' · MESH: '+(match.modelAvailable?'PROCEDURAL / NOT VERIFIED':'NO MATCHED MESH');
     context.append(provenance);
     const supported=visualReferences.filter(entry=>entry.ship===ref.id);

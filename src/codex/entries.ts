@@ -152,6 +152,30 @@ export const CODEX: CodexEntry[] = [
     au: { prime_apex: ['Prime/Apex: vulnerable to advanced hyper-mass accelerator strikes; HADES rounds bypass half of its armour and pierce barriers more efficiently. It remains the most dangerous unit on the field.'] },
   },
   {
+    id: 'ship_sovereign',
+    category: 'Ships',
+    title: 'Sovereign',
+    canon: [
+      'The geth knew the vanguard of the Reapers as Nazara. While the others waited in dark space, Sovereign remained in the Milky Way to watch for the next harvest.',
+      'In 2183, Sovereign clamped onto the Citadel Tower while Saren tried to open the way for the fleet. The Alliance destroyed it over the Presidium.',
+    ],
+    estimate: [
+      'Look for the swept flukes under the collar and the inward curve of the six limbs. Only one Sovereign can appear in a battle, including reinforcements. The ordinary Sovereign-class capital ships share its two-kilometre length and combat profile.',
+    ],
+  },
+  {
+    id: 'ship_cerberus_klendagon',
+    category: 'Ships',
+    title: 'Project Klendagon',
+    canon: [
+      'A single shot disabled the ancient Reaper that Cerberus found in orbit around Mnemosyne. The projectile continued on to Klendagon, where it carved the Great Rift.',
+    ],
+    estimate: [
+      'APEX alternate history · Destroy. The Illusive Man becomes obsessed with a civilisation that killed a Reaper in one shot and still lost its war. He commits Cerberus to tracing the shot back to its origin.',
+      'The recovery team finds one surviving field core. Two purpose-built Cerberus hulls carry it between them, held clear of the crew decks by gold braces. The full assembly measures 4,800 metres. This prototype is the only one in the fleet.',
+    ],
+  },
+  {
     id: 'ship_reaper_destroyer',
     category: 'Ships',
     title: 'Reaper destroyer',
@@ -182,6 +206,16 @@ export const CODEX: CodexEntry[] = [
       'Rounds generate heat, and heat management limits sustained fire.',
     ],
     estimate: ['Battlespace is compressed: rounds travel at 22–48 km/s over ranges of 24–48 km so the engagement is watchable. Kinetic barriers absorb slugs fully until exhausted.'],
+  },
+  {
+    id: 'klendagon_rift',
+    category: 'Weapons',
+    title: 'Klendagon Rift projector',
+    canon: [],
+    estimate: [
+      'APEX alternate history · Destroy. Cerberus can replay the field that killed the derelict Reaper, but the ancient core holds only three imprints. Each discharge erases one forever.',
+      'The first charge takes eight seconds. The amber glow turns white as the field peaks. A clean hit can destroy a shielded Sovereign-class capital in one shot. The projector takes 90 seconds to recharge.',
+    ],
   },
   {
     id: 'thanix',
