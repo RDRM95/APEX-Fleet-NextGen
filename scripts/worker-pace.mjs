@@ -21,37 +21,28 @@ const ticks = Number(count);
 assert(Number.isSafeInteger(ticks) && ticks > 0, 'Expected a positive number of ticks');
 await import('tsx/esm');
 const { buildCustomBattle } = await import('../src/scenarios/index.ts');
-const { fleetPreset } = await import('../src/ui/screens/fleetSize.ts');
+const { fleetPreset, fourFleetPreset } = await import('../src/ui/screens/fleetSize.ts');
 const { SIM_DT } = await import('../src/simulation/battle.ts');
 
 // Same workload as doctrine-benchmark.ts 1200 24 strict_lore (largest preset).
-const setup = {
+const setup = four ? fourFleetPreset() : {
   seed: 42, environment: 'deep_space', rulesId: 'strict_lore', theatreLayout: 'three_dimensional',
-  startingDistanceKm: 24, maxDuration: Math.max(420, ticks / 20 + 1),
+  startingDistanceKm: 24,
   sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: {} },
   sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: {} },
 };
-// The four deployment totals are known. The class mix is synthetic, with all
-// waves present immediately so the worker carries the full opening load.
-if (four) {
-  setup.rulesId = 'prime_apex';
-  setup.sideA.counts = { alliance_fighter: 3000, alliance_frigate: 2000, alliance_cruiser: 600, alliance_dreadnought: 94 };
-  setup.sideB.counts = { reaper_capital: 301, reaper_destroyer: 1300 };
-  setup.extraA = [{ faction: 'cerberus', name: 'Cerberus', formation: 'line_abreast',
-    counts: { cerberus_fighter: 2000, cerberus_frigate: 1200, cerberus_cruiser: 300, cerberus_dreadnought: 51 } }];
-  setup.extraB = [{ faction: 'reaper', name: 'Second wave', formation: 'strike_wedge',
-    counts: { reaper_capital: 205, reaper_destroyer: 1300 } }];
-}
+// Use the playable setup directly. Neither command changes the player’s saved fleets.
+setup.maxDuration = Math.max(420, ticks * SIM_DT + 1);
 const expected = four ? { 'custom-a': 5694, 'custom-b': 1601, 'custom-a2': 3551, 'custom-b2': 1505 }
   : { 'custom-a': 2048, 'custom-b': 2048 };
 const config = buildCustomBattle(four ? setup : fleetPreset(setup, 2048, setup.rulesId));
 assert.equal(SIM_DT, .05);
 let server, browser;
 try {
-  if (base === 'dist') {
-    assert(existsSync('dist/index.html'), 'Build the production game with npm run build first');
+  if (base === 'dist' || base === 'reference-player-11/game') {
+    assert(existsSync(base + '/index.html'), 'Missing production game directory ' + base);
     const { preview } = await import('vite');
-    server = await preview({ logLevel: 'error', preview: { host: '127.0.0.1', port: 5272, strictPort: true } });
+    server = await preview({ logLevel: 'error', build: { outDir: base }, preview: { host: '127.0.0.1', port: 5272, strictPort: true } });
   }
   const url = new URL(server ? server.resolvedUrls.local[0] : base);
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), 'Use a local launcher or production preview');

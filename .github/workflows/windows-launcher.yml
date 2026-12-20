@@ -13,7 +13,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/atlas-overhaul'
     name: Build and play the ZIP in Edge
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +43,7 @@ jobs:
         run: >-
           npm test -- --testTimeout=120000 tests/ai-lock.test.ts tests/missile-field.test.ts
           tests/spatial-refresh.test.ts tests/active-beams.test.ts tests/separation-ranges.test.ts
+          tests/target-blocks.test.ts tests/fighter-stations.test.ts tests/separation-packed.test.ts tests/snapshot-sparse.test.ts
           tests/worker-transport.test.ts tests/worker-pacer.test.ts tests/tick-stream.test.ts tests/snapshot-mirror.test.ts tests/remote-battle.test.ts
           tests/benchmark-armada.test.ts tests/benchmark.test.ts tests/fire-control.test.ts
       - name: Check crossover fleets, mission timing, arrival visuals and audio
@@ -52,6 +53,32 @@ jobs:
           tests/allied-explorers.test.ts tests/empire-hulls.test.ts tests/super-earth.test.ts
           tests/faction-theme.test.ts tests/crossover-catalogue.test.ts tests/portraits.test.ts
       - run: npm run build
+      - name: Check out the original Atlas player source for identical-input replays
+        if: contains(github.event.head_commit.message, '[measure]')
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 5e87e3e08cd2cfcdb2c3c4522201476750ee8fad
+          path: reference-build-11
+      - name: Verify each tick against Build 11, including Oculus launches
+        if: contains(github.event.head_commit.message, '[measure]')
+        run: node scripts/atlas-replay.mjs reference-build-11
+      - name: Fetch the exact Build 11 player for the same-runner comparison
+        if: contains(github.event.head_commit.message, '[measure]')
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 7f84a706c2c75b7e3e1f3a5396e29f48ea25c93d
+          path: reference-player-11
+      - name: Time Build 11 in the same version of Edge
+        if: contains(github.event.head_commit.message, '[measure]')
+        shell: pwsh
+        run: |
+          $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          node scripts/worker-pace.mjs reference-player-11/game 1200 | Tee-Object -FilePath baseline-armada.json
+          if ($LASTEXITCODE -ne 0) { throw 'Build 11 Armada benchmark did not complete' }
+          node scripts/worker-pace.mjs reference-player-11/game 120 --four-fleets | Tee-Object -FilePath baseline-four.json
+          if ($LASTEXITCODE -ne 0) { throw 'Build 11 four-fleet benchmark did not complete' }
       - name: Measure 1,200 production worker snapshots in Edge
         if: contains(github.event.head_commit.message, '[measure]')
         shell: pwsh
@@ -70,6 +97,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Four-fleet benchmark did not complete' }
           $result = Get-Content four-fleets.json -Raw | ConvertFrom-Json
           "Four fleets on $($result.host.cpu) with Edge $($result.host.chromium) ran $($result.ticks) updates in $($result.wallMs) ms, $($result.pace)x throughput, p95 $($result.roundTrip.p95Ms) ms. Rendering disabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Compare deployment, casualties and event counts with Build 11
+        if: contains(github.event.head_commit.message, '[measure]')
+        shell: pwsh
+        run: |
+          @'
+          const assert = require('node:assert/strict');
+          for (const [baseline, current] of [['baseline-armada', 'worker-pace'], ['baseline-four', 'four-fleets']]) {
+            const a = require('./' + baseline + '.json'), b = require('./' + current + '.json');
+            for (const key of ['workload', 'byFleet', 'ticks', 'snapshots', 'aliveAtEnd', 'events', 'fired'])
+              assert.deepEqual(a[key], b[key], key);
+            console.log('Atlas comparison', current, JSON.stringify({
+              oldMs: a.wallMs, newMs: b.wallMs, oldP95: a.roundTrip.p95Ms, newP95: b.roundTrip.p95Ms,
+              oldBytes: a.snapshotArrayBytes, newBytes: b.snapshotArrayBytes, oldPace: a.pace, newPace: b.pace,
+            }));
+          }
+          '@ | node --input-type=commonjs
       - run: node scripts/package-game.mjs
       - name: Launch from an extracted package and verify the local GPU profile and worker battle
         shell: pwsh
@@ -101,7 +144,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts e2e/four-fleets.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
             if ($env:MEASURE_ARMADA -eq 'true') {
               & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1

@@ -4,7 +4,9 @@ The first NextGen build offered 16 ship designs, two timelines and three battle 
 
 ## Fleet scale and canon behaviour
 
-Of the original 260 tracked files, 218 still match byte for byte after normalising line endings. The [checker](../scripts/parity.mjs) requires the ten simulation revisions from remaster Build 7 and nine revisions for Convergence. The latter cover the faction data, crossover catalogue, types, builder registration, scenario registration, ship naming, timeline descriptions and two roster assertions. The Atlas branch adds 23 explicit pins for model and rendering changes and their related tests. The simulation, roster data, scenarios, campaign and timelines are unchanged from Convergence Build 8. See the [ship inventory](atlas/roster.md) for geometry changes.
+Of the original 260 tracked files, 218 still match byte for byte after normalising line endings. The [checker](../scripts/parity.mjs) pins ten simulation revisions, nine Convergence changes and 23 model and test changes. Atlas Build 12 updates four of those simulation revisions for targeting, wing movement, collision avoidance and worker snapshots. It keeps the original time step, damage rules, timelines, roster and mission data.
+
+The [replay comparison](../scripts/atlas-replay.mjs) runs the same inputs through Build 11 and the current engine. It serialises each frame with Build 11's snapshot format to compare positions, movement, targets, events and damage independently of the new transport layout. The [ship inventory](atlas/roster.md) records geometry differences from Convergence Build 8.
 
 Convergence has 108 classes, 98 weapon definitions, 23 factions and 63 selectable operations plus the custom builder. The baseline table below describes the upstream game.
 

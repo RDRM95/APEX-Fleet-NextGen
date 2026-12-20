@@ -16,15 +16,15 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '5210e0f61b29e025e3c4ff90ab0c03a64dade41e1563c08be1e9d9ea3ebd3023'],
-  ['src/simulation/battle.ts', '4c82f665abbbef230fe6f439a58dbef0972dc8d8098ca27ce7b2fe30bede1dd3'],
+  ['src/simulation/ai.ts', '641307b9fa0be02c774704fb5a090f3680ee9937c077e862b3445f33f11fd66f'],
+  ['src/simulation/battle.ts', '83127f14de95fbeb2a4671ee5ae071991b8f43fc8b4806c277b2d09fd40ab763'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
   ['src/simulation/remoteBattle.ts', 'cc7e2f3e42f3e2516472771a001aee50a4eb0441fefe623b8222e8ea4afe9693'],
-  ['src/simulation/separation.ts', '3389b630fae45249241084e86111419a37849c6c1fcc077117112e06e3a87b02'],
+  ['src/simulation/separation.ts', '2c5a27a82a0c899c11863e85dc294cf9c3152b72782a31bd77f633ccfe728555'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', 'fc65e3f32fb0752910cc95768971cfd280281bfc3dc39e87a5870149db112ee5'],
+  ['src/simulation/snapshot.ts', 'a62b145e35c0b034b3b7c645a17e71a878f6aa2a85a6b599daaac44c8bacdfeb'],
   ['src/simulation/weaponTargetField.ts', '01306aa3fdd5d2abf58aa59ed439a1b64f990ace103a07af6e173adfe4212463'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.
@@ -45,12 +45,12 @@ const atlas = new Map([
   ['src/rendering/ships/asari.ts', '083428399369adb2cd5f595a44bd373fa7fe0c96e8f10a9af7c863bed4cda9ad'],
   ['src/rendering/ships/auHumanity.ts', '36052c77cce56ac114dae9a05d6759209236bde1277edb01202ab42764029753'],
   ['src/rendering/ships/crossover.ts', 'bddc2ce8740ea41a2b7da79c0b5ecbd123d2863f90b3626cca2873ce0cf535bb'],
-  ['src/rendering/ships/expansion.ts', 'fdc051a98e8bab6fe9ab505f670a0c9d9af540a1aa8418cb50936769727776ab'],
+  ['src/rendering/ships/expansion.ts', '17fcec94bf402931a40f82d19b2123b16076e4b68efe6c24ee29a07edec1589b'],
   ['src/rendering/ships/geth.ts', '46a805bccbe86f0b609aeaa7158524aaea382d5ee933941ae79014080fff0ee0'],
   ['src/rendering/ships/halo.ts', '60f77e5c41775a20be8ec4080e94ed357d7078bb671f5acdd257769856baab9e'],
   ['src/rendering/ships/haloCovenant.ts', '2603f69c2caa920bf3a32c0f4b7f5b5058b3263579ba24f232dc3ad9bf5ff7a9'],
   ['src/rendering/ships/haloUnsc.ts', '96ed836cd4da27f96ec0e86a7688ff50949945fdecc5ca0ef6f87b8b21b8fcc5'],
-  ['src/rendering/ships/humanLine.ts', '3be344105f4faf060384b9f32744c48b707b775e458104d75301874190202cf3'],
+  ['src/rendering/ships/humanLine.ts', '85e7c6f120354bba77485a705043628db12576b49ce342dc4446ce254c498733'],
   ['src/rendering/ships/oculus.ts', '318802b4535a88ce4668692ca0d0c670387c9f6ce86b41fc09060c7018fcb60b'],
   ['src/rendering/ships/quarian.ts', '37fbdd46aff5254c2419b24aa8a865a97b370ea3a2cc77527130ebc98b8c45ed'],
   ['src/rendering/ships/reaper.ts', '098540e365e1cf4582724b4e5a4818ba21f6db6b9cdd0a07cbabd5759de85c52'],

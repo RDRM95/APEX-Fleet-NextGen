@@ -26,10 +26,10 @@ for (const scale of scales) {
     let t = performance.now(); sim.step(); step += performance.now() - t;
     t = performance.now(); const snapshot = encoder.encode(); encode += performance.now() - t;
     // Typed arrays are transferred, not copied; only the rest is cloned on its way to the drawing thread.
-    const { ships, weapons, projectiles, missiles, flashes, ...rest } = snapshot;
+    const { ships, details, weapons, projectiles, missiles, flashes, ...rest } = snapshot;
     t = performance.now(); const arrived = structuredClone(rest); clone += performance.now() - t;
-    t = performance.now(); mirror.apply({ ...arrived, ships, weapons, projectiles, missiles, flashes }); apply += performance.now() - t;
-    bytes += ships.byteLength + weapons.byteLength + projectiles.byteLength + missiles.byteLength + flashes.byteLength;
+    t = performance.now(); mirror.apply({ ...arrived, ships, details, weapons, projectiles, missiles, flashes }); apply += performance.now() - t;
+    bytes += ships.byteLength + details.byteLength + weapons.byteLength + projectiles.byteLength + missiles.byteLength + flashes.byteLength;
     ticks++;
   }
   const mean = (total: number) => +(total / ticks).toFixed(3);
