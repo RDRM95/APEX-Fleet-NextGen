@@ -1,3 +1,5 @@
+import { freshSeed } from '@/core/rng';
+import { FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS } from '@/simulation/constants';
 import { portrait } from '../portraits';
 import { battleSizes, deploymentSummary, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
@@ -94,12 +96,12 @@ function approachControls(input: Setup) {
   mode.value = input.ftlApproach ?? 'auto';
   const options = el('div', {}, [
     el('label', { class: 'field' }, ['FTL approach', mode]),
-    el('small', { id: 'ftl-rules' }, 'One jump per fleet. You have 6 seconds to abort. Fleets drop out at least 80 km short of the enemy screen and close at sublight. No jumps under fire, on hold or guarding fixed defences.'),
+    el('small', { id: 'ftl-rules' }, `One jump per mobile fleet. Abort within ${FTL_SPOOL_SECONDS} seconds. Fleets exit at least ${FTL_MIN_EXIT_KM} km short of the enemy screen. No jump under fire, on hold, or with fixed defences in the fleet.`),
   ]);
   const shortcut = el('button', {
     class: 'btn small', 'data-action': 'ftl-range',
-    onclick: () => { slider.value = '300'; updateDistance(); mode.focus(); },
-  }, 'Set 300 km for FTL approach');
+    onclick: () => { slider.value = String(FTL_MIN_OPENING_KM); updateDistance(); mode.focus(); },
+  }, `Set ${FTL_MIN_OPENING_KM} km for FTL approach`);
   const slider = el('input', {
     type: 'range', min: 24, max: 600, step: 2, value: input.startingDistanceKm,
     'data-action': 'starting-distance', 'aria-label': 'Starting distance', oninput: () => updateDistance(),
@@ -107,7 +109,7 @@ function approachControls(input: Setup) {
   const showDistance = () => {
     distance.textContent = `Starting distance: ${input.startingDistanceKm} km`;
     slider.setAttribute('aria-valuetext', `${input.startingDistanceKm} km`);
-    options.hidden = input.startingDistanceKm < 300;
+    options.hidden = input.startingDistanceKm < FTL_MIN_OPENING_KM;
     shortcut.hidden = !options.hidden;
   };
   const updateDistance = () => { input.startingDistanceKm = Number(slider.value); showDistance(); };
@@ -120,6 +122,43 @@ function approachControls(input: Setup) {
 
 export function renderCustom(app: App, params?: { template?: Setup; location?: LocationId }): HTMLElement {
   let input: Setup = JSON.parse(JSON.stringify(params?.template ?? DEFAULT_INPUT));
+  // Randomise only on entry. The number on screen is the one the worker gets.
+  // Keep this editor preference out of simulation configs and replay files.
+  type StoredSetup = Setup & { seedLocked?: boolean };
+  let seedLocked = false;
+  const initialSeed = params?.template?.seed ?? freshSeed();
+  input.seed = initialSeed;
+  const seedControls = () => {
+    const lock = el('input', { type: 'checkbox', checked: seedLocked, 'data-action': 'lock-seed',
+      onchange: () => {
+        seedLocked = lock.checked;
+        if (!seedLocked) roll();
+      } });
+    const field = el('input', { type: 'number', min: 0, max: 4294967295, step: 1, value: input.seed, 'data-option': 'seed',
+      oninput: () => {
+        if (field.value === '') return;
+        input.seed = Math.min(4294967295, Math.max(0, Math.floor(field.valueAsNumber)));
+        lock.checked = seedLocked = true;
+      },
+      onchange: () => {
+        if (field.value === '') roll();
+        else field.value = String(input.seed);
+      } });
+    function roll() {
+      input.seed = freshSeed();
+      field.value = String(input.seed);
+      lock.checked = seedLocked = false;
+    }
+    return el('div', { class: 'field' }, [
+      el('label', { class: 'field' }, ['Battle seed', field]),
+      el('div', { style: { display: 'flex', gap: '1em', alignItems: 'center', flexWrap: 'wrap' } }, [
+        el('label', {}, [lock, ' Lock seed']),
+        el('button', { class: 'btn small', 'data-action': 'roll-seed', onclick: roll }, 'Randomise'),
+      ]),
+      el('small', { class: 'dim' }, 'A fresh number each battle varies AI timing and hit rolls. Enter a number to keep it for rematches.'),
+    ]);
+  };
+  const saveSetup = () => storage.set('customBattle', JSON.parse(JSON.stringify({ ...input, seedLocked })) as StoredSetup);
   const setLocation = (location: LocationId) => {
     input.environment = LOCATIONS[location].environment;
     input.location = location;
@@ -130,7 +169,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     presetLoaded = true;
     const hive = location === 'collector_base';
     input = {
-      ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed,
+      ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed, ftlApproach: input.ftlApproach,
       sideA: { ...newFleet('alliance'), name: hive ? 'Omega 4 survey group' : 'Rim expedition',
         counts: hive ? { alliance_carrier: 1, alliance_cruiser: 2, alliance_frigate: 4 }
           : { alliance_dreadnought: 2, alliance_cruiser: 4, alliance_frigate: 8 } },
@@ -145,9 +184,12 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   let rosterNotice = '';
   let presetLoaded = false;
   if (!params?.template) input.rulesId = app.prefs.lastTimelineId;
-  if (!params?.template) void storage.get<Setup | undefined>('customBattle', undefined).then((saved) => {
+  if (!params?.template) void storage.get<StoredSetup | undefined>('customBattle', undefined).then((saved) => {
     if (!presetLoaded && saved && saved.sideA && saved.sideB) {
-      const copy: Setup = JSON.parse(JSON.stringify(saved));
+      const { seedLocked: pinned, ...copy } = structuredClone(saved);
+      // Old builds saved 42 automatically. Keep any other hand-entered seed.
+      seedLocked = pinned ?? (Number.isFinite(copy.seed) && copy.seed !== DEFAULT_INPUT.seed);
+      if (!seedLocked) copy.seed = initialSeed;
       input = { ...DEFAULT_INPUT, ...copy, sideA: { ...DEFAULT_INPUT.sideA, ...copy.sideA }, sideB: { ...DEFAULT_INPUT.sideB, ...copy.sideB }, extraA: copy.extraA ?? [], extraB: copy.extraB ?? [] };
       if (params?.location) setLocation(params.location);
       // Older saves carried a Reaper-keyed reinforcement roster regardless of side B's faction.
@@ -260,6 +302,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   ]);
   const loadDeployment = (setup: Setup) => {
     presetLoaded = true;
+    setup.seed = input.seed;
+    setup.ftlApproach ??= input.ftlApproach;
     input = setup;
     loadedFromBar = setup;
     rosterNotice = '';
@@ -453,7 +497,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
               el('option', { value: 'legacy_plane', selected: input.theatreLayout !== 'three_dimensional' }, 'ORIGINAL — REPLAY COMPATIBLE'),
             ])]),
             approachControls(input),
-            el('label', { class: 'field' }, ['Random seed', el('input', { type: 'number', value: input.seed, onchange: (e: Event) => (input.seed = Number((e.target as HTMLInputElement).value) || 0) })]),
+            seedControls(),
             el('label', { class: 'field' }, ['Time limit (s)', el('input', { type: 'number', value: input.maxDuration ?? 420, min: 60, onchange: (e: Event) => (input.maxDuration = Math.max(60, Number((e.target as HTMLInputElement).value) || 420)) })]),
           ]),
           el('div', { class: 'panel red' }, [
@@ -484,7 +528,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
                 rosterNotice = ''; render();
               } }, label)),
               el('button', { class: 'btn small', onclick: () => {
-                input = JSON.parse(JSON.stringify(DEFAULT_INPUT));
+                input = { ...structuredClone(DEFAULT_INPUT), seed: input.seed, ftlApproach: input.ftlApproach };
                 rosterNotice = '';
                 render();
               } }, 'Reference engagement (8 DN / 16 CA / 30 FF vs 4 capitals / 8 destroyers)'),
@@ -548,13 +592,13 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       el('div', { class: 'spacer' }),
       el('button', { class: 'btn', 'data-action': 'save-custom', onclick: () => {
         normaliseRoster();
-        void storage.set('customBattle', JSON.parse(JSON.stringify(input)) as CustomBattleInput);
+        void saveSetup();
         app.toast('CUSTOM BATTLE SAVED');
       } }, 'Save setup'),
       el('button', { class: 'btn primary', 'data-action': 'launch-custom', onclick: () => {
         normaliseRoster();
         if (sideHulls('A') === 0 || sideHulls('B') === 0) return app.toast('BOTH SIDES NEED AT LEAST ONE SHIP');
-        void storage.set('customBattle', JSON.parse(JSON.stringify(input)) as CustomBattleInput);
+        void saveSetup();
         app.selectTimeline(input.rulesId);
         const config = buildCustomBattle(input, app.getTimeline(input.rulesId));
         if (isLocation(input.location)) config.worldState = { ...config.worldState, orbitalLocation: input.location };
