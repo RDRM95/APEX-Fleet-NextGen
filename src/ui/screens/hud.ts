@@ -404,7 +404,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   }
 
   // ------------------------------------------------------------ renderers
-  interface RowRefs { row: HTMLElement; name: HTMLElement; barrier: HTMLElement; hull: HTMLElement }
+  const crew = (s: ShipState) => s.isNormandy ? 'normandy' : s.classId === 'normandy_sr2' ? 'standard' : undefined;
+  const travelHelp = 'Sublight travel draws power from barriers. Normal recharge resumes when travel ends.';
+  interface RowRefs { row: HTMLElement; name: HTMLElement; barrier: HTMLElement; hull: HTMLElement; travelling: boolean }
   const rowCache = new Map<string, RowRefs>();
   const shipRow = (s: ShipState): RowRefs => {
     let r = rowCache.get(s.id);
@@ -412,19 +414,28 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       const name = el('div', { class: 'name', title: s.name }, s.name);
       const barrier = el('i');
       const hull = el('i');
-      const row = el('div', { class: 'ship-row', 'data-ship': s.id, 'data-role': s.role, title: getShipClass(s.classId).name, onclick: (e: MouseEvent) => {
+      const title = s.isNormandy ? 'SSV Normandy SR-2 · Shepard and Joker'
+        : s.classId === 'normandy_sr2' ? 'SR-2 frigate · Regular crew' : getShipClass(s.classId).name;
+      const row = el('div', { class: 'ship-row', 'data-ship': s.id, 'data-role': s.role, 'data-crew': crew(s), title, onclick: (e: MouseEvent) => {
         ctrl.select(s.id, e.shiftKey);
         app.playUi('ui_click');
       }, ondblclick: () => ctrl.focusOn(s.id), oncontextmenu: (e: MouseEvent) => {
         e.preventDefault();
         if (s.side !== ctrl.config.perspectiveSide) ctrl.attackWithSelection(s.id);
       } }, [name, el('div', { class: 'bars' }, [el('div', { class: 'bar barrier' }, [barrier]), el('div', { class: 'bar hull' }, [hull])])]);
-      r = { row, name, barrier, hull };
+      r = { row, name, barrier, hull, travelling: false };
       rowCache.set(s.id, r);
     }
     r.row.classList.toggle('selected', ctrl.view.selectedIds.has(s.id));
     r.row.classList.toggle('dead', !s.alive);
-    r.name.textContent = `${s.name}${s.withdrawing ? ' ↩' : ''}${s.overheated ? ' ♨' : ''}`;
+    const travelling = !!s.travel && s.alive && !s.escaped;
+    if (r.travelling !== travelling) {
+      r.travelling = travelling;
+      r.row.toggleAttribute('data-travel', travelling);
+      r.name.title = travelling ? `${s.name} · ${travelHelp}` : s.name;
+    }
+    const caption = `${travelling ? '» ' : ''}${s.name}${s.withdrawing ? ' ↩' : ''}${s.overheated ? ' ♨' : ''}`;
+    if (r.name.textContent !== caption) r.name.textContent = caption;
     r.barrier.style.width = `${(100 * s.barriers) / Math.max(1, s.maxBarriers)}%`;
     r.hull.style.width = `${(100 * s.hull) / s.maxHull}%`;
     return r;
@@ -555,7 +566,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     syncNodes(enemyList, theirs.map(ship => shipRow(ship).row));
   };
 
-  const renderTarget = () => {
+  const renderTarget = (allies: number, enemies: number) => {
     const ids = [...ctrl.view.selectedIds];
     shipActions.hidden = detailsBtn.hidden = ids.length !== 1;
     targetPanel.parentElement!.classList.toggle('no-selection', ids.length === 0);
@@ -612,7 +623,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     if (battery && battery.total > 0) batteryText += ` · ${battery.ready}/${battery.total} ready`;
     if (battery && battery.volleyRemaining > 0) batteryText += ` · RELEASE ${battery.volleyRemaining.toFixed(1)}s`;
     const fleet = sim().fleets.get(s.fleetId);
-    const movement = !s.alive ? 'Destroyed' : s.escaped ? 'Escaped' : s.rearming ? 'Rearming' : s.withdrawing ? 'Recovering'
+    const movement = !s.alive ? 'Destroyed' : s.escaped ? 'Escaped'
+      : s.travel ? (s.maxBarriers > 0 ? 'TRAVEL · Barrier drain' : 'TRAVEL · Sublight')
+      : s.rearming ? 'Rearming' : s.withdrawing ? 'Recovering'
       : isFixedDefence(s.classId) ? 'Fixed defence'
       : fleet?.guarding && !s.command ? 'Guarding defence line'
       : fleet?.orders.order === 'retreat' ? 'Retreating' : fleet?.orders.order === 'withdraw' ? 'Withdrawing'
@@ -635,16 +648,25 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       row.dataset.action = action;
       return row;
     };
+    const status = feedbackStat('Status', movement, 'ship-motion-state');
+    if (s.travel && s.alive && !s.escaped) status.title = travelHelp;
+    // Reuse the deployed totals from the top bar. A support SR-2 can
+    // provide cover but never inherits the crew or the evasion ability.
+    const covered = (s.side === ctrl.config.perspectiveSide ? allies : enemies) > 1;
+    const cover = !s.alive || s.escaped ? '' : covered ? ' · Escort cover' : ' · No cover';
+    const identity = s.isNormandy ? 'Shepard & Joker' + cover
+      : s.classId === 'normandy_sr2' ? 'SR-2 frigate · Regular crew' : `${cls.name} · ${FACTIONS[s.faction].name}`;
     targetPanel.replaceChildren(
       el('strong', { class: 'target-name', style: { color: FACTIONS[s.faction].colour } }, s.name),
-      el('div', { class: 'target-class dim' }, `${cls.name} · ${FACTIONS[s.faction].name}`),
+      el('div', { class: 'target-class dim', 'data-crew': crew(s),
+        title: s.isNormandy ? 'Joker can evade fatal hits while another friendly vessel remains in battle.' : undefined }, identity),
       el('div', { class: 'condition-grid' }, [
         gauge('Hull', s.hull, s.maxHull),
         gauge('Barriers', s.barriers, s.maxBarriers),
         gauge('Armour', s.armour, s.maxArmour),
         gauge('Heat', s.heat, s.heatCapacity, s.heatCapacity > 0 ? `${fmtNum((100 * s.heat) / s.heatCapacity)}%${s.overheated ? ' OVERHEAT' : ''}` : 'n/a'),
       ]),
-      feedbackStat('Status', movement, 'ship-motion-state'),
+      status,
       stat('Speed', `${(Math.hypot(s.vel.x, s.vel.y, s.vel.z) * 1000 / BATTLESPACE_SCALE).toFixed(0)} m/s`),
       feedbackStat('Main battery', batteryText, 'ship-battery-status'),
       el('div', { class: 'target-extra' }, [
@@ -819,7 +841,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       if (rowCache.size > pageSize * 2) for (const [id, refs] of rowCache) {
         if (!refs.row.parentNode) rowCache.delete(id);
       }
-      renderTarget();
+      renderTarget(allies, enemies);
       renderIntel();
     }
   };

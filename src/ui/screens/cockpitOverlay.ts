@@ -26,6 +26,8 @@ const pct = (now: number, full: number): string => `${full > 0 ? Math.round(100 
 export function cockpitReadout(ship: ShipState, target: ShipState | undefined): CockpitReadout {
   const style = cockpitStyle(ship.role, ship.faction);
   const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z) / BATTLESPACE_SCALE;
+  const travel = ship.travel && ship.alive && !ship.escaped;
+  const field = (travel ? '↓ ' : '') + pct(ship.barriers, ship.maxBarriers);
   const range = target ? Math.hypot(target.pos.x - ship.pos.x, target.pos.y - ship.pos.y, target.pos.z - ship.pos.z) : 0;
   const torpedoes = ship.weapons.filter((w) => w.def.kind === 'disruptor_torpedo' || w.def.kind === 'missile');
   const rounds = torpedoes.reduce((n, w) => n + (w.ammo ?? 0), 0);
@@ -34,12 +36,13 @@ export function cockpitReadout(ship: ShipState, target: ShipState | undefined): 
   if (style === 'optic') {
     // An Oculus does not read gauges. Three terse lines, as a machine would mark them.
     return { style, title: ship.name.toUpperCase(),
-      left: [`VELOCITY ${speed.toFixed(2)}`, `INTEGRITY ${pct(ship.hull, ship.maxHull)}`],
-      right: [`EMITTER ${gunLine}`, ship.barriers > 0 ? `FIELD ${pct(ship.barriers, ship.maxBarriers)}` : 'FIELD DOWN'],
+      left: [`${travel ? 'TRAVEL' : 'VELOCITY'} ${speed.toFixed(2)}`, `INTEGRITY ${pct(ship.hull, ship.maxHull)}`],
+      right: [`EMITTER ${gunLine}`, ship.barriers > 0 ? `FIELD ${field}` : 'FIELD DOWN'],
       target: target ? [`HARVEST ${target.name.toUpperCase()}`, `${km(range)} KM`] : ['SEEKING'] };
   }
-  return { style, title: ship.name.toUpperCase(),
-    left: [`SPD ${speed.toFixed(2)} km/s`, `HULL ${pct(ship.hull, ship.maxHull)}`, ship.maxBarriers > 0 ? `BARRIER ${pct(ship.barriers, ship.maxBarriers)}` : 'NO BARRIER'],
+  const crew = ship.isNormandy ? ' · SHEPARD / JOKER' : ship.classId === 'normandy_sr2' ? ' · SR-2' : '';
+  return { style, title: ship.name.toUpperCase() + crew,
+    left: [`${travel ? 'TRAVEL' : 'SPD'} ${speed.toFixed(2)} km/s`, `HULL ${pct(ship.hull, ship.maxHull)}`, ship.maxBarriers > 0 ? `BARRIER ${field}` : 'NO BARRIER'],
     right: [`GUN ${gunLine}`, ...(torpedoes.length ? [`TORPEDOES ${rounds}`] : []), ship.rearming ? 'RETURNING TO REARM' : ''].filter(Boolean),
     target: target ? [`TARGET ${target.name.toUpperCase()}`, `RANGE ${km(range)} km`, target.maxBarriers > 0 && target.barriers > 0 ? `BARRIER ${pct(target.barriers, target.maxBarriers)}` : `HULL ${pct(target.hull, target.maxHull)}`] : ['NO TARGET'] };
 }

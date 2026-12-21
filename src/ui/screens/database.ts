@@ -38,10 +38,13 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
     const c = current;
     const eff = applyRulesToShip(c, rules);
     const f = FACTIONS[c.faction];
+    const identity = c.id === 'normandy_sr2' ? ' · UNIQUE CREW ON FIRST SR-2'
+      : isUniqueHull(c.id) ? ' · UNIQUE · MULTIPLE ALLOWED' : '';
     setChildren(bodyPane,
       el('header', { class: 'yard-heading' }, [
         el('h2', { 'aria-live': 'polite' }, c.name),
-        el('div', { class: 'dim mono' }, `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}${isUniqueHull(c.id) ? ' · UNIQUE · MULTIPLE ALLOWED' : ''}`),
+        el('div', { class: 'dim mono', 'data-crew-rule': c.id === 'normandy_sr2' ? 'first' : undefined },
+          `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}${identity}`),
       ]),
       yard.host,
       el('p', {}, [provenanceBadge(c.designProvenance.provenance), ' ', c.designProvenance.value]),

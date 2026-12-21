@@ -133,6 +133,7 @@ function approachControls(input: Setup) {
   showDistance();
   return el('div', { class: 'approach-controls' }, [
     el('label', { class: 'field' }, [distance, slider]), notice, shortcut, options,
+    el('small', { 'data-action': 'travel-help' }, [el('strong', {}, 'Sublight travel'), ' · Out of range, ships can automatically divert barrier power to their drives. Normal recharge resumes when travel ends.']),
     el('small', {}, [el('strong', {}, 'Defence line'), ' · Stations and gun platforms deploy in front. Order Advance to send mobile ships ahead.']),
   ]);
 }
@@ -531,7 +532,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
             ]),
             el('section', { class: 'duel-note flight-note', hidden: !isNormandyFlight() }, [
               el('strong', {}, 'CHARON RELAY · BLACK FLEET'),
-              el('p', {}, 'Break Omaha’s blockade. Keep an ally of another class alive so Joker can steer each SR-2 clear of fatal hits.'),
+              el('p', {}, 'Break Omaha’s blockade. Shepard and Joker fly the first SR-2 to deploy. Keep any ally in the fight, even another SR-2, so Joker can dodge a fatal hit.'),
               el('small', {}, 'Press J or K to follow each allied ship. Hold Shift to cycle through Cerberus instead.'),
             ]),
             el('label', { class: 'field' }, ['Faction roster', el('select', { 'data-action': 'roster-mode', onchange: (e: Event) => {

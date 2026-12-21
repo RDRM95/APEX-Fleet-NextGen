@@ -151,7 +151,11 @@ export function fleetNumbers({ key, classes, read, write, description }: Options
   const empty = el('small', { class: 'number-empty' }, 'No matching classes. Clear the search or switch off In fleet.');
   const rows = classes.map(c => {
     const unique = isUniqueHull(c.id);
-    const note = unique ? el('small', { class: 'unique-note' }, 'Unique · Multiple allowed') : null;
+    const sr2 = c.id === 'normandy_sr2';
+    const note = unique ? el('small', {
+      class: 'unique-note', 'data-unit-rule': c.id,
+      title: sr2 ? 'Only the first SR-2 to deploy carries Shepard and Joker. Additional SR-2s have regular crews and can cover Normandy.' : undefined,
+    }, sr2 ? 'Unique crew on first SR-2 · Multiple allowed' : 'Unique · Multiple allowed') : null;
     const label = el('div', { class: 'number-id' }, [
       portrait(c.id), el('div', {}, [el('strong', {}, c.name), note, el('small', {}, description(c))]),
     ]);
@@ -218,7 +222,7 @@ export function fleetNumbers({ key, classes, read, write, description }: Options
       more.setAttribute('aria-label', 'Add ' + format(by) + ' · ' + c.name);
       row.classList.toggle('in-fleet', n > 0);
     };
-    return { row, field, update, amount, text: (c.name + ' ' + c.role + (unique ? ' unique named' : '')).toLowerCase() };
+    return { row, field, update, amount, text: (c.name + ' ' + c.role + (unique ? ' unique named' : '') + (sr2 ? ' shepard joker' : '')).toLowerCase() };
   });
   function filter() {
     const query = search.value.trim().toLowerCase();
