@@ -1,4 +1,3 @@
-import { isUniqueHull } from '@/simulation/uniqueHulls';
 import { buildCustomBattle, countsForFaction, type CustomBattleInput } from '@/scenarios';
 import type { LocationId } from '@/rendering/locations';
 
@@ -62,30 +61,14 @@ export function armadaBenchmarkConfig() {
   }, 2048, 'strict_lore'));
 }
 
-// Match simulation priority when opening older or hand-built setups. A
-// reservation that is not scheduled does not take a ship from a live fleet.
-export function uniqueAssignments(input: FleetSetup) {
-  const slots = [input.sideA, input.sideB, ...(input.extraA ?? []), ...(input.extraB ?? [])]
-    .map(f => ({ counts: f.counts, label: f.name, time: f.arrivalTime ?? 0, faction: f.faction }));
-  if (input.reinforcementCounts && (input.reinforcementTime ?? 0) > 0)
-    slots.push({ counts: input.reinforcementCounts, label: 'Side B reinforcements', time: input.reinforcementTime!, faction: input.reinforcementFaction ?? input.sideB.faction });
-  const owners = new Map<string, typeof slots[number]>();
-  for (const slot of slots.sort((a, b) => a.time - b.time)) {
-    for (const [id, count] of Object.entries(countsForFaction(slot.counts, slot.faction)))
-      if (count && isUniqueHull(id) && !owners.has(id)) owners.set(id, slot);
-  }
-  return owners;
-}
-
 /** Count individual vessels, including scheduled waves only when enabled.
  * Embarked craft have not deployed, so they do not belong in either number. */
 export function deploymentSummary(input: FleetSetup) {
-  const owners = uniqueAssignments(input);
   const classes = new Set<string>();
   let starting = 0, later = 0;
   const add = (counts: Record<string, number>, faction: FleetSetup['sideA']['faction'], delayed: boolean) => {
     for (const [id, n] of Object.entries(countsForFaction(counts, faction))) {
-      if (!n || (owners.has(id) && owners.get(id)!.counts !== counts)) continue;
+      if (!n) continue;
       classes.add(id);
       if (delayed) later += n;
       else starting += n;

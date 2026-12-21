@@ -21,12 +21,13 @@ describe('custom fleet headcounts', () => {
     expect(deploymentSummary(battle)).toMatchObject({ starting: 8800, later: 7102, total: 15902 });
   });
 
-  it('retains unique ships and undeployed slots, including when rounding down', () => {
+  it('scales named hulls in proportion and retains undeployed slots', () => {
     const counts = { sovereign: 1, reaper_capital: 1, reaper_destroyer: 101, reaper_troop_transport: 0 };
     expect(resizeFleet(counts, 3)).toEqual({ ...counts, reaper_destroyer: 1 });
-    expect(resizeFleet(counts, 1)).toEqual({ ...counts, reaper_capital: 0, reaper_destroyer: 0 });
-    expect(resizeFleet({ sovereign: 1 }, 2)).toBeUndefined();
-    expect(resizeFleet({ normandy_sr2: 1, utah_sr4: 1 }, 1)).toBeUndefined();
+    expect(resizeFleet(counts, 1)).toEqual({ ...counts, sovereign: 0, reaper_capital: 0, reaper_destroyer: 1 });
+    expect(resizeFleet(counts, 206)).toEqual({ ...counts, sovereign: 2, reaper_capital: 2, reaper_destroyer: 202 });
+    expect(resizeFleet({ sovereign: 1 }, 2048)).toEqual({ sovereign: 2048 });
+    expect(resizeFleet({ normandy_sr2: 1, utah_sr4: 1 }, 1)).toEqual({ normandy_sr2: 1, utah_sr4: 0 });
     expect(resizeFleet({}, 200)).toBeUndefined();
   });
 

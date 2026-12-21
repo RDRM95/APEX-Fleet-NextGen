@@ -41,7 +41,7 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
     setChildren(bodyPane,
       el('header', { class: 'yard-heading' }, [
         el('h2', { 'aria-live': 'polite' }, c.name),
-        el('div', { class: 'dim mono' }, `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}${isUniqueHull(c.id) ? ' · UNIQUE · ONE PER BATTLE' : ''}`),
+        el('div', { class: 'dim mono' }, `${f.name.toUpperCase()} · ${c.role.replaceAll('_', ' ').toUpperCase()}${isUniqueHull(c.id) ? ' · UNIQUE · MULTIPLE ALLOWED' : ''}`),
       ]),
       yard.host,
       el('p', {}, [provenanceBadge(c.designProvenance.provenance), ' ', c.designProvenance.value]),
@@ -133,7 +133,7 @@ export function renderDatabase(app: App, preview?: { ship: string; pose: string 
         renderEntry();
       } }, [portrait(c.id),el('span',{},c.name)]);
       nav.append(button);
-      entries.push({ ship: c, button, terms: [c.name, c.id, c.shortName, c.name.replace(/SR-/gi, 'SR'), c.id === 'normandy_sr2' ? 'Shepard Joker hero' : c.id === 'utah_sr4' ? 'Garrus calibrations' : '', c.role, FACTIONS[fid].name, isUniqueHull(c.id) ? 'unique' : ''].join(' ').toLowerCase() });
+      entries.push({ ship: c, button, terms: [c.name, c.id, c.shortName, c.name.replace(/SR-/gi, 'SR'), c.id === 'normandy_sr2' ? 'Shepard Joker hero' : c.id === 'utah_sr4' ? 'Garrus calibrations' : '', c.role, FACTIONS[fid].name, isUniqueHull(c.id) ? 'unique named' : ''].join(' ').toLowerCase() });
     }
   }
   nav.append(empty);

@@ -8,9 +8,9 @@ type Counts = Record<string, number>;
 const total = (counts: Counts) => Object.values(counts).reduce((sum, n) => sum + n, 0);
 const format = (n: number) => n.toLocaleString('en-US');
 
-/** Allocate an exact headcount across the classes already deployed. Reserve
- * unique hulls first. Keep one of each active class when the total permits it,
- * then assign fractional seats by largest remainder with stable ties. */
+/** Allocate an exact headcount across the active classes. Keep one of each
+ * when the total permits it, then assign fractional seats by largest remainder
+ * with stable ties. Named hulls use the same weights as every other class. */
 export function resizeFleet(counts: Counts, target: number): Counts | undefined {
   if (!Number.isSafeInteger(target) || target < 1) return;
   const next = { ...counts };
@@ -19,12 +19,9 @@ export function resizeFleet(counts: Counts, target: number): Counts | undefined 
   for (const [id, n] of Object.entries(counts)) {
     if (!Number.isSafeInteger(n) || n < 0) return;
     if (!n) continue;
-    if (isUniqueHull(id)) {
-      next[id] = 1;
-      remaining--;
-    } else rows.push({ id, n, remainder: 0 });
+    rows.push({ id, n, remainder: 0 });
   }
-  if (remaining < 0 || (!rows.length && remaining > 0)) return;
+  if (!rows.length) return;
   let weight = rows.reduce((sum, row) => sum + row.n, 0);
   if (!Number.isSafeInteger(weight)) return;
   if (remaining < rows.length) {
@@ -66,19 +63,18 @@ interface Options {
   classes: ShipClassDef[];
   read: () => Counts;
   write: (counts: Counts) => void;
-  reserved: (id: string) => string | undefined;
   description: (cls: ShipClassDef) => string;
 }
 
 /** Each roster owns its history, filters and keyboard focus. The parent
- * refreshes prices and unique reservations without remounting these inputs. */
-export function fleetNumbers({ key, classes, read, write, reserved, description }: Options) {
+ * refreshes prices and totals without remounting these inputs. */
+export function fleetNumbers({ key, classes, read, write, description }: Options) {
   const undoStack: Counts[] = [];
   const message = el('small', { role: 'status', class: 'number-notice' });
   let shown: number | undefined;
   const target = el('input', {
     type: 'text', inputMode: 'numeric', 'data-size-target': key, 'aria-label': 'Target fleet size',
-    title: 'Enter the total number of ships for this fleet. Unique ships stay assigned.',
+    title: 'Enter the total number of ships for this fleet.',
     onfocus: () => target.select(),
     oninput: () => {
       message.textContent = '';
@@ -109,7 +105,7 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
     const next = desired && resizeFleet(read(), desired);
     if (!next) {
       message.textContent = !desired ? 'Enter a positive whole number. Use Clear to remove every ship.'
-        : 'Keep assigned unique ships and add a regular class to scale the fleet.';
+        : 'Add at least one ship before resizing this fleet.';
       target.select();
       return;
     }
@@ -120,7 +116,7 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   }
   const apply = el('button', {
     class: 'btn', 'data-size-apply': key, onclick: resize,
-    title: 'Resize the current mix in proportion. Each unique ship keeps one slot.',
+    title: 'Resize the current mix in proportion.',
   }, 'Resize');
   const clear = el('button', {
     class: 'btn', 'data-size-clear': key, title: 'Clear this fleet only',
@@ -129,11 +125,8 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   const undo = el('button', {
     class: 'btn', 'data-size-undo': key, title: 'Undo the last count edit in this fleet',
     onclick: () => {
-      const previous = undoStack.at(-1);
+      const previous = undoStack.pop();
       if (!previous) return;
-      const blocked = Object.keys(previous).find(id => previous[id] && reserved(id));
-      if (blocked) { message.textContent = 'Release the unique ship in ' + reserved(blocked) + ' first.'; return; }
-      undoStack.pop();
       // Retain keys that were absent before the first edit, including fighter slots.
       commit(Object.fromEntries(Object.keys(read()).map(id => [id, previous[id] ?? 0])), false);
     },
@@ -158,27 +151,25 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   const empty = el('small', { class: 'number-empty' }, 'No matching classes. Clear the search or switch off In fleet.');
   const rows = classes.map(c => {
     const unique = isUniqueHull(c.id);
-    const note = el('small', { class: 'unique-note' });
+    const note = unique ? el('small', { class: 'unique-note' }, 'Unique · Multiple allowed') : null;
     const label = el('div', { class: 'number-id' }, [
-      portrait(c.id), el('div', {}, [el('strong', {}, c.name), unique ? note : null, el('small', {}, description(c))]),
+      portrait(c.id), el('div', {}, [el('strong', {}, c.name), note, el('small', {}, description(c))]),
     ]);
     const amount = () => read()[c.id] ?? 0;
-    const max = unique ? 1 : Number.MAX_SAFE_INTEGER;
     const change = (value: number, remember = true) => {
-      if (reserved(c.id)) return;
-      const n = Math.min(max, Math.max(0, Math.floor(value)));
+      const n = Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value)));
       if (n !== amount()) commit({ ...read(), [c.id]: n }, remember);
     };
     const increment = (direction: number, shift: boolean) => {
-      const quantity = unique ? 1 : Number(step.value) * (shift ? 10 : 1);
+      const quantity = Number(step.value) * (shift ? 10 : 1);
       change(amount() + direction * quantity);
       field.value = String(amount());
     };
     let typing = false;
     const field = el('input', {
-      type: 'number', inputMode: 'numeric', min: 0, max: unique ? 1 : undefined,
+      type: 'number', inputMode: 'numeric', min: 0,
       'data-count': key + ':' + c.id, 'aria-label': c.name + ' count',
-      title: unique ? 'One per battle' : 'Page Up or Page Down adjusts by the selected step. Hold Shift for ten steps.',
+      title: 'Page Up or Page Down adjusts by the selected step. Hold Shift for ten steps.',
       onfocus: () => { field.select(); typing = false; },
       oninput: () => {
         if (field.validity.badInput) return;
@@ -218,19 +209,16 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
     const less = adjust(-1), more = adjust(1);
     const row = el('li', {}, [label, el('div', { class: 'number-step' }, [less, field, more])]);
     const update = () => {
-      const owner = reserved(c.id);
       const n = amount();
       if (document.activeElement !== field) field.value = String(n);
-      field.disabled = !!owner;
-      less.disabled = !!owner || n === 0;
-      more.disabled = !!owner || n === max;
-      const by = unique ? 1 : Number(step.value);
+      less.disabled = n === 0;
+      more.disabled = n === Number.MAX_SAFE_INTEGER;
+      const by = Number(step.value);
       less.setAttribute('aria-label', 'Remove ' + format(Math.min(n, by)) + ' · ' + c.name);
       more.setAttribute('aria-label', 'Add ' + format(by) + ' · ' + c.name);
       row.classList.toggle('in-fleet', n > 0);
-      if (unique) note.textContent = owner ? 'Clear in ' + owner + ' to transfer' : 'Unique · One per battle';
     };
-    return { row, field, update, amount, text: (c.name + ' ' + c.role).toLowerCase() };
+    return { row, field, update, amount, text: (c.name + ' ' + c.role + (unique ? ' unique named' : '')).toLowerCase() };
   });
   function filter() {
     const query = search.value.trim().toLowerCase();

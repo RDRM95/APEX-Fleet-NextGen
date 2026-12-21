@@ -5,7 +5,7 @@ import { klendagonDuel, KLENDAGON_BRIEFING } from '@/scenarios/klendagon';
 import { normandyFlight } from '@/scenarios/normandy';
 import { witnessFlight, WITNESS_SEED } from '@/scenarios/witness';
 import { isUniqueHull } from '@/simulation/uniqueHulls';
-import { battleSizes, deploymentSummary, uniqueAssignments, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
+import { battleSizes, deploymentSummary, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
 import { scaleCounts } from '@/core/hardwareProfile';
 import type { App } from '../app';
@@ -230,7 +230,6 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   };
   const hasCrossoverFleet = () => [input.sideA, input.sideB, ...(input.extraA ?? []), ...(input.extraB ?? [])]
     .some(f => isCrossoverFaction(f.faction)) || isCrossoverFaction(input.reinforcementFaction ?? input.sideB.faction);
-  let unique = uniqueAssignments(input);
   const normaliseRoster = () => {
     const rules = currentRules();
     input.rulesId = rules.id;
@@ -244,7 +243,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       const clean: Record<string, number> = {};
       for (const [id, raw] of Object.entries(counts ?? {})) {
         const n = Math.max(0, Math.floor(Number(raw) || 0));
-        if (allowedClass(id, faction)) clean[id] = isUniqueHull(id) ? Math.min(n, 1) : n;
+        if (allowedClass(id, faction)) clean[id] = n;
         else removedHulls += n;
       }
       return clean;
@@ -265,12 +264,6 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       removedHulls += count(input.reinforcementCounts ?? {}); removedFleets++;
       input.reinforcementFaction = input.sideB.faction; input.reinforcementCounts = {}; input.reinforcementTime = 0;
     } else input.reinforcementCounts = cleanCounts(input.reinforcementCounts ?? {}, reinforcementFaction);
-    unique = uniqueAssignments(input);
-    const rosters = [input.sideA, input.sideB, ...(input.extraA ?? []), ...(input.extraB ?? [])].map(f => f.counts);
-    rosters.push(input.reinforcementCounts);
-    for (const [id, owner] of unique) {
-      for (const counts of rosters) if (counts !== owner.counts && counts[id]) counts[id] = 0;
-    }
     if (removedHulls || removedFleets) rosterNotice = `${currentRules().strictLore ? 'Strict lore' : 'Mass Effect roster'} removed ${removedHulls} excluded hull${removedHulls === 1 ? '' : 's'}${removedFleets ? ` from ${removedFleets} crossover fleet${removedFleets === 1 ? '' : 's'}` : ''}. Any empty side needs permitted ships before launch.`;
   };
   const points = (counts: Record<string, number>, faction: CustomFaction) => Object.entries(counts).reduce((a, [id, n]) => a + ((SHIP_CLASS_LIST.find((c) => c.id === id && c.faction === faction)?.pointValue ?? 0) * n), 0);
@@ -405,10 +398,6 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     const editor = fleetNumbers({
       key, classes, read,
       write: next => { assign(next); syncCounts(); },
-      reserved: id => {
-        const owner = unique.get(id);
-        return owner && owner.counts !== read() ? owner.label || 'the other fleet' : undefined;
-      },
       description: c => c.role === 'fighter' ? 'Deployed with fleet'
         : `${power(c.pointValue)} each · ${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? 'AU' : 'simulation'} estimate`,
     });
