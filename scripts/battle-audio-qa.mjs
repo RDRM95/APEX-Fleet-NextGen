@@ -9,7 +9,14 @@ import { chromium } from '@playwright/test';
 import { build } from 'esbuild';
 
 const bundle = await build({
-  entryPoints: ['src/audio/engine.ts'], target: 'es2022', platform: 'browser',
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: `export { AudioEngine } from './src/audio/engine';
+      export { BattleAcoustics } from './src/audio/battle';
+      export { KM } from './src/rendering/geometry';
+      export { PerspectiveCamera } from 'three';`,
+  },
+  target: 'es2022', platform: 'browser',
   bundle: true, write: false, format: 'iife', globalName: 'battleAudio',
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
@@ -64,6 +71,60 @@ try {
         result.rightLeadDB = +dB(rms(right, 0.32, 0.46) / rms(left, 0.32, 0.46)).toFixed(2);
       }
     }
+    // Exercise the same selector, camera conversion, Web Audio clocks and
+    // stereo output as a live battle. Keep music off so it cannot hide gaps.
+    const { KM, PerspectiveCamera, BattleAcoustics, AudioEngine } = window.battleAudio;
+    const path = [8, 24, 42, 64, 100, 160, 260, 440, 820, 1400, 3000, 140, 40, 8];
+    for (const mode of ['free', 'stream', 'volley']) {
+      let seed = 371;
+      Math.random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+      const context = new OfflineAudioContext(2, 6 * sr, sr);
+      window.AudioContext = function () { return context; };
+      const engine = new AudioEngine();
+      engine.settings.music = 0;
+      engine.init();
+      const camera = new PerspectiveCamera(), mix = new BattleAcoustics(engine, camera);
+      const ship = {
+        id: 'emitter', alive: true, pos: { x: 0, y: 0, z: 0 },
+        weapons: [{ def: { id: 'reaper_capital_beam', beamDuration: 2.8 }, beamRemaining: 2.8 }],
+      };
+      let render;
+      for (let i = 0; i < 60; i++) {
+        const distance = mode === 'stream' ? (i < 17 ? 75 : -2)
+          : mode === 'free' ? path[Math.floor(i / 4)] ?? 8 : 0;
+        camera.position.x = distance * KM;
+        camera.updateMatrixWorld();
+        ship.weapons[0].beamRemaining = i < 56 ? 2.8 - i * .05 : 0;
+        if (mode === 'stream' && i === 0) mix.reaperStream(ship, 0, false);
+        if (i < 56 && i % 4 === 0) {
+          if (mode === 'free') mix.impact(ship.pos, 300, 150, false);
+          if (mode === 'volley') {
+            mix.emit('ma_large', { x: 340, y: 0, z: 0 }, 1);
+            for (let j = 1; j <= 400; j++) mix.emit('ma_large', { x: -1 - .02 * j, y: 0, z: 0 }, 1);
+          }
+        }
+        mix.flush(1, null);
+        engine.setScene({ seat: 'none', thrust: .7, alert: 0 }, .05);
+        const paused = context.suspend((i + 1) * .05);
+        if (i === 0) render = context.startRendering();
+        else await context.resume();
+        await paused;
+      }
+      await context.resume();
+      const buffer = await render;
+      const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+      const balance = (a, b) => +dB(rms(left, a, b) / rms(right, a, b)).toFixed(2);
+      let peak = 0;
+      for (let i = 0; i < buffer.length; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+      results[mode] = {
+        peakDBFS: +dB(peak).toFixed(2),
+        voices: [...engine.played.values()].reduce((a, b) => a + b, 0),
+        tailDBFS: +dB(rms(left, 5.8, 5.99)).toFixed(2),
+        leftLeadDB: balance(.22, .78),
+        rightLeadDB: -balance(1.06, 1.78),
+        ...(mode === 'free' && { farDBFS: +dB(rms(left, 2.02, 2.18)).toFixed(2) }),
+      };
+    }
     return results;
   });
   console.table(renders);
@@ -75,6 +136,12 @@ try {
       assert.equal(result.peakDBFS, -120);
     } else assert.ok(result.peakDBFS > -48, cue + ' was inaudible');
   }
+  assert.equal(renders.free.voices, 28);
+  assert.ok(renders.free.farDBFS > -70 && renders.free.farDBFS < -45);
+  assert.equal(renders.stream.voices, 1);
+  assert.ok(renders.stream.leftLeadDB > 6 && renders.stream.rightLeadDB > 6);
+  assert.equal(renders.volley.voices, 14);
+  assert.ok(renders.volley.leftLeadDB > 6);
   assert.equal(renders.penetration.voices, 3);
   assert.ok(renders.hull_rupture.peakDBFS > renders.impact_hull.peakDBFS);
   assert.equal(renders.aboard.peakDBFS, renders.deck_strike.peakDBFS);
