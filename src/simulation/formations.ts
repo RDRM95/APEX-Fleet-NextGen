@@ -116,17 +116,64 @@ function layoutNoise(seed: number, index: number, salt: number): number {
 /** Different groups may use a local tactical screen or assault wedge, while
  * the overall fleet still respects its ordered line, column or broad wedge.
  * Chosen at deployment only; no artificial random movement during combat. */
-function localFormation(formation: FormationType, seed: number, index: number): FormationType {
+function localFormation(formation: Exclude<FormationType, 'capital_column'>, seed: number, index: number): FormationType {
   const roll = layoutNoise(seed, index, 17);
   switch (formation) {
     case 'line_abreast': return roll < 0.43 ? 'line_abreast' : roll < 0.68 ? 'defensive_screen' : roll < 0.87 ? 'strike_wedge' : 'fighter_screen';
     case 'strike_wedge': return roll < 0.55 ? 'strike_wedge' : roll < 0.78 ? 'line_abreast' : 'defensive_screen';
     case 'defensive_screen': return roll < 0.61 ? 'defensive_screen' : roll < 0.85 ? 'line_abreast' : 'fighter_screen';
     case 'fighter_screen': return roll < 0.60 ? 'fighter_screen' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
-    case 'capital_column': return roll < 0.82 ? 'capital_column' : 'line_abreast';
     case 'pincer': case 'carrier_shell': case 'echelon': return formation;
     case 'dispersed': return roll < 0.6 ? 'dispersed' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
   }
+}
+
+/** Parallel files in a tall, narrow column. The old three files of whole
+ * battlegroups multiplied the biggest ship's clearance by every rank, even
+ * escort-only ranks. Here each role has its own files, and each rank uses
+ * its own hull pitch. The longest capitals lead instead of starting hundreds
+ * of kilometres aft just because they were added last in the builder. */
+function columnSlots(members: SlotShip[][], reapers: boolean, seed: number): Map<string, Vec3> {
+  const slots = new Map<string, Vec3>();
+  let wing = 0;
+  for (const [role, ships] of members.entries()) {
+    if (!ships.length) continue;
+    ships.sort((a, b) => b.lengthKm - a.lengthKm);
+    // A column roughly four times as deep as it is wide. Grow in altitude
+    // as well as width so depth scales with the cube root of ship count.
+    const files = Math.ceil(Math.cbrt(ships.length * ships.length / 16));
+    const width = Math.ceil(Math.sqrt(files));
+    const minimum = [3.2, 2.2, 1.6, .6][role];
+    const pitch = (ship: SlotShip) => Math.max(minimum, ship.lengthKm * 1.6 / SLOT_SCALE);
+    let z = role * 2;
+    let last = 0;
+    for (let i = 0; i < ships.length;) {
+      const step = pitch(ships[i]);
+      // A much larger flagship gets a short rank of its own. Do not spread
+      // ordinary dreadnoughts over the clearance of a single supercapital.
+      let n = 1;
+      while (n < files && i + n < ships.length && pitch(ships[i + n]) >= step * .8) n++;
+      if (last) z -= (last + step) / 2;
+      const across = Math.min(n, width);
+      const high = Math.ceil(n / across);
+      for (let j = 0; j < n; j++) {
+        const row = Math.floor(j / across);
+        const col = j % across;
+        const stagger = ((row + col) % 2) * .22;
+        const noise = reapers ? 0 : layoutNoise(seed, i + j, 67 + role) - .5;
+        const x = wing ? ((i + j) % 2 ? 1 : -1) * (wing + (Math.floor(col / 2) + .5) * step)
+          : (col - (Math.min(across, n - row * across) - 1) / 2) * step;
+        slots.set(ships[i + j].id, v3(x + noise * step * .12, (row - (high - 1) / 2) * step,
+          z - (stagger + noise * .18) * step));
+      }
+      last = step;
+      i += n;
+    }
+    // Leave escort corridors to port and starboard of the typical rank.
+    // SlotClearance handles the occasional projecting bow at the front.
+    wing += pitch(ships[ships.length >> 1]) * Math.ceil(width / 2);
+  }
+  return centreAltitude(slots);
 }
 
 /** Organics should not resolve into identical rows of cloned battle groups.
@@ -138,13 +185,15 @@ function localFormation(formation: FormationType, seed: number, index: number): 
 function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: number): Map<string, Vec3> {
   const members: SlotShip[][] = [[], [], [], []];
   for (const ship of ships) members[tier(ship.role)].push(ship);
-  const limits = [4, 6, 8, 12];
-  const count = Math.max(...members.map((group, i) => Math.ceil(group.length / limits[i])));
-  const groups: SlotShip[][] = Array.from({ length: count }, () => []);
   const reapers = members[0].every(s => s.role === 'reaper_capital')
     && members[1].every(s => s.role === 'reaper_destroyer')
     && members[2].length === 0 && members[0].length + members[1].length > 0;
 
+  if (formation === 'capital_column') return columnSlots(members, reapers, seed);
+
+  const limits = [4, 6, 8, 12];
+  const count = Math.max(...members.map((group, i) => Math.ceil(group.length / limits[i])));
+  const groups: SlotShip[][] = Array.from({ length: count }, () => []);
   members.forEach((roleShips, role) => {
     if (reapers) {
       roleShips.forEach((ship, i) => groups[i % count].push(ship));
@@ -214,12 +263,6 @@ function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: n
       case 'defensive_screen': z -= wing * wing * lateralStride * 0.09; break;
       case 'fighter_screen': z -= Math.abs(x) * 0.12; break;
       case 'line_abreast': z -= wing * wing * lateralStride * 0.035; break;
-      case 'capital_column': {
-        const columns = Math.min(3, Math.ceil(Math.sqrt(count)));
-        x = spreadIndex(index % columns) * lateralStride * 0.8;
-        z = -Math.floor(index / columns) * rearStride;
-        break;
-      }
       case 'dispersed': {
         const radius = Math.sqrt(index) * lateralStride * 0.74;
         x = Math.cos(phase) * radius * 1.25;
@@ -233,12 +276,10 @@ function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: n
     } else {
       // Independent salients, reserve pockets and changing frontage make the
       // *whole fleet* asymmetric in free-camera zoom, not just the hull spacing.
-      // Preserve the strategic order: columns remain deep, lines remain wide.
-      const isColumn = formation === 'capital_column';
       const flank = layoutNoise(seed, index, 1) - 0.5;
       const advance = layoutNoise(seed, index, 2) - 0.5;
-      x += flank * lateralStride * (isColumn ? 0.14 : 0.74);
-      z += advance * rearStride * (isColumn ? 0.30 : 0.88);
+      x += flank * lateralStride * 0.74;
+      z += advance * rearStride * 0.88;
       // Some battlegroups temporarily form reserves or forward assault salients.
       const commitment = layoutNoise(seed, index, 3);
       if (commitment < 0.19) z -= rearStride * 0.28;
@@ -273,6 +314,10 @@ function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: n
       ));
     });
   });
+  return centreAltitude(slots);
+}
+
+function centreAltitude(slots: Map<string, Vec3>): Map<string, Vec3> {
   // The bands are measured from the fleet's own level: on average its hulls stand where its anchor is, so a fleet
   // ordered to an altitude lane is centred on that lane.
   let meanY = 0;
