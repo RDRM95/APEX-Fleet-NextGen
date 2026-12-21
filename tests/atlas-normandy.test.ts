@@ -42,7 +42,7 @@ describe('Normandy flight', () => {
     // Keep the scripted test isolated from all the other batteries and fighter launches.
     for (const ship of sim.ships) { ship.weapons=[]; ship.hangar=undefined; }
     const strike=()=>{
-      sim.projectiles.push({id:300+sim.tick,shooterId:foe.id,side:'B',weapon,pos:addScaled(hero.pos,v3(1,0,0),-1),
+      sim.projectiles.push({id:300+sim.tick,shooterId:foe.id,side:'B',weapon,prevPos:addScaled(hero.pos,v3(1,0,0),-1),pos:addScaled(hero.pos,v3(1,0,0),-1),
         vel:v3(40,0,0),ttl:1,intendedTargetId:hero.id});
       sim.step();
     };

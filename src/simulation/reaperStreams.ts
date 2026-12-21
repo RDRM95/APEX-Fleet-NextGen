@@ -1,3 +1,4 @@
+import { streamWeights } from '@/core/streamProfile';
 import { addScaled, clone, copy, cross, distance, interceptPoint, lengthSq, normalize, scale, set, sub, v3, type Vec3 } from '@/core/vec3';
 import { inWeaponArc, weaponWorldOffset } from './fireControl';
 import { glanceMultiplier, impactPattern, segmentSphere } from './impactGeometry';
@@ -11,6 +12,10 @@ export interface ReaperStreamView {
   shooterId: string;
   targetId: string;
   weaponIndex: number;
+  /** Seconds since first emission, including the detached tail. */
+  age: number;
+  /** Distance already travelled by the last material at the inlet. */
+  offset: number;
   start: Vec3;
   end: Vec3;
   prevStart: Vec3;
@@ -24,6 +29,9 @@ export interface ReaperStreamView {
 }
 
 interface Packet { pos: Vec3; axis: Vec3; left: number; seconds: number }
+// The three standard profiles are shared between every hull. Restored partial
+// discharges use their own remaining interval, without growing this cache.
+const profiles = new Map<number, Float64Array>();
 type Strike = (source: ShipState, victim: ShipState, weapon: WeaponState, dose: number, point: Vec3, from: Vec3) => DamageOutcome;
 
 /**
@@ -43,6 +51,8 @@ export class ReaperDischarge {
   private readonly axis: Vec3;
   private readonly duration: number;
   private elapsed = 0;
+  private frame = 0;
+  private weights?: Float64Array;
   private scored = false;
   private readonly packets: Packet[] = [];
   private readonly free: Packet[] = [];
@@ -67,7 +77,7 @@ export class ReaperDischarge {
     this.traverse = addScaled(target.vel, sweep, (2 * reach) / this.duration);
     this.axis = normalize(sub(this.initial, origin));
     this.view = {
-      shooterId: shooter.id, targetId: target.id, weaponIndex: mount.index, hit: false, detached: false,
+      shooterId: shooter.id, targetId: target.id, weaponIndex: mount.index, hit: false, detached: false, age: 0, offset: 0,
       barrierDamage: 0, hullDamage: 0, barriersCollapsed: false,
       start: clone(origin), end: clone(origin), prevStart: clone(origin), prevEnd: clone(origin),
     };
@@ -91,10 +101,16 @@ export class ReaperDischarge {
     copy(packet.pos, origin);
     copy(packet.axis, this.axis);
     packet.left = mount.def.range;
-    packet.seconds = Math.min(remaining, dt);
+    if (!this.weights) {
+      const cacheable = this.duration === mount.def.beamDuration && dt === .05;
+      const key = this.duration;
+      this.weights = (cacheable && profiles.get(key)) || streamWeights(this.duration, dt);
+      if (cacheable) profiles.set(key, this.weights);
+    }
+    packet.seconds = this.weights[this.frame++];
     this.packets.push(packet);
     mount.beamRemaining = remaining;
-    this.elapsed += packet.seconds;
+    this.elapsed += Math.min(remaining, dt);
     return true;
   }
 
@@ -126,6 +142,8 @@ export class ReaperDischarge {
       mount.beamGlance = undefined;
     }
     if (!packets.length) return false;
+    view.age += dt;
+    view.offset = mount.def.range - packets[packets.length - 1].left;
     copy(view.prevStart, view.start);
     copy(view.prevEnd, view.end);
     copy(view.start, packets[packets.length - 1].pos);

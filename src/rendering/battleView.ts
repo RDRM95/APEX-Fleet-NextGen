@@ -3,6 +3,8 @@ import { Rng } from '@/core/rng';
 import { cinematicWing, planShot, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
+import { StreamRunout } from './streamRunout';
+import { streamPressure } from '@/core/streamProfile';
 import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
@@ -174,6 +176,7 @@ export class BattleView {
   private arrivals?: ConvergenceArrival;
   private klendagon?: KlendagonEffect;
   private readonly molten = new MoltenStreams();
+  private readonly outflow = new StreamRunout();
   private readonly breaches = new BreachEffects();
   private readonly streamStart = new THREE.Vector3();
   private readonly streamEnd = new THREE.Vector3();
@@ -212,7 +215,7 @@ export class BattleView {
   private cineShot = 0;
   private projectileTrack?: { id: number };
   private readonly activeBeams = new ActiveBeamIndex();
-  private readonly beamDraw: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[] = [];
+  private readonly beamDraw: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; miss?: boolean }[] = [];
   private nextBeamShieldAt = new Map<string, number>();
   private nextBeamWoundAt = new Map<string, number>();
   /** Blasts of the last moments (render units): a hull that dies inside one was shattered by it. */
@@ -358,6 +361,7 @@ export class BattleView {
     this.eventQueue.length = 0;
     this.activeBeams.clear();
     this.beamDraw.length = 0;
+    this.outflow.clear();
     this.nextBeamShieldAt.clear();
     this.nextBeamWoundAt.clear();
     this.blasts = [];
@@ -810,6 +814,13 @@ export class BattleView {
       // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
       // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
       const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
+      beam.miss = !w.beamHit;
+      if (beam.miss) {
+        // Keep travelling down the original miss line, without adding
+        // another hit test or a phantom impact at the target's distance.
+        const length = Math.max(end.distanceTo(start) * 1.8, w.def.range * KM * 1.6);
+        end.sub(start).setLength(length).add(start);
+      }
       beam.start = start;
       beam.kind = kind;
       beam.intensity = own ? intensity * OWN_BEAM_IN_SIGHT : intensity;
@@ -928,11 +939,15 @@ export class BattleView {
   private drawStreams(alpha: number): void {
     const { sim, molten, streamStart: start, streamEnd: end } = this;
     const streams = sim.streams;
-    molten.begin(streams?.length ?? 0, sim.time - (1 - alpha) * SIM_DT, !!this.settings.reducedFlash);
+    const lag = (1 - alpha) * SIM_DT, now = sim.time - lag;
+    molten.begin((streams?.length ?? 0) + this.outflow.begin(now), now, !!this.settings.reducedFlash);
     if (streams) for (const pulse of streams) {
       const ship = sim.getShip(pulse.shooterId);
       const weapon = ship?.weapons[pulse.weaponIndex];
       if (!ship || !weapon) continue;
+      const age = Math.max(0, pulse.age - lag), speed = weapon.def.projectileSpeed * KM;
+      const duration = weapon.def.beamDuration ?? 2.8, range = weapon.def.range * KM;
+      const offset = Math.max(0, pulse.offset * KM - lag * speed);
       const from = pulse.prevStart, at = pulse.start, last = pulse.prevEnd, tip = pulse.end;
       const visual = !pulse.detached && ship.alive ? this.visuals.get(ship.id) : undefined;
       if (visual?.built.group.visible && visual.built.muzzle) {
@@ -949,7 +964,8 @@ export class BattleView {
       const target = pulse.hit ? sim.getShip(pulse.targetId) : undefined;
       if (target && !target.escaped) {
         const victim = this.visuals.get(target.id);
-        const amount = weapon.def.damage * .22;
+        const contactAge = Math.max(0, age - (offset + start.distanceTo(end)) / speed);
+        const amount = weapon.def.damage * .22 * (.38 + 1.53 * streamPressure(contactAge,duration));
         if (pulse.barrierDamage > 0 && !pulse.barriersCollapsed && pulse.hullDamage <= 0) {
           const field = this.fieldSource(target, victim);
           if (field && sim.time >= (this.nextBeamShieldAt.get(target.id) ?? 0)) {
@@ -971,8 +987,11 @@ export class BattleView {
       }
       const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
       const width = ship.classId === 'reaper_ascendant' ? 1.75 : ship.role === 'reaper_capital' ? .92 : .39;
-      molten.add(start, end, own ? width * OWN_BEAM_IN_SIGHT : width, pulse.detached, pulse.hit);
+      const size = own ? width * OWN_BEAM_IN_SIGHT : width;
+      if (!pulse.hit) this.outflow.extend(weapon, start, end, size, age, speed, duration, range, offset);
+      molten.add(start, end, size, pulse.detached, pulse.hit, age, speed, duration, range, offset);
     }
+    this.outflow.finish(molten);
     molten.end();
   }
 
@@ -1832,6 +1851,7 @@ export class BattleView {
     this.effects.dispose();
     this.activeBeams.clear();
     this.beamDraw.length = 0;
+    this.outflow.clear();
     for (const material of this.plumeMaterials.values()) material.dispose();
     this.plumeMaterials.clear();
     this.endPrewarm(false);
