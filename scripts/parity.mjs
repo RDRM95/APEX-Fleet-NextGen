@@ -41,6 +41,7 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  ['e2e/clean-interface.spec.ts', '8bca5e6b350bcee224cdf91441832abbd46468486f3b098071259ba36b22b185'],
   ['src/simulation/motion.ts', 'cff5685817bbb835b1bb8986fcd5bc1554e224936bab5f072f4227880b1ac498'],
   ['src/rendering/ships/cerberus.ts', 'f7aab9ddedbc7b5fb62b19f1a57929bd56f5a62e715927c66655c069edc41d1e'],
   ['src/rendering/ships/alliance.ts', '56b2ff4c232a5f50ef869abec78e7d3d1e170e68d957a224f150eb19ab2b4d95'],
