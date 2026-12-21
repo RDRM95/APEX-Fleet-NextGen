@@ -245,12 +245,12 @@ export class ConvergenceArrival {
       const ship = i === 0 ? leader : arrivals[Math.floor((i-1) * (arrivals.length-1) / (count-1))];
       const chosen = i && ship === leader ? arrivals[arrivals.length - 1] : ship;
       const phase = (i * .61803398875) % 1;
-      const lane = mark(chosen, event.t + phase*.58, phase * Math.PI * 2, travel);
+      const lane = mark(chosen, event.t + phase * (jump ? .045 : .58), phase * Math.PI * 2, travel);
       lane.reach = Math.max(lane.size * 4, Math.min(radius * 1.6, lane.size * 15)) * (.84 + phase*.36);
       trails.push(lane);
     }
     if (this.waves.length >= MAX_WAVES) this.waves.shift();
-    this.waves.push({ id, front, trails, colours: COLOURS[leader.faction] ?? COLOURS.alliance });
+    this.waves.push({ id, front, trails, colours: jump ? COLOURS.alliance : COLOURS[leader.faction] ?? COLOURS.alliance });
     this.dirty = true;
     if (!direct) return;
     const wing = cinematicWing(arrivals, leader.id);

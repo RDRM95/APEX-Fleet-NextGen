@@ -13,6 +13,7 @@ import { CONVERGENCE, EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } fro
 import { KlendagonEffect } from './klendagonEffect';
 import { coalitionWing, ConvergenceArrival } from './convergenceArrival';
 import { frameJump, type Jump } from './arrivalCamera';
+import { FtlTransit } from './ftlTransit';
 import { EffectsSystem, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { battleLocation } from './locations';
@@ -174,6 +175,7 @@ export class BattleView {
   readonly rig: CameraRig;
   readonly effects = new EffectsSystem();
   private arrivals?: ConvergenceArrival;
+  private transit?: FtlTransit;
   private klendagon?: KlendagonEffect;
   private readonly molten = new MoltenStreams();
   private readonly outflow = new StreamRunout();
@@ -354,8 +356,11 @@ export class BattleView {
     this.effects.clear();
     this.breaches.clear();
     this.arrivals?.dispose();
+    this.transit?.dispose();
     this.klendagon?.dispose();
     this.arrivals = undefined;
+    this.transit = sim.config.ftlTransit ? new FtlTransit(this.settings.quality, !!this.bloom) : undefined;
+    if (this.transit) this.scene.add(this.transit.group);
     this.klendagon = undefined;
     this.rosterSeen = 0;
     this.eventQueue.length = 0;
@@ -596,6 +601,11 @@ export class BattleView {
       }
     }
     if (this.cine.arrivalAt === undefined) this.cine.age += dt;
+    if (this.transit) {
+      const tracked = this.rig.mode === 'gunnery' ? this.gunneryLockedShipId ?? this.followId :
+        this.followId ?? this.selectedIds.values().next().value;
+      this.transit.update(this.sim, this.rig, alpha, tracked, this.settings.reducedFlash ? REDUCED_FLASH : 1);
+    }
     this.updateCamera(dt);
     this.warmDamageShaders();
     const sim = this.sim;
@@ -1296,7 +1306,7 @@ export class BattleView {
       switch (e.type) {
         case 'ftl_arrival':
         case 'reinforcement_arrival': {
-          if (e.type === 'ftl_arrival') (jumps ??= []).push(e);
+          if (e.type === 'ftl_arrival' && !this.transit?.traversed(e.fleetId)) (jumps ??= []).push(e);
           // Snapshots have already populated the mirror by the time its arrival event reaches this queue.
           if (!this.arrivals) {
             this.arrivals = new ConvergenceArrival(this.settings.quality, !!this.bloom);
@@ -1845,6 +1855,7 @@ export class BattleView {
     this.bloom?.dispose();
     this.interior?.dispose();
     this.arrivals?.dispose();
+    this.transit?.dispose();
     this.klendagon?.dispose();
     this.breaches.dispose();
     this.molten.dispose();
