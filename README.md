@@ -2,7 +2,7 @@
 
 **Atlas** is a ship overhaul built on [Convergence Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/62e77b768de9783358755e110c4484f3d6a2386a). Play the same defence of Earth or inspect individual ships under four lighting setups. In the Shipyard, a Reaper can unfold its limbs, curl its claws and open its shutters while you orbit the hull.
 
-[**Shipyard comparisons**](docs/atlas/README.md) · [**110-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
+[**Shipyard comparisons**](docs/atlas/README.md) · [**113-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
 ## Play on Windows
 
@@ -16,6 +16,12 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 **Which edition is running?** The Atlas player opens on port `5194` and shows the build number under the logo. The Convergence launcher opens on `5192`. If you have both, use the launcher inside `APEX-Fleet-NextGen-atlas-live`.
 
 **Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
+
+## Normandy flight
+
+Choose **Fleet builder → Normandy flight** to fly four generations of Alliance ships at Charon. Try **Pincer wings**, **Carrier shell** or **Stepped echelon** and switch the formation sketch between plan and aft views. Enter a fleet total and choose **Resize** to scale the current mix.
+
+[Shipyard gallery, sound comparison and play guide](docs/atlas/flight/README.md) · [Reference research prompt](docs/atlas/REFERENCE_SCOUT.md)
 
 ## Sovereign and Project Klendagon
 
@@ -86,7 +92,7 @@ The [Atlas source](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atl
 
 ## Deploy 2,048 ships per side
 
-**Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch** fields 4,096 individual vessels. For an immediate firefight, set the starting distance to 24 km. Choose **1,024 vs 1,024** or **128 vs 128** for lighter settings. The 108 Shipyard entries count different classes. You can keep editing the numbers.
+**Fleet builder → Strict Lore → 2,048 vs 2,048 → Launch** fields 4,096 individual vessels. For an immediate firefight, set the starting distance to 24 km. Choose **1,024 vs 1,024** or **128 vs 128** for lighter settings. The 113 Shipyard entries count different classes. You can keep editing the numbers.
 
 **Measure your PC** with **Settings → Benchmark → Armada (4,096 ships)**. It spends a minute at 1× in a 24 km engagement with your current graphics and simulation thread. Keep the tab in front. Check both the simulation rate and frame rate. The [Armada measurements](docs/armada/pace/README.md) explain how to read them.
 

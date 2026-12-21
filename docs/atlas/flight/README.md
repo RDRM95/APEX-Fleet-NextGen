@@ -1,0 +1,60 @@
+# Normandy flight at Charon
+
+Choose **Fleet builder → Normandy flight**. Set **Battle seed** to **52** and launch. Four generations of Alliance ships engage seven Cerberus ships, including the Black Fleet Omaha, at 54 km. The opening is repeatable. Orders and piloting can change the outcome.
+
+![In-engine Shipyard views of Normandy SR-2, Normandy SR-3 and Utah SR-4](lineage.webp)
+
+Each row is framed independently. Open **Shipyard**, search by registration and choose **Expand** for an orbit view. These local links work while the Atlas launcher is running.
+
+| Ship | Length | What to try |
+|---|---:|---|
+| [SSV Normandy SR-2](http://127.0.0.1:5194/?profile=local-gpu&ship=normandy_sr2&expand=1) | 216 m | Follow the ship in a heavy engagement. Joker jinks and can save a nearly destroyed hull. Manual helm retains control. |
+| [SSV Normandy SR-3](http://127.0.0.1:5194/?profile=local-gpu&ship=normandy_sr3&expand=1) | 640 m | Try a flanking pass with the APEX command cruiser. Compare its split nacelles and upper armour to the SR-2. |
+| [SSV Utah SR-4](http://127.0.0.1:5194/?profile=local-gpu&ship=utah_sr4&expand=1) | 1,040 m | Hold one target for six simulation seconds. Garrus progressively improves the main battery’s hit chance by up to 12% relative, capped at 98% before coordination modifiers. Changing target resets the bonus. |
+
+The SR-1 slot uses a class with a generated ship name. The three later hulls are unique across both teams, including scheduled arrivals. The repeatable Normandy-class Thanix frigate remains available. The SR-3 and Utah are original APEX designs. Their dimensions are alternate-timeline choices. All three share the same maximum speed, acceleration and turn rate. Utah also matches the SR-2’s signature and countermeasures.
+
+Only Shepard’s SR-2 has plot armour. Any other living, deployed friendly ship or fighter counts, including a fixed defence. Ships that have escaped, unlaunched fighters and pending reinforcements do not count. Barriers can collapse and hull damage can leave a single point. Losing the last ally removes protection immediately. An arriving ally can restore cover if Normandy is still alive. Nothing resurrects a destroyed ship.
+
+## Watch a Reaper discharge
+
+Use **Fleet builder**, put an Alliance dreadnought opposite a Reaper capital, set **24 km** and launch. Use **Shift+J** to change sides and slow the battle to **0.25×** to follow the moving front. Turn on battle audio outside vacuum mode and listen at normal speed.
+
+[Listen to the sound comparison](reaper-comparison.wav) with the previous version first and the revised one at 4.4 seconds. This recording uses the game’s synthesizer in a Chromium offline audio context.
+
+![Molten front contacting a hull in a controlled battle](surge.webp)
+![Same discharge late in its cycle](decay.webp)
+
+A capital’s first crest peaks at 0.10 seconds. Subsequent crests follow every 0.55 seconds, losing pressure until the tail breaks up. These are simulator timings. A full uninterrupted burst carries the same raw damage budget as before. Timing can change the result when a ship crosses the stream or a barrier fails partway through. A miss continues visually to twice normal range, with no extra collision checks beyond normal reach. Other missed beams taper into space without an impact flash.
+
+The Reaper stream uses six triangles per visible instance in a shared draw. Mass accelerator rounds carry a short wake, a bright leading point and a blue-violet fringe. The trail study used the original Space Combat frame in the supplied atlas (MEIMG-007). The standard lighting, reduced flash and distance settings still apply.
+
+## Charon, the Citadel and Earth
+
+In **Star map**, select **Charon Relay / Pluto** and switch to **Relay core**. Inspect the counter-rotating rings, then switch to Pluto. At **The Citadel, Serpent Nebula**, inspect the five wards and move to the Presidium.
+
+| Charon | Citadel |
+|---|---|
+| ![Charon relay](relay.webp) | ![Citadel wards](citadel.webp) |
+
+![Presidium close-up](presidium.webp)
+
+![Earth at the terminator](earth.webp)
+
+Earth and Luna use the project’s existing [map sources](../../orbital/globes.md). Atmospheric lighting, terrain relief, cloud shadows and synthetic city lights depend on the world and quality setting. Fictional geography is an interpretation. [View the orbital comparisons](worlds.webp).
+
+## Shipyard inspection
+
+![Sovereign, Harbinger and Destroyer from ahead and below](reapers.webp)
+
+Compare Sovereign’s layered cheeks and recessed emitter to Harbinger’s four upper optics. Inspect a folded limb from the side to see the metal bearings, then change pose to check clearances.
+
+| Gallery | Reference and checks |
+|---|---|
+| [Alliance](alliance.webp) | MEIMG-002, 003, 014 and 078. Check engine openings, frigate fins and York and Kilimanjaro stern decks. |
+| [Cerberus](cerberus.webp) | REF-009 through 013. Check the forked Omaha hull, swept frigate cowls and bridge supports. The Normandy replicas informed details only. |
+| [Geth](geth.webp) | MEIMG-045 through 052 and 306. Follow the optical runs on the curved hull. The lighter ships are original interpretations. |
+| [Hierarchy](turian.webp) | MEIMG-079 and REF-041 show the same replica. Check wing markings and armour seating on the cruiser, dreadnought, Imperator and Praetor. |
+| [Full roster](../roster.md) | Visible triangles and catalogue lengths for all 113 classes, measured against Convergence Build 8. |
+
+The images here are simulator renders. The artist checklist is in [Reference scout](../REFERENCE_SCOUT.md). It separates game frames, replicas, community interpretations and APEX originals.

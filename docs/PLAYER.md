@@ -33,6 +33,16 @@ For a custom engagement, open **Fleet builder → Convergence AU · vs Reapers**
 
 ## Custom battles
 
+### Normandy flight
+
+Choose **Normandy flight** and set the seed to **52** for an eleven-ship interception at Charon. Search **Shipyard** for **SR-2**, **SR-3** or **Utah** to inspect each unique ship. [See the ships and hear the new Reaper discharge](atlas/flight/README.md).
+
+### Size and arrange a fleet
+
+Enter a total in the fleet card and press **Enter** or **Resize**. You can paste **5,694**. Resizing keeps assigned unique ships and scales the repeatable classes already present. Use **Undo** to reverse a count edit. Search by name or role, choose **In fleet** to show assigned classes and set a step of **1**, **10**, **100** or **1,000**. **Shift** multiplies the step by ten. Unique ships remain limited to one.
+
+Select **Pincer wings** for two flanks, **Carrier shell** for escorts at two heights or **Stepped echelon** for a sloping line. Click the preview to switch between **Plan** and **Aft view**. Set **Close**, **Standard** or **Wide** spacing. Formation and spacing also appear in live orders. The preview shows the ordered layout before opening manoeuvres and collision clearance.
+
 ### Try the new ships
 
 Choose **Klendagon vs Sovereign · AU**, set seed **52** and launch to see the 94 km encounter. The prototype has three charges and a 90 second recharge. It takes at least eight seconds to release the first shot. In Shipyard, search **Sovereign** for the unique ship or **reaper_capital** for the standard capital.

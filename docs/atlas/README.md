@@ -1,6 +1,8 @@
 # Atlas shipyard
 
-[Download the Windows build](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) · [Play and update](../PLAYER.md) · [All 108 classes](roster.md) · [Silhouette audit](../orbital/fleet-audit.md)
+[Normandy flight, landmarks and the Reaper sound comparison](flight/README.md) · [Reference research prompt](REFERENCE_SCOUT.md)
+
+[Download the Windows build](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) · [Play and update](../PLAYER.md) · [All 113 classes](roster.md) · [Silhouette audit](../orbital/fleet-audit.md)
 
 With [the Atlas player](../PLAYER.md) running on port 5194, [open the expanded Harbinger preview](http://127.0.0.1:5194/?profile=local-gpu&ship=harbinger&pose=charge&expand=1). You can also open **Shipyard**, search for **Harbinger**, select the ship and choose **Expand**. Choose **Travel**, **Combat** or **Charge**. View it head-on to see the four limbs open independently, the smaller lower appendages fan apart and the shutters retract. Switch to **Solar rim** to pick out the raised plates. **Static** restores the exact catalogue pose. Reduced motion shows each pose immediately.
 
