@@ -1,6 +1,7 @@
 import { spallMaterial, tornFragments } from './spall';
 import { RAIL_STREAK, explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
 import * as THREE from 'three';
+import { projectileBatch } from './projectileTrails';
 import { Rng } from '@/core/rng';
 import { KM } from './geometry';
 import { HullBarriers } from './barriers';
@@ -91,6 +92,23 @@ export function missileScale(distance: number): number {
   return Math.min(MISSILE_SCALE, Math.max(0.02, (distance * MISSILE_ANGLE) / MISSILE_RADIUS));
 }
 
+/** Local +Z points at the far end. A miss only loses its radius and
+ * light in the second half. The same clear end is used by core and halo. */
+function beamTube(miss: boolean): THREE.CylinderGeometry {
+  const tube = new THREE.CylinderGeometry(1, 1, 1, 10, miss ? 4 : 1, true);
+  const p = tube.getAttribute('position');
+  const colour = new THREE.BufferAttribute(new Uint8Array(p.count * 4), 4, true);
+  for (let i = 0; i < p.count; i++) {
+    // Use one span for the straight section and three for the falloff.
+    const z = miss && p.getY(i) > -.5 ? (p.getY(i) + .25) * (2 / 3) : p.getY(i);
+    const fade = miss ? 1 - THREE.MathUtils.smoothstep(z, 0, .5) : 1;
+    colour.setXYZW(i, 1, 1, 1, fade);
+    p.setXYZ(i, p.getX(i) * fade, z, p.getZ(i) * fade);
+  }
+  tube.setAttribute('color', colour);
+  return tube.rotateX(Math.PI / 2);
+}
+
 /** How a beam is drawn: the Reapers' red, the Collectors' yellow, or a Thanix gun's blue. */
 export type BeamLook = 'thanix' | 'reaper_beam' | 'collector';
 export class EffectsSystem {
@@ -133,18 +151,22 @@ export class EffectsSystem {
   private readonly tracerColour = new THREE.Color();
   private readonly tracerDummy = new THREE.Object3D();
   private readonly tracerAxis = new THREE.Vector3();
+  private readonly tracerRight = new THREE.Vector3();
+  private readonly tracerUp = new THREE.Vector3();
+  private readonly tracerFrame = new THREE.Matrix4();
 
   // Beams.
   private readonly beamPool: { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite }[] = [];
-  private readonly beamGeometry = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+  private readonly beamGeometry = beamTube(false);
+  private readonly missedBeamGeometry = beamTube(true);
   private readonly beamMid = new THREE.Vector3();
-  private readonly beamCoreMatReaper = new THREE.MeshBasicMaterial({ color: 0xfff0e0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly beamGlowMatReaper = new THREE.MeshBasicMaterial({ color: 0xff1738, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamCoreMatReaper = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xfff0e0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamGlowMatReaper = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xff1738, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
   // The Collectors' particle beam: a hot yellow, as it is seen cutting the first Normandy apart.
-  private readonly beamCoreMatCollector = new THREE.MeshBasicMaterial({ color: 0xfffbe0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly beamGlowMatCollector = new THREE.MeshBasicMaterial({ color: 0xffb21e, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly beamCoreMatThanix = new THREE.MeshBasicMaterial({ color: 0xf0f8ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly beamGlowMatThanix = new THREE.MeshBasicMaterial({ color: 0x4fa0ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamCoreMatCollector = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xfffbe0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamGlowMatCollector = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xffb21e, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamCoreMatThanix = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xf0f8ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamGlowMatThanix = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x4fa0ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
 
   // Point defence lines.
   private readonly pdGeometry = new THREE.BufferGeometry();
@@ -169,14 +191,7 @@ export class EffectsSystem {
   private flashLightLife = 0;
 
   constructor() {
-    this.beamGeometry.rotateX(Math.PI / 2);
-    const tracerGeo = boltGeometry();
-    // White, tinted for each round: amber for a slug, blue to violet for a round with a blast (see tracerColour).
-    const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.tracerMesh = new THREE.InstancedMesh(tracerGeo, tracerMat, this.tracerMax);
-    this.tracerMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.tracerMesh.frustumCulled = false;
-    this.tracerMesh.count = 0;
+    this.tracerMesh = projectileBatch(boltGeometry(), this.tracerMax);
     this.group.add(this.tracerMesh);
 
     this.pdGeometry.setAttribute('position', new THREE.BufferAttribute(this.pdPositions, 3).setUsage(THREE.DynamicDrawUsage));
@@ -515,7 +530,8 @@ export class EffectsSystem {
   /** Update tracers from simulation projectiles (positions in km). */
   setTracers(items: readonly { id?: number; prevPos?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number): void {
     let n = 0;
-    const dir = this.tracerAxis;
+    const dir = this.tracerAxis, right = this.tracerRight, up = this.tracerUp;
+    let lastTint = -1;
     const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
     for(let i=0;i<items.length;i+=stride){
       const it=items[i];
@@ -532,9 +548,8 @@ export class EffectsSystem {
       const pz = (prev.z + (it.pos.z - prev.z) * alpha) * KM;
       dir.set(it.vel.x, it.vel.y, it.vel.z);
       const speed = dir.length() * KM;
-      dir.normalize();
-      this.tracerDummy.position.set(px, py, pz);
-      this.tracerDummy.lookAt(px + dir.x, py + dir.y, pz + dir.z);
+      if (!(speed > 0)) continue;
+      dir.multiplyScalar(KM / speed);
       // Subtle calibre-dependent visual thickness: large HADES/NOVA
       // projectiles read as heavy axial slugs, not a global bloom flash.
       // Projectile origin, timing, trajectory and impact remain sim-owned.
@@ -543,16 +558,23 @@ export class EffectsSystem {
       // Secondary guns are fine streaks, so the main batteries read first (see visualWeight.ts).
       const size = tracerSize(calibre);
       // A piercing round is drawn as a long lance of light: it is through the line before the eye has followed it.
-      let len = Math.max(big ? 1.5 : 0.8, speed * 0.06) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
+      const wakeSeconds = it.weapon?.pierce ? .06 : big ? .092 : .073;
+      let len = Math.max(big ? 1.5 : 0.8, speed * wakeSeconds) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
       // Keep the tip on the simulated round, the entire wake behind it.
       if (it.weapon && it.ttl !== undefined)
         len = railStreak(len, speed, it.ttl + (it.prevPos ? (1 - alpha) * dt : 0), it.weapon);
-      this.tracerDummy.position.addScaledVector(dir, -len / 2);
-      const w = size.width*superHeavy;
-      this.tracerDummy.scale.set(w, w, len);
-      this.tracerDummy.updateMatrix();
-      this.tracerMesh.setColorAt(n, this.tracerColour.setHex(tracerColour(it.weapon)));
-      this.tracerMesh.setMatrixAt(n++, this.tracerDummy.matrix);
+      // Build the oriented frame directly. Thousands of lookAt calls would
+      // also update world matrices and round-trip through Euler angles.
+      if (Math.abs(dir.y) < .98) right.set(dir.z, 0, -dir.x);
+      else right.set(0, -dir.z, dir.y);
+      right.setLength(size.width * superHeavy);
+      up.crossVectors(dir, right);
+      dir.multiplyScalar(len);
+      this.tracerFrame.makeBasis(right, up, dir).setPosition(px - dir.x * .5, py - dir.y * .5, pz - dir.z * .5);
+      const tint = tracerColour(it.weapon);
+      if (tint !== lastTint) { this.tracerColour.setHex(tint); lastTint = tint; }
+      this.tracerMesh.setColorAt(n, this.tracerColour);
+      this.tracerMesh.setMatrixAt(n++, this.tracerFrame);
     }
     this.tracerMesh.count = n;
     if (!n) return;
@@ -588,7 +610,7 @@ export class EffectsSystem {
 
   /** Active beams: reuse geometry, meshes and impact sprites instead of
    * searching the pool and spawning a short-lived spark on every frame. */
-  setBeams(beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[]): void {
+  setBeams(beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; miss?: boolean }[]): void {
     let used = 0;
     for (const beam of beams) {
       let slot = this.beamPool[used++];
@@ -605,6 +627,8 @@ export class EffectsSystem {
         slot = { core, glow, impact };
         this.beamPool.push(slot);
       }
+      // Pooled slots can alternate between a miss and a contact every tick.
+      slot.core.geometry = slot.glow.geometry = beam.miss ? this.missedBeamGeometry : this.beamGeometry;
       const collector = beam.kind === 'collector', reaper = beam.kind === 'reaper_beam' || collector;
       slot.core.material = collector ? this.beamCoreMatCollector : reaper ? this.beamCoreMatReaper : this.beamCoreMatThanix;
       slot.glow.material = collector ? this.beamGlowMatCollector : reaper ? this.beamGlowMatReaper : this.beamGlowMatThanix;
@@ -619,7 +643,7 @@ export class EffectsSystem {
       slot.glow.position.copy(mid);
       slot.glow.lookAt(beam.end);
       slot.glow.scale.set(coreR * 3.2, coreR * 3.2, len);
-      slot.impact.visible = true;
+      slot.impact.visible = !beam.miss;
       slot.impact.position.copy(beam.end);
       slot.impact.scale.setScalar(coreR * 9);
       const mat = slot.impact.material as THREE.SpriteMaterial;
@@ -741,7 +765,7 @@ export class EffectsSystem {
   dispose(): void {
     this.clear();
     this.barriers.dispose();
-    const geometries = new Set<THREE.BufferGeometry>();
+    const geometries = new Set<THREE.BufferGeometry>([this.beamGeometry, this.missedBeamGeometry]);
     const materials = new Set<THREE.Material>();
     this.group.traverse(object => {
       const mesh = object as THREE.Mesh;
