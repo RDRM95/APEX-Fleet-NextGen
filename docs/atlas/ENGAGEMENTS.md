@@ -79,7 +79,7 @@ A separate six-battle sample of conventional line batteries recorded 250 intende
 
 ### Game clock and simulation throughput
 
-Ship movement affects the winner in close battles. With the Annihilation squadron from `tests/nuclear-battery.test.ts`, seed 3 used to end with Reaper victory at 116 seconds. With the revised approaches a damaged Valkyrie faces two surviving destroyers at 400 seconds. The Valkyrie wins on points at that time limit. In the same battle with 600 seconds available, the destroyers finish it at 554.6 seconds. The regression checks cover both clocks. The field, jet and armour effects do not alter damage or scoring.
+Ship movement affects the winner in close battles. In the Build 18 Annihilation trial, seed 3 ended on points after 400 seconds and the longer battle took 554.6 seconds. The revised destroyer passes finish seed 3 by elimination at 243.55 seconds on both clocks. In seed 6 a Valkyrie and cruiser face two destroyers at 400 seconds. The Alliance wins on points at that time limit. Give them 600 seconds and the destroyers win by elimination at 465.3 seconds. The tests replay both clocks and require actual elimination across seeds 1–8 on the longer allowance. These are simulator results for this particular squadron.
 
 For a comparison with the previous player, I ran the production worker on Linux, Chromium 156, Xeon Platinum 8573C with two available CPU threads. These single runs time worker steps and snapshot handling with rendering and sound disabled. Setup time is excluded. Each run starts with the same fleets as its comparison, but the different manoeuvres and hit rolls change the amount of work.
 

@@ -28,5 +28,10 @@ describe('destroyer crossing course', () => {
     expect(station(9.999).x).toBeCloseTo(8, 2);
     expect(station(5).x).toBeCloseTo(4);
     expect(station(5,4).y).not.toBe(0);
+    for (const role of ['dreadnought', 'carrier', 'reaper_capital'] as const) {
+      target.role = role;
+      expect(station(5).x).toBe(8);
+      expect(station(5,4).y).not.toBe(0);
+    }
   });
 });

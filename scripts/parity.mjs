@@ -46,7 +46,7 @@ const atlas = new Map([
   ['src/rendering/ships/alliance.ts', '56b2ff4c232a5f50ef869abec78e7d3d1e170e68d957a224f150eb19ab2b4d95'],
   ['src/campaign/engine.ts', 'd6c43b99adaab7ec27b6f0fb8063f5b5379cfb305c5af8eb491ddeb70ca9153c'],
   // Preserve both the 400-second attrition verdict and the later end by elimination.
-  ['tests/nuclear-battery.test.ts', 'cb3c161e3f8291554fedf84938ca8c867af60d14a33def817a58fb146653f314'],
+  ['tests/nuclear-battery.test.ts', 'c51bc50d74652efdd346ec7737f2595e8c98e9539a46837686bb9c2b8305d212'],
   ['tests/visual-weight.test.ts', '7ff181d97e9694c482fe9df25d37d63d3514add56b4d5835ef9eea0444ab74f7'],
   ['tests/snapshot-mirror.test.ts', 'd7661aa62776a337e16c06a6ec4dfbe87ea1c7cd1dc7095e13cffe836eeb8389'],
   ['tests/ship-reference.test.ts', '6b16d011c91cc0de08ae6cddfd675a79484cbb6038f744acb485732d62e26ce5'],
