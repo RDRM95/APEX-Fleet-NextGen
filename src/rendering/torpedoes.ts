@@ -261,6 +261,27 @@ class Track {
   size = 0;
   spill = 0;
   field = 0;
+  distance = 0;
+  roll = 0;
+
+  sample(prev: Round['pos'], time: number, dt: number) {
+    // A worker or accelerated replay can deliver several ticks at once.
+    // Fill gaps on the chord of the two observed samples. The visible
+    // history must span the same .27 seconds at every playback speed.
+    const steps = this.used ? Math.max(1,Math.round((time-this.stamp)/dt)) : 1;
+    const past = (this.next + SAMPLES - 1) % SAMPLES * 3;
+    const history = this.history;
+    const x = history[past], y = history[past+1], z = history[past+2];
+    for (let i=Math.min(SAMPLES,steps)-1; i>=0; i--) {
+      const k = this.next*3, u = 1-i/steps;
+      history[k] = x + (KM*prev.x-x)*u;
+      history[k+1] = y + (KM*prev.y-y)*u;
+      history[k+2] = z + (KM*prev.z-z)*u;
+      this.next = (this.next+1)%SAMPLES;
+      this.used = Math.min(SAMPLES,this.used+1);
+    }
+    this.stamp = time;
+  }
 }
 
 export class Torpedoes {
@@ -270,6 +291,7 @@ export class Torpedoes {
   private readonly slots = new Map<number,Track>();
   private readonly free: Track[] = [];
   private readonly dummy = new THREE.Object3D();
+  private readonly nearest: Track[] = [];
   private serial = 0;
   private clock = -Infinity;
   update(items: readonly Round[], alpha: number, dt: number, eye: THREE.Vector3 | undefined,
@@ -278,7 +300,7 @@ export class Torpedoes {
     this.clock = time;
     this.serial++;
     const now = time - (1-alpha)*dt;
-    let close = 0;
+    let close = 0, farthest = 0;
     for (let i=0; i<items.length; i++) {
       const m = items[i];
       if (m.alive === false) continue;
@@ -288,6 +310,7 @@ export class Torpedoes {
         if (this.slots.size >= CHANNELS) continue;
         slot = this.free.pop() ?? new Track();
         slot.used = slot.next = 0;
+        slot.roll = id*2.4;
         slot.stamp = -Infinity;
         this.slots.set(id,slot);
       }
@@ -303,13 +326,7 @@ export class Torpedoes {
       slot.size = Math.min(distance*.58,Math.max(length,Math.min(.82,distance*.023)));
       slot.spill = .12*missileScale(distance);
       slot.field = m.weapon?.kind === 'disruptor_torpedo' ? 1 : 0;
-      if (time > slot.stamp) {
-        const k = slot.next*3;
-        history[k] = KM*prev.x; history[k+1] = KM*prev.y; history[k+2] = KM*prev.z;
-        slot.next = (slot.next+1)%SAMPLES;
-        slot.used = Math.min(SAMPLES,slot.used+1);
-        slot.stamp = time;
-      }
+      if (time > slot.stamp) slot.sample(prev,time,dt);
       slot.frame = this.serial;
       const steps = Math.min(slot.used,PERSIST/dt+1-alpha);
       const j = (SAMPLES+slot.next-Math.ceil(steps))%SAMPLES;
@@ -322,15 +339,32 @@ export class Torpedoes {
         tail.z += mix*(history[k+2]-tail.z);
       }
       tail.addScaledVector(axis,-.5*slot.size);
-      if (distance<65 && distance>.005 && close<CLOSE) {
-        const d = this.dummy;
-        d.position.copy(centre);
-        d.quaternion.setFromUnitVectors(Z,axis);
-        d.rotateZ(id*2.4);
-        d.scale.setScalar(slot.size);
-        d.updateMatrix();
-        this.casings.setMatrixAt(close++,d.matrix);
+      // A late entry from the followed fighter should displace a
+      // distant casing even when the first launchers filled the budget.
+      if (distance<65 && distance>.005) {
+        slot.distance = distance;
+        if (close<CLOSE) {
+          this.nearest[close] = slot;
+          if (this.nearest[farthest].distance < distance) farthest = close;
+          close++;
+        } else if (distance < this.nearest[farthest].distance) {
+          this.nearest[farthest] = slot;
+          farthest = 0;
+          for (let j=1; j<CLOSE; j++) {
+            if (this.nearest[farthest].distance < this.nearest[j].distance) farthest = j;
+          }
+        }
       }
+    }
+    const d = this.dummy;
+    for (let i=0; i<close; i++) {
+      const slot = this.nearest[i];
+      d.position.copy(slot.centre);
+      d.quaternion.setFromUnitVectors(Z,slot.axis);
+      d.rotateZ(slot.roll);
+      d.scale.setScalar(slot.size);
+      d.updateMatrix();
+      this.casings.setMatrixAt(i,d.matrix);
     }
     let n = 0;
     for (const [id,s] of this.slots) {
