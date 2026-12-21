@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShipState } from '@/simulation/types';
 import { buildBridge, type BridgeMaterials, type BuiltBridge } from './bridge';
-import { bridgeNavy, bridgeSpec, bridgeTier } from './bridgeSpec';
+import { bridgeSpec, bridgeTier } from './bridgeSpec';
 import { clipPathOf, paneOutlines } from './panes';
 import { ATLAS_SIZE, DISPLAY_SIZE, conditionOf, inkOf, paintDisplay, paintInstruments, readInstruments } from './instruments';
 
@@ -170,6 +170,13 @@ function glassTexture(): THREE.CanvasTexture | undefined {
 }
 
 const INSTRUMENT_SECONDS = 1 / 8;
+// Enough for four full fleets' compact, standard and flag bridges. Changing
+// cameras across all factions should not retain 66 sets of vertex buffers.
+const MAX_CACHED_BRIDGES = 12;
+const disposeRoom = (room: BuiltBridge): void => {
+  room.group.removeFromParent();
+  room.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+};
 /** How much of what is behind it a pane takes away. */
 export const GLASS_SHADE = 0.23;
 /**
@@ -231,8 +238,10 @@ export class InteriorView {
       if (this.glassCtx) {
         this.tactical = new THREE.CanvasTexture(glass);
         this.tactical.colorSpace = THREE.SRGBColorSpace;
-        this.tactical.generateMipmaps = false;
-        this.tactical.minFilter = THREE.LinearFilter;
+        // Keep the bearing tape and thin numerals stable at reduced render
+        // resolutions and when looking obliquely across the glass.
+        this.tactical.generateMipmaps = true;
+        this.tactical.minFilter = THREE.LinearMipmapLinearFilter;
       }
     }
     this.materials = {
@@ -256,15 +265,23 @@ export class InteriorView {
     this.scene.environmentIntensity = 0.3;
   }
 
-  /** Stand on this ship's bridge. Built the first time a bridge of its size and navy is asked for, and kept. */
+  /** Fit the bridge on first visit. Reuse recent layouts on camera cuts. */
   show(ship: Pick<ShipState, 'role' | 'faction'>): void {
-    const key = `${bridgeTier(ship.role)}:${bridgeNavy(ship.faction)}`;
+    const key = `${bridgeTier(ship.role)}:${ship.faction}`;
     if (this.bridge && this.active && this.bridge.group.userData.key === key) return;
     let built = this.bridges.get(key);
     if (!built) {
       built = buildBridge(bridgeSpec(ship.role, ship.faction), this.materials);
       built.group.userData.key = key;
-      this.bridges.set(key, built);
+    } else {
+      // Refresh this room's insertion order without touching the shared materials.
+      this.bridges.delete(key);
+    }
+    this.bridges.set(key, built);
+    if (this.bridges.size > MAX_CACHED_BRIDGES) {
+      const [oldKey, oldRoom] = this.bridges.entries().next().value!;
+      this.bridges.delete(oldKey);
+      disposeRoom(oldRoom);
     }
     if (this.bridge && this.bridge !== built) this.scene.remove(this.bridge.group);
     this.bridge = built;
@@ -347,7 +364,9 @@ export class InteriorView {
   }
 
   dispose(): void {
-    for (const built of this.bridges.values()) built.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const built of this.bridges.values()) disposeRoom(built);
+    this.bridge = undefined;
+    this.active = false;
     this.bridges.clear();
     for (const material of Object.values(this.materials)) material.dispose();
     this.panel?.dispose();
