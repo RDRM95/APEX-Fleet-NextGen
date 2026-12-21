@@ -223,39 +223,46 @@ const PLANS: Record<Variant, CapitalPlan> = {
   black: {
     length: 18,
     name: 'SSV Omaha - Cerberus Black Fleet / APEX',
+    // REF-009 and REF-010 have a pinched waist ahead of the drives, a
+    // hard knuckle amidships and paired long, descending cheek planes.
+    // On Omaha the six AU drives stay on their existing hardpoints.
     spine: [
-      [-0.46, 0.062, 0.035, 0.04],
-      [-0.29, 0.081, 0.045, 0.045],
-      [-0.06, 0.097, 0.05, 0.048],
-      [0.19, 0.083, 0.044, 0.042],
-      [0.41, 0.035, 0.022, 0.023],
-      [0.48, 0.012, 0.009, 0.01],
+      [-0.46, 0.054, 0.027, 0.031],
+      [-0.31, 0.073, 0.048, 0.044],
+      [-0.08, 0.083, 0.05, 0.049],
+      [0.16, 0.064, 0.04, 0.043],
+      [0.394, 0.031, 0.024, 0.026],
+      [0.46, 0.019, 0.013, 0.014],
     ],
     shoulder: [
-      [-0.46, 0.041, 0.029, 0.036, -0.018, 0.155],
-      [-0.31, 0.055, 0.037, 0.04, -0.014, 0.148],
-      [-0.06, 0.066, 0.042, 0.042, -0.02, 0.14],
-      [0.14, 0.043, 0.027, 0.03, -0.022, 0.112],
-      [0.37, 0.02, 0.016, 0.019, -0.023, 0.077],
-      [0.441, 0.007, 0.008, 0.008, -0.023, 0.067],
+      [-0.453, 0.024, 0.016, 0.023, -0.023, 0.171],
+      [-0.36, 0.036, 0.023, 0.025, -0.02, 0.155],
+      [-0.212, 0.057, 0.042, 0.042, -0.012, 0.146],
+      [-0.109, 0.063, 0.043, 0.046, -0.018, 0.14],
+      [0.105, 0.041, 0.028, 0.037, -0.026, 0.126],
+      [0.31, 0.028, 0.018, 0.021, -0.03, 0.086],
+      [0.447, 0.006, 0.005, 0.007, -0.028, 0.049],
     ],
     fairing: [
-      [-0.45, 0.015, 0.028, 0.028, 0.016, 0.193],
-      [-0.27, 0.039, 0.028, 0.033, 0.015, 0.181],
-      [-0.08, 0.035, 0.021, 0.033, 0.009, 0.174],
-      [0.18, 0.016, 0.014, 0.016, -0.006, 0.129],
+      [-0.434, 0.012, 0.01, 0.017, 0.004, 0.166],
+      [-0.331, 0.018, 0.014, 0.018, 0.016, 0.165],
+      [-0.27, 0.032, 0.019, 0.027, 0.026, 0.188],
+      [-0.148, 0.034, 0.029, 0.03, 0.027, 0.185],
+      [0.068, 0.024, 0.017, 0.021, 0.007, 0.147],
+      [0.26, 0.009, 0.009, 0.012, -0.014, 0.111],
     ],
     nose: [
-      [0.17, 0.04, 0.028, 0.035, -0.024],
-      [0.35, 0.045, 0.026, 0.031, -0.024],
-      [0.46, 0.034, 0.019, 0.022, -0.024],
-      [0.469, 0.019, 0.015, 0.017, -0.024],
+      [0.097, 0.04, 0.024, 0.034, -0.024],
+      [0.291, 0.036, 0.027, 0.033, -0.024],
+      [0.414, 0.024, 0.021, 0.024, -0.024],
+      [0.478, 0.016, 0.015, 0.017, -0.024],
     ],
     bridge: [
-      [-0.31, 0.025, 0.017, 0.02, 0.06],
-      [-0.23, 0.044, 0.029, 0.022, 0.06],
-      [-0.03, 0.03, 0.019, 0.016, 0.058],
-      [0.04, 0.015, 0.008, 0.005, 0.051],
+      [-0.332, 0.022, 0.013, 0.025, 0.056],
+      [-0.243, 0.041, 0.028, 0.021, 0.06],
+      [-0.143, 0.041, 0.024, 0.025, 0.061],
+      [0.042, 0.027, 0.015, 0.017, 0.052],
+      [0.128, 0.011, 0.009, 0.013, 0.042],
     ],
     drivePairs: [
       [0.043, 0.01, 0.024, -0.31],
@@ -415,7 +422,7 @@ function shoulder(add: Add, rows: Station[], side: number, variant: Variant) {
   const paint = variant === 'black' ? 'hullDark' : 'hull';
   const end = Math.min(0.29, rows.at(-1)![0] - 0.036);
   add('hullDark', course(rows, side, -0.402, end, 0, 0.36, gap, 0.003));
-  add('accent', course(rows, side, -0.389, end - 0.015, 0.09, 0.16, gap + 0.003, 0.0014));
+  add('accent', course(rows, side, -0.389, end - 0.015, 0.09, variant === 'black' ? 0.075 : 0.16, gap + 0.003, 0.0014));
   add(paint, course(rows, side, -0.396, end - 0.04, -0.33, 0.14, gap + 0.004, 0.004));
   add('hullDark', course(rows, side, -0.345, end, 0, 0.37, gap + 0.001, 0.003, true));
   add('accent', course(rows, side, -0.19, end - 0.016, 0.16, 0.09, gap + 0.005, 0.0015, true));
@@ -644,23 +651,44 @@ function special(add: Add, side: number, variant: Variant, plan: CapitalPlan) {
     );
     add('hullDark', course(plan.shoulder, side, 0.16, 0.46, 0, 0.3, 0.006, 0.002));
   } else {
-    // The low Black Fleet fairings carry an amber flash around an angular
-    // cut, and a second thin-edged sickle behind the nacelles.
+    // The swept nacelle has a bright chine facing an unlit roof. The
+    // spine-side lip leaves a readable channel between body and engine.
     const cheek = plan.fairing;
-    add('hullDark', body(cheek, side, 0.22));
-    add('accent', course(cheek, side, -0.354, 0.112, 0.06, 0.19, 0.002, 0.003));
-    add(
-      'hullDark',
-      body(
-        [
-          [-0.49, 0.004, 0.009, 0.009, 0.008, 0.194],
-          [-0.32, 0.019, 0.018, 0.017, 0.012, 0.19],
-          [-0.103, 0.018, 0.012, 0.016, 0.016, 0.174],
-        ],
-        side,
-        0.48,
-      ),
-    );
+    add('hullDark', body(cheek, side, 0.26));
+    add('hull', course(cheek, side, -0.419, 0.189, 0.31, 0.175, 0.0014, 0.003));
+    add('accent', course(cheek, side, -0.384, 0.167, 0.23, 0.045, 0.0044, 0.0013));
+
+    // Forked mandibular plates flank the dark prow. Their narrow lower
+    // returns carry the scale detail that remains visible from a bridge.
+    const lip: Station[] = [
+      [0.083, 0.014, 0.009, 0.009, -0.048, 0.118],
+      [0.209, 0.028, 0.016, 0.017, -0.041, 0.101],
+      [0.31, 0.022, 0.015, 0.017, -0.036, 0.079],
+      [0.416, 0.009, 0.011, 0.014, -0.028, 0.052],
+      [0.482, 0.002, 0.003, 0.004, -0.025, 0.041],
+    ];
+    add('hullDark', body(lip, side, 0.47));
+    add('hull', course(lip, side, 0.153, 0.456, 0, 0.46, 0.001, 0.004, true));
+    add('windows', windows(lip, side, 15, [0.001], 0, 0.0014));
+
+    // Angular bridge collar with a line of recessed observation ports.
+    // Canted radar vanes grow out of its aft corners.
+    const collar: Station[] = [
+      [-0.304, 0.01, 0.008, 0.027, 0.056, 0.035],
+      [-0.242, 0.017, 0.014, 0.025, 0.062, 0.044],
+      [-0.127, 0.013, 0.011, 0.024, 0.061, 0.046],
+      [0.031, 0.009, 0.009, 0.015, 0.054, 0.03],
+      [0.111, 0.005, 0.005, 0.012, 0.043, 0.016],
+    ];
+    add('hullDark', body(collar, side, 0.42));
+    add('hull', course(collar, side, -0.267, 0.080, 0, 0.57, 0.001, 0.0022));
+    add('windows', windows(collar, side, 22, [0], 0, 0.0015));
+    add('hull', body([
+      [-0.346, 0.001, 0.003, 0.003, 0.096, 0.054],
+      [-0.303, 0.003, 0.014, 0.012, 0.084, 0.041],
+      [-0.27, 0.007, 0.024, 0.017, 0.07, 0.035],
+      [-0.187, 0.006, 0.005, 0.009, 0.078, 0.04],
+    ], side, 0.48));
   }
 }
 
@@ -680,8 +708,25 @@ function armouredHull(add: Add, plan: CapitalPlan, variant: Variant, drives: (si
   add('hull', body(plan.bridge, 1, 0.42));
   const crown = plan.bridge[1],
     top = crown[2] + (crown[4] ?? 0);
-  add('hullDark', box(crown[1] * 1.4, 0.006, 0.065, 0, top, crown[0]));
-  add('hull', box(crown[1] * 1.18, 0.005, 0.051, 0, top + 0.004, crown[0]));
+  if (variant === 'black') {
+    // Raked load-bearing spine under the bridge exchanger. The aft
+    // plinth used to be a rectangular plate suspended above the slope.
+    add('hullDark', body([
+      [-0.305, 0.012, 0.007, 0.01, 0.076],
+      [-0.261, 0.025, 0.006, 0.011, 0.086],
+      [-0.22, 0.024, 0.006, 0.009, 0.086],
+      [-0.144, 0.012, 0.007, 0.008, 0.078],
+    ]));
+    add('hull', body([
+      [-0.28, 0.013, 0.003, 0.005, 0.086],
+      [-0.264, 0.021, 0.003, 0.005, top + 0.0035],
+      [-0.22, 0.019, 0.003, 0.005, top + 0.0035],
+      [-0.175, 0.011, 0.002, 0.005, 0.086],
+    ]));
+  } else {
+    add('hullDark', box(crown[1] * 1.4, 0.006, 0.065, 0, top, crown[0]));
+    add('hull', box(crown[1] * 1.18, 0.005, 0.051, 0, top + 0.004, crown[0]));
+  }
   for (const side of [-1, 1]) {
     shoulder(add, plan.shoulder, side, variant);
     special(add, side, variant, plan);
@@ -693,7 +738,7 @@ function armouredHull(add: Add, plan: CapitalPlan, variant: Variant, drives: (si
     add('accent', course(plan.spine, side, -0.358, Math.min(end, 0.237), 0.535, 0.05, 0.003, 0.001));
     add('hull', course(plan.spine, side, -0.397, Math.min(end, 0.29), 0.45, 0.16, 0.002, 0.004, true));
     add('windows', windows(plan.spine, side, 36, [0.005, -0.008], 0, 0.0019));
-    for (const z of variant === 'valkyrie' ? [-0.3, -0.16] : [-0.3, -0.095, 0.09]) {
+    for (const z of variant === 'valkyrie' ? [-0.3, -0.16] : variant === 'black' ? [-0.24, -0.076] : [-0.3, -0.095, 0.09]) {
       const [, w, , , y = 0, x = 0] = sample(plan.shoulder, z);
       const outer = x - w * 0.46,
         inner = sample(plan.spine, z)[1] * 0.6;

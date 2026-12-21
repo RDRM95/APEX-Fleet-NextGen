@@ -84,16 +84,11 @@ export function conversionPlates(add: Builder['add'], capital: boolean): void {
   }
 }
 
-function stripes(parts: Parts, x: number, y: number, z: number, length: number, count = 2): void {
-  for (let i = 0; i < count; i++) parts.accent.push(at(new THREE.BoxGeometry(0.08, 0.025, length), x + i * 0.14, y, z));
-}
-
 /**
  * Cerberus frigate: 180 m, raked and experimental. A flattened six-sided hull drawn to a point at the muzzle, a
  * dark raised bridge, twin forward booms, swept wings with black root panels and orange stripes, and the drives in
- * nacelles on the wing tips under canted fins. Original procedural geometry in this file's language. It replaces a
- * model of a few boxes with two flat plates for wings. Length, muzzle and engine nodes are those of the model it
- * replaces.
+ * nacelles on the wing tips under canted fins. The new inset stripes and chamfered pods retain the original
+ * length, muzzle and engine nodes.
  */
 export function buildCerberusFrigate(): BuiltShip {
   const L = 1.8;
@@ -115,16 +110,38 @@ export function buildCerberusFrigate(): BuiltShip {
     [0.23, -0.04, 0.0], [0.212, -0.012, 0.62], [0.23, 0.02, 0.0], [0.212, 0.004, 0.62],
   ]);
   parts.hull.push(boom, mirrorX(boom));
+  // Shallow registration insets sweep into the dark bridge apron.
+  // They replace the two rectangular blocks floating over the spine.
+  const rail = cornerSolid([
+    [0.039,0.054,-0.64], [0.032,0.068,0.074], [0.039,0.087,-0.64], [0.032,0.094,0.074],
+    [0.055,0.054,-0.64], [0.103,0.032,0.074], [0.055,0.082,-0.64], [0.103,0.056,0.074],
+  ]);
+  const paint = cornerSolid([
+    [0.044,0.077,-0.57], [0.053,0.073,0.04], [0.044,0.09,-0.57], [0.053,0.089,0.04],
+    [0.051,0.074,-0.57], [0.074,0.063,0.04], [0.051,0.086,-0.57], [0.074,0.077,0.04],
+  ]);
+  parts.hullDark.push(rail, mirrorX(rail));
+  parts.accent.push(paint, mirrorX(paint));
   for (const side of [-1, 1]) {
     parts.hullDark.push(at(zCylinder(0.008, 0.011, 0.1, 6), side * 0.201, -0.004, 0.66));
-    // Drive nacelle on the wing tip, with a dark intake band, under a canted fin.
-    parts.hull.push(at(zCylinder(0.062, 0.078, 0.56, 10), side * 0.72, -0.05, -0.46));
-    parts.hullDark.push(at(zCylinder(0.081, 0.081, 0.07, 10), side * 0.72, -0.05, -0.3));
+    // The cowl roots into the wing instead of ending in a flat pipe.
+    // Its aft station keeps the existing drive ring and plume centre.
+    const pod = (x: number, z: number, w: number, top: number, bottom: number) =>
+      ({ x: side * x, z, w, top, bottom, y: -0.05 });
+    parts.hull.push(loft([
+      pod(0.72, -0.74, 0.075, 0.067, 0.069),
+      pod(0.72, -0.49, 0.084, 0.086, 0.067),
+      pod(0.698, -0.267, 0.078, 0.066, 0.056),
+      pod(0.663, -0.148, 0.030, 0.021, 0.022),
+    ], { section: 'chamfer', chamfer: 0.55 }));
+    parts.hullDark.push(loft([
+      pod(0.72, -0.731, 0.082, 0.074, 0.076),
+      pod(0.72, -0.65, 0.084, 0.080, 0.074),
+    ], { section: 'chamfer', chamfer: 0.48 }));
     parts.engine.push(at(zCylinder(0.05, 0.04, 0.012, 10), side * 0.72, -0.05, -0.745));
     const fin = at(finPanel(0.16, 0.26, 0.1, 0.14, 0.03, 0.3), 0.72, 0.0, -0.36);
     parts.hull.push(side > 0 ? fin : mirrorX(fin));
   }
-  stripes(parts, -0.07, 0.107, -0.25, 0.5);
   return assemble(parts, 'cerberus', [new THREE.Vector3(0.72, -0.05, -0.75), new THREE.Vector3(-0.72, -0.05, -0.75)], L, new THREE.Vector3(0, 0, L * 0.5), GLOW);
 }
 
