@@ -310,6 +310,8 @@ export interface EnvironmentBuild {
   /** Camera-relative objects that must follow the camera (skybox etc.). */
   skyObjects: THREE.Object3D[];
   planet?: THREE.Mesh;
+  /** The simulation drives moving landmarks with its own clock, including pauses. */
+  animateLandmark?: (seconds: number) => void;
   name: string;
 }
 
@@ -361,6 +363,7 @@ export function buildEnvironment(env: LocationId, hdr = false, quality: OrbitQua
     relay.position.set(1250, 220, -1650);
     relay.rotation.set(0.16, 0.42, -0.1);
     result.group.add(relay);
+    result.animateLandmark = relay.setTime;
   }
   return result;
 }
