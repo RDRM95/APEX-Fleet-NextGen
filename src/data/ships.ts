@@ -1,3 +1,4 @@
+import { NORMANDY_SHIPS } from './normandy';
 import { canon, estimate, inferred } from '@/core/provenance';
 import type { ShipClassDef } from './types';
 import { CROSSOVER_SHIPS } from './crossover';
@@ -107,7 +108,7 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
   },
   alliance_normandy_sr1: {
     id: 'alliance_normandy_sr1',
-    name: 'SSV Normandy SR-1 — candidate reconstruction',
+    name: 'SSV Normandy SR-1',
     shortName: 'Normandy SR-1',
     faction: 'alliance',
     role: 'frigate',
@@ -132,11 +133,12 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0, 7, 0], facing: 0, count: 2 },
     ],
     pointValue: 24,
-    description: 'SR-1 deep reconnaissance prototype. Distinct swept-wing stealth hull with independently housed rear nacelles. Procedural candidate awaiting reference silhouette approval.',
+    description: 'SR-1 deep reconnaissance prototype. Distinct swept-wing stealth hull with independently housed rear nacelles. The original Alliance and Turian stealth project.',
   },
+  ...NORMANDY_SHIPS,
   alliance_frigate_thanix: {
     id: 'alliance_frigate_thanix',
-    name: 'Normandy SR-2 (Thanix-armed frigate)',
+    name: 'Normandy-class Thanix frigate',
     shortName: 'Thanix frigate',
     faction: 'alliance',
     role: 'frigate',
@@ -160,7 +162,7 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     ],
     pointValue: 32,
     description:
-      'Stealth reconnaissance frigate with a Thanix cannon, giving it cruiser-grade punch. Its IES stealth system makes it unusually hard to target.',
+      'Repeatable sister ship with a Thanix cannon. Only the named SSV Normandy SR-2 has Joker at the helm. Its IES stealth system makes it unusually hard to target.',
   },
   alliance_cruiser: {
     id: 'alliance_cruiser',

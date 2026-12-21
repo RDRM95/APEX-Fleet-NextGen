@@ -59,7 +59,7 @@ export function advanceMotion(ship: ShipState, goal: MovementGoal, dt: number): 
   const forward = scale(facing, axial);
   const lateral = sub(force, forward);
   const typicalLateralFraction = ship.role === 'fighter' ? 0.85 :
-    ship.role === 'frigate' ? 0.68 :
+    ship.role === 'frigate' || ship.classId === 'utah_sr4' || ship.classId === 'normandy_sr3' ? 0.68 :
     ship.role === 'reaper_destroyer' ? 0.36 :
     ship.role === 'cruiser' ? 0.46 :
     ship.role === 'carrier' ? 0.24 :

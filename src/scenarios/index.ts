@@ -69,7 +69,7 @@ const NAMES: Record<string, string[]> = {
   alliance_cruiser: ALLIANCE_CRUISER_NAMES,
   alliance_frigate: ALLIANCE_FRIGATE_NAMES,
   alliance_carrier: ['SSV Einstein', 'SSV Hawking', 'SSV Newton'],
-  alliance_frigate_thanix: ['SSV Normandy SR-2'],
+  normandy_sr2: ['SSV Normandy SR-2'],
   turian_dreadnought: TURIAN_DN_NAMES,
   turian_cruiser: TURIAN_CRUISER_NAMES,
   asari_dreadnought: ASARI_DN_NAMES,
@@ -164,7 +164,7 @@ const SHEPARD_WORLD_STATE: WorldStateOption = {
   kind: 'player_dependent',
   description: 'Whether Shepard’s Normandy takes part in the engagement.',
   choices: [
-    { id: 'yes', label: 'Normandy present', description: 'The Normandy SR-2 joins the fleet with its Thanix cannon.' },
+    { id: 'yes', label: 'Normandy present', description: 'Shepard and Joker join the fleet. Normandy evades fatal damage while another friendly vessel is in play.' },
     { id: 'no', label: 'Normandy absent', description: 'The Normandy is elsewhere.' },
   ],
   default: 'yes',
@@ -220,7 +220,7 @@ export const SCENARIOS: ScenarioDef[] = [
       const commitment = ws.fleet_commitment ?? 'standard';
       const c = commitment === 'heavy' ? { alliance_dreadnought: 8, alliance_carrier: 2, alliance_cruiser: 18, alliance_frigate: 30 } : commitment === 'light' ? { alliance_dreadnought: 4, alliance_carrier: 1, alliance_cruiser: 10, alliance_frigate: 18 } : { alliance_dreadnought: 6, alliance_carrier: 1, alliance_cruiser: 14, alliance_frigate: 24 };
       return base('battle_of_earth', 'Battle of Earth', 'battle_of_earth', seed, rules, 'earth_orbit', 420, 'Hold Earth orbit against the Reaper harvest group.', ws, [
-        fleet('alliance-5th', 'alliance', rules, { counts: { ...c, alliance_frigate_thanix: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['alliance_frigate_thanix'], name: 'Alliance Fifth Fleet', position: v3(0, 0, -34), ws }),
+        fleet('alliance-5th', 'alliance', rules, { counts: { ...c, normandy_sr2: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['normandy_sr2'], name: 'Alliance Fifth Fleet', position: v3(0, 0, -34), ws }),
         reaperFleet('reaper-sol', rules, { capitals: 3, destroyers: 7, position: v3(6, 2, 46), heading: v3(-0.12, 0, -1), ws }),
         reaperFleet('reaper-sol-2', rules, { capitals: 1, destroyers: 3, position: v3(-40, -3, 70), heading: v3(0.4, 0, -1), arrivalTime: 55, name: 'Reaper second wave', ws }),
       ]);
@@ -352,7 +352,7 @@ export const SCENARIOS: ScenarioDef[] = [
     ],
     build: (rules, seed, ws) => {
       const cooperative = rules.strategic.cerberusStance === 'cooperative' || rules.strategic.cerberusStance === 'controls_reapers';
-      const alliance = fleet('alliance-tf', 'alliance', rules, { counts: { alliance_dreadnought: 2, alliance_cruiser: 8, alliance_frigate: 14, alliance_frigate_thanix: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['alliance_frigate_thanix'], name: 'Alliance task force', position: v3(0, 0, -34), formation: 'line_abreast', ws });
+      const alliance = fleet('alliance-tf', 'alliance', rules, { counts: { alliance_dreadnought: 2, alliance_cruiser: 8, alliance_frigate: 14, normandy_sr2: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['normandy_sr2'], name: 'Alliance task force', position: v3(0, 0, -34), formation: 'line_abreast', ws });
       if (!cooperative) {
         return base('cerberus_intervention', 'Cerberus Intervention', 'cerberus_intervention', seed, rules, 'deep_space', 360, 'Defeat the Cerberus strike fleet.', ws, [
           alliance,
@@ -447,7 +447,7 @@ export const SCENARIOS: ScenarioDef[] = [
       return base('battle_of_the_citadel', 'Battle of the Citadel', 'battle_of_the_citadel', seed, rules, 'citadel', 420, 'Destroy Sovereign and its geth escort.', ws, [
         fleet('citadel-fleet', 'turian', rules, { counts: { turian_dreadnought: 3, turian_cruiser: 10, turian_frigate: 14 }, name: 'Citadel Fleet (Hierarchy)', position: v3(-16, 0, -34), formation: 'line_abreast', ws }),
         fleet('republics-guard', 'asari', rules, { counts: { destiny_ascension: save ? 1 : 0, asari_cruiser: 6 }, fixedClasses: ['destiny_ascension'], name: 'Citadel Fleet (Republics)', position: v3(18, 0, -40), formation: 'defensive_screen', ws }),
-        fleet('alliance-5th', 'alliance', rules, { counts: { alliance_dreadnought: 3, alliance_cruiser: 10, alliance_frigate: 16, alliance_frigate_thanix: 0 }, name: 'Alliance Fifth Fleet', position: v3(0, 6, -70), formation: 'strike_wedge', arrivalTime: 40, initialOrder: save ? { order: 'escort', targetId: 'republics-guard-destiny_ascension-1', protectCapitals: true } : undefined, ws } as FleetOpts),
+        fleet('alliance-5th', 'alliance', rules, { counts: { alliance_dreadnought: 3, alliance_cruiser: 10, alliance_frigate: 16, normandy_sr2: 0 }, name: 'Alliance Fifth Fleet', position: v3(0, 6, -70), formation: 'strike_wedge', arrivalTime: 40, initialOrder: save ? { order: 'escort', targetId: 'republics-guard-destiny_ascension-1', protectCapitals: true } : undefined, ws } as FleetOpts),
         {
           ...reaperFleet('sovereign', rules, { capitals: 1, destroyers: 0, name: 'Sovereign', position: v3(0, 0, 46), mult: 1, formation: 'capital_column' }),
           ships: [{ classId: 'sovereign', count: 1, names: ['Sovereign'] }],
@@ -499,7 +499,7 @@ export const SCENARIOS: ScenarioDef[] = [
         campaignCounts.forEach((f, i) => fleets.push(fleet(`sword-${i}`, f.faction, rules, { counts: f.counts, name: f.name, position: v3(-24 + (i % 4) * 16, 0, -34 - Math.floor(i / 4) * 8), formation: i === 0 ? 'line_abreast' : 'defensive_screen', mult: 1 })));
         fleets.push(fleet('reaper-blockade', 'reaper', rules, { counts: reaperCounts, fixedClasses: ['harbinger'], name: 'Reaper blockade', side: 'B', position: v3(0, 0, 46), heading: v3(0, 0, -1), formation: 'strike_wedge', mult: 1 }));
       } else {
-        fleets.push(fleet('sword-alliance', 'alliance', rules, { counts: { alliance_dreadnought: 6, alliance_carrier: 2, alliance_cruiser: 16, alliance_frigate: 24, alliance_frigate_thanix: 1 }, fixedClasses: ['alliance_frigate_thanix'], name: 'Sword Fleet (Alliance)', position: v3(-20, 0, -34), formation: 'line_abreast', ws }));
+        fleets.push(fleet('sword-alliance', 'alliance', rules, { counts: { alliance_dreadnought: 6, alliance_carrier: 2, alliance_cruiser: 16, alliance_frigate: 24, normandy_sr2: 1 }, fixedClasses: ['normandy_sr2'], name: 'Sword Fleet (Alliance)', position: v3(-20, 0, -34), formation: 'line_abreast', ws }));
         fleets.push(fleet('sword-turian', 'turian', rules, { counts: { turian_dreadnought: 5, turian_cruiser: 10, turian_frigate: 16 }, name: 'Sword Fleet (Hierarchy)', position: v3(18, 0, -38), formation: 'line_abreast', ws }));
         fleets.push(fleet('sword-asari', 'asari', rules, { counts: { destiny_ascension: ws.ascension === 'absent' ? 0 : 1, asari_dreadnought: 2, asari_cruiser: 8 }, fixedClasses: ['destiny_ascension'], name: 'Sword Fleet (Republics)', position: v3(0, 4, -48), formation: 'defensive_screen', ws }));
         fleets.push(fleet('sword-quarian', 'quarian', rules, { counts: { quarian_heavy: 3, quarian_cruiser: 10 }, name: 'Migrant Fleet detachment', position: v3(-40, 0, -46), formation: 'defensive_screen', ws }));
@@ -524,7 +524,7 @@ export const SCENARIOS: ScenarioDef[] = [
     briefing: ['A Reaper task group has been located in deep space.', 'The dreadnought group will engage at maximum range.'],
     build: (rules, seed, ws) =>
       base('alliance_fleet_engagement', 'Alliance Fleet Engagement', 'alliance_fleet_engagement', seed, rules, 'deep_space', 360, 'Destroy the Reaper force.', ws, [
-        fleet('alliance-tf', 'alliance', rules, { counts: { alliance_dreadnought: 8, alliance_carrier: 1, alliance_cruiser: 16, alliance_frigate: 30, alliance_frigate_thanix: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['alliance_frigate_thanix'], name: 'Alliance Task Force', formation: 'line_abreast', position: v3(0, 0, -36), ws }),
+        fleet('alliance-tf', 'alliance', rules, { counts: { alliance_dreadnought: 8, alliance_carrier: 1, alliance_cruiser: 16, alliance_frigate: 30, normandy_sr2: (ws.normandy ?? 'yes') === 'yes' ? 1 : 0 }, fixedClasses: ['normandy_sr2'], name: 'Alliance Task Force', formation: 'line_abreast', position: v3(0, 0, -36), ws }),
         reaperFleet('reaper-tg', rules, { capitals: 4, destroyers: 8, position: v3(0, 0, 40), ws }),
       ]),
   },
@@ -545,7 +545,7 @@ export const SCENARIOS: ScenarioDef[] = [
     ],
     build: (rules, seed, ws) =>
       base('prime_apex_sol_defence', 'Prime/Apex — Sol Defence', 'prime_apex_sol_defence', seed, rules, 'earth_orbit', 480, 'Defeat the Reaper invasion force in Sol without allied assistance.', ws, [
-        fleet('alliance-home', 'alliance', rules, { counts: { alliance_dreadnought: 8, alliance_carrier: 2, alliance_cruiser: 18, alliance_frigate: 30, alliance_frigate_thanix: 1 }, name: 'Alliance Home Fleet', formation: 'line_abreast', position: v3(0, 0, -36), mult: 1 }),
+        fleet('alliance-home', 'alliance', rules, { counts: { alliance_dreadnought: 8, alliance_carrier: 2, alliance_cruiser: 18, alliance_frigate: 30, normandy_sr2: 1 }, name: 'Alliance Home Fleet', formation: 'line_abreast', position: v3(0, 0, -36), mult: 1 }),
         reaperFleet('reaper-sol', rules, { capitals: 4, destroyers: 8, position: v3(0, 0, 44), mult: 1 }),
         reaperFleet('reaper-sol-2', rules, { capitals: 2, destroyers: 4, position: v3(-45, 0, 70), heading: v3(0.4, 0, -1), arrivalTime: 70, name: 'Reaper second wave', mult: 1 }),
       ]),

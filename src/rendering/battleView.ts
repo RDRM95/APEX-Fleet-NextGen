@@ -838,6 +838,7 @@ export class BattleView {
     this.fillLight.position.copy(this.rig.camera.position);
     this.fillLight.target.position.copy(this.rig.camera.position).add(this.rig.camera.getWorldDirection(this.tmpB).multiplyScalar(100));
     // Use battle time so a pause, accelerated playback and a replay agree.
+    this.env.animateLandmark?.(this.settings.reducedFlash ? 0 : sim.time);
     if (this.env.planet) this.env.planet.rotation.y = sim.time * 0.000045;
     // Sky objects follow the camera so the starfield never parallaxes.
     for (const o of this.env.skyObjects) if (o.name !== 'sun') o.position.copy(this.rig.camera.position);

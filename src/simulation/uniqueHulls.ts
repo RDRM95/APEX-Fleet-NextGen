@@ -4,6 +4,9 @@ import type { BattleConfig, FleetSpec, ShipSpec } from './types';
  * been destroyed before a reserve arrives. Ordinary capital hulls scale freely. */
 const identities = new Map([
   ['sovereign', 'Sovereign'],
+  ['normandy_sr2', 'SSV Normandy SR-2'],
+  ['normandy_sr3', 'SSV Normandy SR-3'],
+  ['utah_sr4', 'SSV Utah SR-4'],
   ['cerberus_klendagon', 'Project Klendagon'],
 ]);
 

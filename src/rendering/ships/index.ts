@@ -3,6 +3,7 @@ import { SUPER_EARTH_BUILDERS } from './superEarth';
 import { EXPLORER_BUILDERS } from './alliedExplorers';
 import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
+import { buildNormandyHero, buildNormandySR3, buildUtahSR4 } from './normandyLineage';
 import { buildNormandySR1 } from './normandySR1';
 import { buildAxiomAncient, buildAxiomWarden, buildExileArk, buildExileRaider, buildCompactSiege, buildCompactGunship } from './expansion';
 import { buildAllianceAegis, buildAllianceAgincourt, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceOmaha, buildAllianceTitan, buildAllianceValkyrie, buildCerberusCruiser, buildCerberusDreadnought, buildCerberusOmaha } from './humanLine';
@@ -32,6 +33,9 @@ export type { BuiltShip } from './types';
 
 const BUILDERS: Record<string, () => BuiltShip> = {
   alliance_normandy_sr1: buildNormandySR1,
+  normandy_sr2: buildNormandyHero,
+  normandy_sr3: buildNormandySR3,
+  utah_sr4: buildUtahSR4,
   axiom_ancient: buildAxiomAncient,
   axiom_warden: buildAxiomWarden,
   exile_ark: buildExileArk,

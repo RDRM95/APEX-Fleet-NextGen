@@ -48,8 +48,11 @@ function weight(group: ClassGroup): number {
 /** Allocate an expected casualty total over classes, preserving integer rosters. */
 function classLosses(groups: ClassGroup[], total: number): Map<ClassGroup, number> {
   const result = new Map(groups.map(g => [g, 0]));
-  let remaining = clamp(Math.round(total), 0, groups.reduce((n,g)=>n+g.count,0));
-  let active = groups.filter(g => g.count > 0);
+  const totalShips = groups.reduce((n,g)=>n+g.count,0);
+  let remaining = clamp(Math.round(total), 0, totalShips);
+  // In the aggregate estimate the named ship can be lost only when no
+  // survivors remain. Allocate the same casualty total to escorts first.
+  let active = groups.filter(g => g.count > 0 && (remaining === totalShips || g.classId !== 'normandy_sr2'));
   while (remaining > 0 && active.length) {
     const sum = active.reduce((n,g)=>n+weight(g),0);
     if(sum<=0)break;
