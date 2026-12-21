@@ -73,6 +73,14 @@ The clock tooltip and results show the seed. For a repeatable comparison use the
 
 Fixed gun platforms, batteries and orbital stations deploy ahead of the fleet, including on the second side and in later waves. When only one side has a fortified line, its supporting ships on the default attack order wait for an approaching opponent until contact. Select **Advance past defences** to release them early. If both sides have installations, mobile forces can close normally. Fixed installations stay put. If both sides consist only of installations, set a close start within their firing range.
 
+### Bring the rear ranks into battle
+
+Choose **Fleet builder → Klendagon vs Sovereign · AU**, set the starting distance to **240 km** and launch. Leave the fleet on **Sublight**. Select Klendagon in the roster. **»** indicates travel, and the status panel shows the barrier draw. Watch it brake as the opponent comes within reach. At the preset’s original 94 km it can already engage and stays at combat speed.
+
+Mobile ships use travel automatically when the approach would take too long at normal speed. The formation advances together, then distant wings and rear ranks can close the remaining gap individually. Large capital columns use parallel lanes and put their largest hulls near the front. Fighters and fixed defences do not use travel.
+
+Travel diverts up to 1.8% of maximum barrier charge per second, leaving a 65% reserve against the drain alone. Incoming hits can reduce it further. Travel pauses normal recharge, costs no hull points and cannot restore depleted barriers. Under fire the ship drops out of travel. The normal three-second recovery delay after a hit still applies. Taking the helm, holding position or charging FTL also interrupts travel. A ship already at speed needs room to slow down.
+
 ### Cross a long opening
 
 1. In **Fleet builder**, drag **Starting distance** to **140 km** or more. Launch and look for the approach controls in the orders panel. **Wait & align** keeps the fleet centre in place while ships get into position. The opponent keeps moving. **Sublight** starts or resumes a normal approach.
