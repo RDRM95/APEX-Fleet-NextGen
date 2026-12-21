@@ -76,10 +76,16 @@ Select a row in **Fleet arrivals** to examine ships before battle. Each new flee
 | Battle size | Allied ships | Reapers on Standard | Reapers on Last stand |
 | --- | ---: | ---: | ---: |
 | Vanguard | 177 | 67 | 96 |
-| Armada | 699 | 265 | 381 |
-| Galactic | 2,439 | 925 | 1,331 |
+| Armada | 708 | 268 | 384 |
+| Galactic | 2,478 | 938 | 1,344 |
 
-Counts include scheduled reinforcements and exclude launched fighters. Four unique flagships stay at one each. **Galactic** can tax the simulation, especially with Oculus swarms. Use the simulation rate alongside the frame counter when comparing sizes.
+Counts include scheduled reinforcements and exclude launched fighters. All four flagships scale with the fleet. **Galactic** can tax the simulation, especially with Oculus swarms. Use the simulation rate alongside the frame counter when comparing sizes.
+
+## Fielding named ships
+
+In **Fleet builder**, search for **unique** in the ship list for the appropriate faction. Set the quantity like any other design. Sovereign, Project Klendagon, Normandy SR-2, Normandy SR-3 and Utah SR-4 can serve in multiple fleets, on either side and in reserve. The first keeps its name. Copies get numbers in arrival order. Timeline and faction rules still apply.
+
+An SR-2 needs a deployed ally of a different class for protection. An all-Normandy SR-2 formation can lose ships from the start.
 
 ## Four new fleets
 

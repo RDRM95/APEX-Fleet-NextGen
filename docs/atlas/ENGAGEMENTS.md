@@ -1,6 +1,6 @@
 # Sovereign and the Klendagon duel
 
-Choose **Fleet builder → Klendagon vs Sovereign · AU → Launch**. Try seed **52** for a direct hit. The preset keeps the current seed and starts at 94 nominal km in Prime APEX. Each named hull can enter only once per battle across initial deployments, allies, opponents and reserves. Ordinary Sovereign-class capitals remain available in numbers.
+Choose **Fleet builder → Klendagon vs Sovereign · AU → Launch**. Try seed **52** for a direct hit. The preset keeps the current seed and starts at 94 nominal km in Prime APEX. The duel starts with one of each. Raise either count or add copies to allied fleets, opponents or reserves. The first ship keeps its original name. Later copies receive a number in deployment order.
 
 ![Sovereign releasing the stream](contacts/jet-8.webp)
 

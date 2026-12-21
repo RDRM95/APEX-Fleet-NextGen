@@ -1,4 +1,4 @@
-import { isUniqueHull, uniqueDeployments } from '@/simulation/uniqueHulls';
+import { namedHulls } from '@/simulation/uniqueHulls';
 import { FTL_COMMAND_KM, FTL_MIN_OPENING_KM } from '@/simulation/constants';
 import { convergence } from './convergence';
 import { v3, type Vec3 } from '@/core/vec3';
@@ -65,11 +65,11 @@ const CERBERUS_NAMES = ['Minuteman', 'Cronos', 'Elbrus', 'Horizon', 'Sanctum', '
 
 /** Canonical name lists by class (names are original where canon gives none). */
 const NAMES: Record<string, string[]> = {
+  ...Object.fromEntries(Array.from(namedHulls, ([id, name]) => [id, [name]])),
   alliance_dreadnought: ALLIANCE_DN_NAMES,
   alliance_cruiser: ALLIANCE_CRUISER_NAMES,
   alliance_frigate: ALLIANCE_FRIGATE_NAMES,
   alliance_carrier: ['SSV Einstein', 'SSV Hawking', 'SSV Newton'],
-  normandy_sr2: ['SSV Normandy SR-2'],
   turian_dreadnought: TURIAN_DN_NAMES,
   turian_cruiser: TURIAN_CRUISER_NAMES,
   asari_dreadnought: ASARI_DN_NAMES,
@@ -81,8 +81,6 @@ const NAMES: Record<string, string[]> = {
   cerberus_cruiser: CERBERUS_NAMES,
   cerberus_dreadnought: ['Black Fleet Flagship Prometheus'],
   harbinger: ['Harbinger'],
-  sovereign: ['Sovereign'],
-  cerberus_klendagon: ['Project Klendagon'],
   quarian_liveship: ['Rayya', 'Shellen', 'Tonbay'],
   quarian_heavy: ['Qwib-Qwib', 'Alarei', 'Neema', 'Idenna', 'Moreh', 'Iktomi'],
   quarian_cruiser: ['Usela', 'Tesleya', 'Chayym', 'Defrahnz', 'Honorata', 'Konesh', 'Rannoch Hope', 'Tasi', 'Ulnay', 'Yaska'],
@@ -123,7 +121,7 @@ export function fleet(id: string, faction: FactionId, rules: RuleSet, opts: Flee
     const fixed = opts.fixedClasses?.includes(classId);
     // Carriers scale more conservatively than the line.
     const mult = fixed ? 1 : classId.endsWith('carrier') ? Math.min(m, 1.5) : m;
-    const count = isUniqueHull(classId) ? 1 : scaleCount(base, mult);
+    const count = scaleCount(base, mult);
     ships.push({ classId, count, names: NAMES[classId] });
   }
   const side = opts.side ?? (faction === 'reaper' ? 'B' : 'A');
@@ -717,7 +715,7 @@ export function countsForFaction(counts: Record<string, number>, faction: Custom
   const out: Record<string, number> = {};
   for (const [id, n] of Object.entries(counts)) {
     const cls = SHIP_CLASSES[id];
-    if (cls && cls.faction === faction && n > 0) out[id] = isUniqueHull(id) ? Math.min(1, Math.floor(n)) : Math.floor(n);
+    if (cls && cls.faction === faction && n >= 1 && Number.isSafeInteger(Math.floor(n))) out[id] = Math.floor(n);
   }
   return out;
 }
@@ -786,7 +784,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     perspectiveSide: 'A',
     objective: 'Destroy the enemy force.',
     worldState: { theatre_layout: input.theatreLayout ?? 'legacy_plane' },
-    fleets: uniqueDeployments(fleets.filter(f => f.ships.length > 0)),
+    fleets: fleets.filter(f => f.ships.length > 0),
   };
   assertLoreCompatible(config);
   return stageThreeDimensionalTheatre(config);

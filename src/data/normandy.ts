@@ -21,7 +21,7 @@ export const NORMANDY_SHIPS: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0,8,0], facing: 0, count: 2 },
     ],
     pointValue: 32,
-    description: 'Commander Shepard’s Normandy. With another friendly ship or fighter in the battle, Joker can turn a fatal hit into a glancing blow. When Normandy is alone, every hit counts in full.',
+    description: 'Commander Shepard’s Normandy. Joker can turn a fatal hit into a glancing blow while a friendly ship of another class is in the fight. Fighters and fixed defences count. Other SR-2s cannot provide cover.',
   },
   normandy_sr3: {
     id: 'normandy_sr3', name: 'SSV Normandy SR-3 — APEX', shortName: 'Normandy SR-3', faction: 'alliance', role: 'cruiser',

@@ -531,7 +531,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
             ]),
             el('section', { class: 'duel-note flight-note', hidden: !isNormandyFlight() }, [
               el('strong', {}, 'CHARON RELAY · BLACK FLEET'),
-              el('p', {}, 'Break Omaha’s blockade. Keep at least one ally alive so Joker can steer Normandy SR-2 clear of a fatal hit.'),
+              el('p', {}, 'Break Omaha’s blockade. Keep an ally of another class alive so Joker can steer each SR-2 clear of fatal hits.'),
               el('small', {}, 'Press J or K to follow each allied ship. Hold Shift to cycle through Cerberus instead.'),
             ]),
             el('label', { class: 'field' }, ['Faction roster', el('select', { 'data-action': 'roster-mode', onchange: (e: Event) => {

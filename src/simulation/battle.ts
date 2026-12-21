@@ -1,4 +1,5 @@
-import { uniqueBattleConfig } from './uniqueHulls';
+import { assertShipCounts } from './types';
+import { deploymentName } from './uniqueHulls';
 import { TargetBlocks } from './targetBlocks';
 import { bayInBattle } from './carrierBays';
 import { Rng } from '@/core/rng';
@@ -157,7 +158,7 @@ export class BattleSimulation implements AiContext {
 
   constructor(config: BattleConfig) {
     assertLoreCompatible(config);
-    config = uniqueBattleConfig(config);
+    assertShipCounts(config);
     this.config = config;
     this.watch = new NormandyWatch(this.ships, (ship, text) =>
       this.emit({ t: this.time, type: 'comms', faction: ship.faction, side: ship.side, text }));
@@ -352,7 +353,7 @@ export class BattleSimulation implements AiContext {
     const lengthKm = cls.lengthM.value / 1000;
     const ship: ShipState = {
       id,
-      name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: name,
+      name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: deploymentName(classId, n, name),
         reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
       faction: cls.faction,
@@ -1293,7 +1294,7 @@ export class BattleSimulation implements AiContext {
     const closing = length(sub(target.vel, ship.vel));
     const baseChance = hitProbability(ship, target, def, dist, closing);
     const calibrated = ship.classId === 'utah_sr4' && def.kind === 'mass_accelerator' && def.arc <= 20;
-    const p = (calibrated ? Math.min(.98, baseChance * this.watch.accuracy(target.id, this.time)) : baseChance) * coordination;
+    const p = (calibrated ? Math.min(.98, baseChance * this.watch.accuracy(ship, target.id, this.time)) : baseChance) * coordination;
 
     switch (def.kind) {
       case 'mass_accelerator': {

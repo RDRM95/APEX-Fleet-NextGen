@@ -1,4 +1,5 @@
-import { isUniqueHull, uniqueBattleConfig } from './uniqueHulls';
+import { assertShipCounts } from './types';
+import { isUniqueHull } from './uniqueHulls';
 import { assertLoreCompatible } from '@/timelines/lore';
 import { SHIP_CLASSES } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
@@ -50,10 +51,14 @@ function classLosses(groups: ClassGroup[], total: number): Map<ClassGroup, numbe
   const result = new Map(groups.map(g => [g, 0]));
   const totalShips = groups.reduce((n,g)=>n+g.count,0);
   let remaining = clamp(Math.round(total), 0, totalShips);
-  // In the aggregate estimate the named ship can be lost only when no
-  // survivors remain. Allocate the same casualty total to escorts first.
-  let active = groups.filter(g => g.count > 0 && (remaining === totalShips || g.classId !== 'normandy_sr2'));
-  while (remaining > 0 && active.length) {
+  // Escort casualties come first. Once only SR-2s remain, allocate the
+  // rest among those ships, including fleets made entirely of SR-2s.
+  let active = groups.filter(g => g.count > 0 && g.classId !== 'normandy_sr2');
+  while (remaining > 0) {
+    if (!active.length) {
+      active = groups.filter(g => g.classId === 'normandy_sr2' && g.count > (result.get(g) ?? 0));
+      if (!active.length) break;
+    }
     const sum = active.reduce((n,g)=>n+weight(g),0);
     if(sum<=0)break;
     const fragments = active.map(g => {
@@ -78,7 +83,7 @@ function classLosses(groups: ClassGroup[], total: number): Map<ClassGroup, numbe
 }
 
 export function resolveQuickBattle(config: BattleConfig): QuickBattleReport {
-  config = uniqueBattleConfig(config);
+  assertShipCounts(config);
   // Hand-edited rosters must obey the same availability rules for named
   // vessels as the builder and the full simulation.
   if (config.rules.strictLore && config.fleets.some(f => f.ships.some(s => isUniqueHull(s.classId)))) {
@@ -97,7 +102,7 @@ export function resolveQuickBattle(config: BattleConfig): QuickBattleReport {
       ...(rules.factionOverrides[fleet.faction]??{}),...fleet.techOverride
     };
     for (const spec of fleet.ships) {
-      const count=Math.max(0,Math.floor(spec.count));
+      const count=spec.count;
       if (!count)continue;
       const cls=SHIP_CLASSES[spec.classId];
       if (!cls)throw new Error('Unknown ship class in quick resolver: '+spec.classId);

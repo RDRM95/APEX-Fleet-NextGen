@@ -1424,7 +1424,7 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     name: 'Sovereign',
     shortName: 'Sovereign',
     designProvenance: canon('Sovereign, also known as Nazara, led the attack on the Citadel in 2183. The original model represents this individual Reaper.'),
-    description: 'The Reaper vanguard left in the galaxy to watch for the next harvest. Sovereign led the geth assault on the Citadel and attempted to open the relay to dark space. One per battle. Uses the standard two-kilometre capital profile.',
+    description: 'The Reaper vanguard left in the galaxy to watch for the next harvest. Sovereign led the geth assault on the Citadel and attempted to open the relay to dark space. Uses the standard two-kilometre capital profile.',
   },
   reaper_ascendant: {
     id: 'reaper_ascendant',

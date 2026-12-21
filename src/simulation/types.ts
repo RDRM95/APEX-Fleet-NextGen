@@ -73,6 +73,15 @@ export interface ShipSpec {
   names?: string[];
 }
 
+/** A malformed save must never start an unbounded deployment loop. */
+export function assertShipCounts(config: BattleConfig): void {
+  for (const fleet of config.fleets) for (const group of fleet.ships) {
+    if (!Number.isSafeInteger(group.count) || group.count < 0) {
+      throw new RangeError('Invalid ship count for ' + group.classId);
+    }
+  }
+}
+
 export interface FleetSpec {
   id: string;
   name: string;
