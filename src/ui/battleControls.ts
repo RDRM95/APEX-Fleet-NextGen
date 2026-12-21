@@ -39,6 +39,8 @@ const sections: Section[] = [
     ['Shift J / K', 'Follow previous or next hostile ship'],
     ['N', 'Chase next allied fighter'],
     ['Shift N', 'Chase next hostile fighter'],
+    ['I', 'Open Director studio'],
+    ['Shift I', 'Start or stop recording'],
     ['G', 'Automatic gun camera'],
     ['Z', 'Zoom in gunnery view'],
   ] },
