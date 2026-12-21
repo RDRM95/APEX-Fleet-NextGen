@@ -1,3 +1,4 @@
+import { NORMANDY, normandySelector, SR2 } from './subjects';
 import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASSES } from '@/data/ships';
 import { BEATS, RATES, VIEWS, type FilmBeat, type FilmCue, type FilmPlan, type FilmView } from './types';
@@ -5,7 +6,6 @@ import { BEATS, RATES, VIEWS, type FilmBeat, type FilmCue, type FilmPlan, type F
 const MAX_CUES = 64;
 const MAX_TEXT = 12_000;
 const KLENDAGON = 'cerberus_klendagon';
-const NORMANDY = 'normandy_sr2';
 
 function shot(beat: FilmBeat, view: FilmView, hold: number, subject = '', watch = '', rate: FilmCue['rate'] = 1, at = 0): FilmCue {
   return { beat, at, view, subject, watch, hold, rate };
@@ -97,6 +97,16 @@ export function validatePlan(value: unknown): FilmPlan {
       seconds(cue.at, 0, 86400, line + ' start'),
     );
   });
+  // The original stock film predated multiple SR-2 crews. Only migrate
+  // an exact copy. A custom film's class filters remain class filters.
+  const stock = FILM_PRESETS.find(p => p.title === 'Normandy')!;
+  if (title === stock.title && input.ride === stock.ride && input.bars === stock.bars &&
+      cues.length === stock.cues.length && cues.every((c, i) => {
+        const expected = stock.cues[i];
+        return c.subject === SR2 && c.watch === (expected.watch === NORMANDY ? SR2 : expected.watch) &&
+          c.beat === expected.beat && c.view === expected.view && c.at === expected.at &&
+          c.hold === expected.hold && c.rate === expected.rate;
+      })) return structuredClone(stock);
   return { title, cues, ride: input.ride, bars: input.bars };
 }
 
@@ -120,12 +130,13 @@ for (const [name, id] of Object.entries({
   event: 'event', shooter: 'event', source: 'event', emitter: 'event', it: 'event',
   target: 'target', victim: 'target', selected: 'selected', 'selected ship': 'selected', 'my ship': 'selected',
   'systems alliance': 'alliance', empire: 'galactic_empire',
-  normandy: NORMANDY, 'ssv normandy': NORMANDY, sr1: 'alliance_normandy_sr1', sr2: NORMANDY, sr3: 'normandy_sr3',
   sr4: 'utah_sr4', utah: 'utah_sr4', 'ssv utah': 'utah_sr4', titan: 'alliance_titan',
 })) names.set(name, id);
 
 function identify(raw: string) {
   const text = raw.trim().replace(/^(?:(?:the|a|an|any|first|next)\s+)+/i, '');
+  const identity = normandySelector(text.replace(/'s$/i, ''));
+  if (identity) return identity;
   const quoted = text.match(/^"([^"]+)"$/);
   if (quoted) return words(quoted[1], 'Ship name', 80);
   const name = key(text).replace(/(?:'s|s')$/, '');

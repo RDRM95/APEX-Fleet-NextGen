@@ -9,7 +9,7 @@ describe('offline shot directions', () => {
     expect(plan.cues).toMatchObject([
       { beat: 'open', view: 'wide', subject: '', hold: 5, rate: .5 },
       { beat: 'time', view: 'chase', subject: 'utah_sr4', at: 2.5, hold: 6, rate: 2 },
-      { beat: 'time', view: 'track', subject: 'normandy_sr2', at: 12 },
+      { beat: 'time', view: 'track', subject: 'normandy', at: 12 },
     ]);
     expect(parseBrief('Track Earth').errors).toHaveLength(1);
   });
@@ -41,7 +41,7 @@ describe('offline shot directions', () => {
       'At 28s, follow Systems Alliance',
     ].join('; '));
     expect(plan.errors).toEqual([]);
-    expect(plan.cues.map(c => c.subject)).toEqual(['normandy_sr3', 'alliance_titan', 'SSV Juno', 'normandy_sr2', 'selected', 'cruiser', 'alliance']);
+    expect(plan.cues.map(c => c.subject)).toEqual(['normandy_sr3', 'alliance_titan', 'SSV Juno', 'normandy', 'selected', 'cruiser', 'alliance']);
   });
 
   it('gives each supported event a usable phrase and every camera a shot', () => {

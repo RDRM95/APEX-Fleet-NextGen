@@ -1,3 +1,4 @@
+import { NORMANDY, normandySelector, SR2 } from './subjects';
 import type { BattleLike } from '@/simulation/battleLike';
 import type { BattleEvent, ShipState } from '@/simulation/types';
 import type { Vec3 } from '@/core/vec3';
@@ -9,6 +10,7 @@ export interface Cut {
   time: number; view: FilmView; name: string; id: string; beat: FilmBeat; rate: number; cue?: number;
 }
 const normal = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g,' ');
+const selector = (s: string) => normandySelector(s) ?? normal(s);
 const flying = (s?: ShipState): s is ShipState => !!s && s.alive && !s.escaped && !s.rearming;
 const fighter = (s: ShipState) => s.role === 'fighter' && s.faction !== 'reaper';
 const isHeavy = (s?: ShipState) => s && ['dreadnought','carrier','reaper_capital'].includes(s.role);
@@ -17,7 +19,8 @@ function fits(s: ShipState, key: string, selected?: string): boolean {
   if (!key || key === 'any' || key === 'all') return true;
   if (key === 'selected') return s.id === selected;
   if (key === 'a' || key === 'b') return key === s.side.toLowerCase();
-  if (key === 'normandy') return s.classId === 'normandy_sr2';
+  if (key === NORMANDY) return s.isNormandy === true;
+  if (key === SR2 || key === 'alliance_normandy_sr1' || key === 'normandy_sr3') return s.classId === key;
   return key === s.faction || key === s.role || key === normal(s.id) ||
     normal(s.name).includes(key) || normal(s.classId).includes(key);
 }
@@ -33,7 +36,7 @@ function ahead(s: ShipState, p: Vec3, range = gap(s,p)) {
 /** Pick a seat with a plausible line of sight. No sort, AI changes, or simulation RNG.
  * A pilot close to the subject with a useful bearing wins over one looking away. */
 export function chooseSeat(sim: Battle, view: FilmView, subject: string, a?: Action, selected?: string, pool:readonly ShipState[]=sim.ships): ShipState | undefined {
-  const key = normal(subject);
+  const key = selector(subject);
   const seat = view === 'fighter' || view === 'bridge';
   const allowed = (s?: ShipState): s is ShipState => flying(s) && (view === 'fighter' ? fighter(s) :
     view !== 'bridge' || (s.role !== 'fighter' && s.faction !== 'reaper'));
@@ -98,6 +101,8 @@ export class LiveDirector {
   private readonly flights = new Map<string,ShipState>();
   private readonly prototypes: ShipState[] = [];
   private readonly pilots: ShipState[] = [];
+  private readonly crewFilm: boolean;
+  private normandy?: ShipState;
   private known = 0;
   private glanceUntil = 0;
   private nextGlance = 0;
@@ -126,7 +131,8 @@ export class LiveDirector {
   }
   constructor(readonly plan: FilmPlan, sim: Battle, private selected?: string) {
     this.origin = sim.time;
-    this.slots = plan.cues.map((cue,index) => ({cue,index,subject:normal(cue.subject), watch:normal(cue.watch), done:false, next:0}));
+    this.slots = plan.cues.map((cue,index) => ({cue,index,subject:selector(cue.subject), watch:selector(cue.watch), done:false, next:0}));
+    this.crewFilm = !plan.ride && this.slots.length > 0 && this.slots.every(slot => slot.subject === NORMANDY);
     for (const slot of this.slots) {
       const list = this.byBeat.get(slot.cue.beat) ?? [];
       list.push(slot);
@@ -139,6 +145,7 @@ export class LiveDirector {
   private index(sim: Battle) {
     while (this.known < sim.ships.length) {
       const ship=sim.ships[this.known++];
+      if (ship.isNormandy) this.normandy = ship;
       if (fighter(ship)) this.pilots.push(ship);
       if (ship.classId === 'cerberus_klendagon') this.prototypes.push(ship);
       if (!this.flights.has(ship.fleetId) || ship.role !== 'fighter' && this.flights.get(ship.fleetId)?.role === 'fighter')
@@ -299,6 +306,17 @@ export class LiveDirector {
       if (this.frame?.view==='fighter' || this.frame?.view==='bridge') this.glance(sim,a);
       return this.frame;
     }
+    // Do not fill the gaps in a crew portrait with unrelated action, or
+    // transfer the camera to an ordinary SR-2 after the Normandy is lost.
+    // A cinematic wide shot can frame the last position of a destroyed hull.
+    if (this.crewFilm && this.normandy && !this.normandy.escaped &&
+        (current === this.normandy || !this.normandy.alive)) {
+      const view = this.normandy.alive ? 'track' : 'wide';
+      if (this.activeCue || this.frame?.view !== view || current !== this.normandy) {
+        this.take(sim, view, this.normandy, 8, 1);
+      }
+      return this.frame;
+    }
     if (this.plan.ride) {
       let seat=this.pilotId ? sim.getShip(this.pilotId) : undefined;
       if (!flying(seat) && now>=this.nextSeat) {
@@ -318,7 +336,7 @@ export class LiveDirector {
     }
     // When no pilot is airborne keep watching the battle. Re-evaluate
     // the fallback regularly so a launch can put us in a real seat.
-    if (!this.plan.ride && a && now>=this.nextCut && a.weight>=7 &&
+    if (!this.crewFilm && !this.plan.ride && a && now>=this.nextCut && a.weight>=7 &&
         (a.beat!==this.lastFeature || now-this.lastFeatureTime>8)) {
       const subject = flying(a.source) ? a.source : flying(a.target) ? a.target : undefined;
       if (subject) {
