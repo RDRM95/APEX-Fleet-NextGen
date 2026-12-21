@@ -14,6 +14,8 @@ Load **Fighter patrol**. Leave **Fighter patrol between shots** checked and pres
 
 The pilot still follows normal AI orders. Nearby launches, passing ships and impacts can pull the pilot's attention within a limited range. Gaze eases into a turn, the head partly levels against bank and the pilot braces during manoeuvres. A pilot facing the wrong way can miss an event. Use external shots for coverage from another angle.
 
+**Normandy**, **Shepard** and **Joker** select the first SR-2 to deploy. **SR2** or **normandy_sr2** can select any ship of the class. A film dedicated to the Normandy holds on the site of its loss if it goes down. A sister ship cannot take its place.
+
 ## Describe shots
 
 Enter one instruction per line, choose **Apply to shot list** and check the resulting rows. The parser runs locally with a limited English vocabulary. It understands specific names, camera types, timing, speeds and live battle events. It cannot order a fleet or guarantee an outcome.

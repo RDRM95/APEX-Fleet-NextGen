@@ -1,4 +1,5 @@
-import type { Vec3 } from '@/core/vec3';
+import { TRAVEL_BRAKE } from './travel';
+import { distanceSq, type Vec3 } from '@/core/vec3';
 import { FleetGrid } from './projectileBroadphase';
 import type { ShipState, Side } from './types';
 
@@ -63,7 +64,16 @@ export class WeaponTargetField {
       if (!ship.alive || ship.escaped) continue;
       const p = ship.pos;
       this.snapX[i] = p.x; this.snapY[i] = p.y; this.snapZ[i] = p.z;
-      const travel = ship.maxSpeed * sprint * dt;
+      // Bound the actual momentum plus one powered tick. The ordinary
+      // twofold sprint is no longer an upper bound for a fast approach.
+      let speed = ship.maxSpeed * sprint;
+      if (ship.vel) {
+        const { x, y, z } = ship.vel;
+        const squared = x*x + y*y + z*z;
+        const dv = dt * Math.max(TRAVEL_BRAKE, (ship.acceleration ?? 0) * 6);
+        if (speed <= dv || squared > (speed-dv)*(speed-dv)) speed = Math.max(speed, Math.sqrt(squared) + dv);
+      }
+      const travel = speed * dt;
       if (ship.side === 'A') { A.add(i, p); a = Math.max(a, travel); }
       else { B.add(i, p); b = Math.max(b, travel); }
     }
@@ -95,6 +105,20 @@ export class WeaponTargetField {
         visit(ship, i);
       }
     }
+  }
+
+  /** A distant priority target must not pull a travelling ship through
+   * another battle line. Newly launched fighters never define this limit. */
+  inContact(ship: ShipState, reach: number): boolean {
+    const enemy = ship.side === 'A' ? 'B' : 'A';
+    const candidates = this.candidates(ship.side, enemy, ship.pos, reach);
+    if (!candidates) return false;
+    const squared = reach * reach;
+    for (let j = 0; j < candidates.length; ++j) {
+      const other = this.ships[candidates[j]];
+      if (other.alive && !other.escaped && other.role !== 'fighter' && distanceSq(ship.pos, other.pos) <= squared) return true;
+    }
+    return false;
   }
 
   /** The centre check often repeats for every identical mount. Only cache

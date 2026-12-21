@@ -1,3 +1,4 @@
+import { travelAllowed, travelGap, travelLimit, TRAVEL_SPEED, TRAVEL_THRUST } from './travel';
 import { combatCourse, newTraversal, type Traversal } from './combatCourse';
 import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
 import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
@@ -50,6 +51,8 @@ export interface MovementGoal {
   avoidanceAcceleration?: Vec3;
   /** Closing sprint: multiplies top speed and thrust while a hull's target is beyond its guns (1 or absent: none). */
   sprint?: number;
+  /** A powered approach, limited by remaining distance to engagement. */
+  travelSpeed?: number;
 }
 
 /** How far off a bay's mouth a returning fighter holds, as a share of its carrier's length. */
@@ -785,6 +788,8 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
   const desiredRange = range * preferredFactor;
   const slowest = Math.min(...core.map(s => s.maxSpeed * (0.25 + 0.75 * s.subsystems.engines)));
   let desired: Vec3 | undefined;
+  const travelling = !!fleet.travelSpeed;
+  fleet.travelSpeed = undefined;
   fleet.approachSprint = 1;
   const o = fleet.orders;
   const noRetreat = fleet.spec.faction === 'reaper';
@@ -820,6 +825,18 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
         // The largest mobile hull sets cruise for escorts on the same run.
         for (const hull of core) if (hull.lengthKm > 1.75) drive = Math.max(drive, approachBoost(hull,dist,range));
         fleet.approachSprint = drive;
+        // Move the anchor too. A faster rear engine cannot catch up if the
+        // entire line still waits for a 0.3 km/s formation waypoint.
+        // Use the nearer of the planned line and its actual hulls. A
+        // formation catching up to a ship must not spend that ship's field.
+        const gap = Math.min(dist, distance(myCentre, enemy)) - range;
+        if (gap > 0 && (travelling || core.some(s => gap > travelGap(s))) &&
+            core.every(s => travelAllowed(s, fleet, ctx.time))) {
+          let pace = TRAVEL_SPEED;
+          const closing = focus ? Math.max(0, -dot(focus.vel, delta) / Math.max(.001, dist)) : 0;
+          for (const hull of core) pace = Math.min(pace, travelLimit(hull, gap, closing));
+          if (pace > slowest * drive) fleet.travelSpeed = pace;
+        }
       }
       if (fleet.engagementMode === 'approach') {
         // Canon-style fleet closure: the whole line follows a gentle, stable
@@ -864,7 +881,10 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
     // outside beam range for an entire battle.
     const receding = validEnemy(representative, focus) && dot(focus.vel, normalize(sub(focus.pos, fleet.anchor))) > slowest * 0.5;
     const pace = receding && attackOrder(fleet) ? 1 : 0.85;
-    const step = Math.min(dist, slowest * pace * catchup * dt * (fleet.approachSprint ?? 1));
+    const advance = fleet.travelSpeed
+      ? Math.min(fleet.travelSpeed * .92 * catchup, Math.max(0, fleet.advanceSpeed ?? 0) + TRAVEL_THRUST * .8 * dt) * dt
+      : slowest * pace * catchup * dt * (fleet.approachSprint ?? 1);
+    const step = Math.min(dist, advance);
     if (dist > 1e-6) fleet.anchor = add(fleet.anchor, scale(delta, step / dist));
     fleet.advanceSpeed = dist > 1e-6 && dt > 0 ? (step / dist) * dot(delta, fleet.heading) / dt : 0;
   } else fleet.advanceSpeed = 0;
@@ -1134,19 +1154,35 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     if (flight.runs || ship.stationTimer !== undefined || ship.weapons.some(w => w.ammo === 0))
       return screenSweep(ship, slotPos, fleet.heading, ctx.time, flight);
   }
-  if (!target || !engaging) return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
-  // No hull leaves the formation for its own range before the fleet has opened: it keeps its place and lays its guns.
-  if (inFormation) {
+  if (!engaging || (!target && !(inFormation && fleet.travelSpeed)))
+    return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
+  // When the shared run ends, the centre may be on station while the
+  // flanks and rear are still far outside their own engagement range.
+  // Let them take a firing station without waiting for the first volley.
+  const lagging = inFormation && !fleet.travelSpeed && target && target.role !== 'fighter' &&
+    travelAllowed(ship, fleet, ctx.time) && (ship.travel ||
+      distance(ship.pos, target.pos) - shipEngagementRange(ship) > travelGap(ship));
+  if (inFormation && !lagging) {
     // Its place is moving. A hull steering for where its place is trails it by its own stopping time, and the fleet
     // waits for hulls that trail: the formation crawled. It steers for where its place will be when it gets there.
-    const sprint = fleet.approachSprint ?? 1;
-    const ahead = Math.max(0, fleet.advanceSpeed ?? 0) * ship.maxSpeed * sprint / Math.max(1e-9, ship.acceleration * sprint);
+    let sprint = fleet.approachSprint ?? 1;
+    if (sprint > CLOSING_SPRINT && !travelAllowed(ship, fleet, ctx.time)) sprint = CLOSING_SPRINT;
+    if (sprint > 1 && target && ship.lengthKm >= 1.75 &&
+        distance(ship.pos, target.pos) <= shipEngagementRange(ship) + ship.radiusKm + .3 * S) sprint = 1;
+    let travelSpeed: number | undefined;
+    if (fleet.travelSpeed && travelAllowed(ship, fleet, ctx.time)) {
+      const limit = target ? approachLimit(ship, target, distance(ship.pos, target.pos), shipEngagementRange(ship)) : fleet.travelSpeed;
+      if (limit > ship.maxSpeed) travelSpeed = Math.min(limit, fleet.travelSpeed);
+      else sprint = 1;
+    }
+    const ahead = Math.max(0, fleet.advanceSpeed ?? 0) * (travelSpeed ? 1 : ship.maxSpeed * sprint / Math.max(1e-9, ship.acceleration * sprint));
     let position = addScaled(slotPos, fleet.heading, ahead);
     // A hull ahead of its place lets the formation come up to it: it does not turn back to meet it.
     const behind = dot(sub(position, ship.pos), fleet.heading);
     if (behind < 0) position = addScaled(position, fleet.heading, -behind);
-    return { position, speedFraction: 1, face: combatFacing(ship, target, slotPos), sprint };
+    return { position, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined, sprint, travelSpeed };
   }
+  if (!target) return { position: slotPos, speedFraction: 1 };
 
   // Range and facing use the same presentation for this movement decision.
   // Resolve it once here, including on a change of target.
@@ -1294,7 +1330,25 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const course = trimHeavyCourse(ship, position);
     if (course !== position && (!noRetreat || dot(sub(course, ship.pos), sub(target.pos, ship.pos)) >= 0)) position = course;
   }
-  return { position, speedFraction: 1, face, sprint: 1 + (closingSprint(ship, dist, range) - 1) * released };
+  let sprint = 1 + (closingSprint(ship, dist, range) - 1) * released;
+  if (sprint > CLOSING_SPRINT && !travelAllowed(ship, fleet, ctx.time)) sprint = CLOSING_SPRINT;
+  if (ship.lengthKm >= 1.75 && dist <= range + ship.radiusKm + .3 * S) sprint = 1;
+  // The harvest line has no tactical sprint. Give its trailing destroyers
+  // one chance to join the capitals if still well outside contact five
+  // seconds after the front opens, before they have made a first attack.
+  const lateScreen = ship.classId === 'reaper_destroyer' && canonHarvest(ctx) && !ship.stats.shotsFired &&
+    fleet.openedAt !== undefined && ctx.time - fleet.openedAt >= 5 && dist > 1.5 * range;
+  if (dist > range && (ship.travel || lateScreen || dist - range > travelGap(ship)) && target.role !== 'fighter' &&
+      travelAllowed(ship, fleet, ctx.time) && dot(sub(position,ship.pos),sub(target.pos,ship.pos)) > 0) {
+    const limit = approachLimit(ship, target, dist, range);
+    if (limit > ship.maxSpeed * sprint) return { position, speedFraction: 1, face, sprint, travelSpeed: limit };
+  }
+  return { position, speedFraction: 1, face, sprint };
+}
+
+function approachLimit(ship: ShipState, target: ShipState, dist: number, range: number): number {
+  const closing = Math.max(0, dot(target.vel, sub(ship.pos, target.pos)) / Math.max(.001, dist));
+  return travelLimit(ship, dist - range, closing);
 }
 
 /** World-space observations, altitude baselines and fighter waypoints expire

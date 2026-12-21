@@ -1,4 +1,5 @@
 import { add, addScaled, clone, distance, dot, normalize, scale, sub, v3, type Vec3 } from '@/core/vec3';
+import { TRAVEL_SPEED } from './travel';
 import { CLOSING_SPRINT, resetApproach } from './ai';
 import { BATTLESPACE_SCALE as S, FTL_MIN_EXIT_KM, FTL_SPOOL_SECONDS, FTL_TRANSIT_SECONDS } from './constants';
 import { isFixedDefence } from './defence';
@@ -121,7 +122,7 @@ export class ApproachControl {
       leading[s.side] = Math.max(leading[s.side], g.front);
       // Reserve room for a moving opposition throughout the crossing.
       if (this.config.ftlTransit) projected[s.side] = Math.max(projected[s.side],
-        x + s.radiusKm * 1.1 + Math.max(CLOSING_SPRINT, fleet.approachSprint ?? 1) * s.maxSpeed * FTL_TRANSIT_SECONDS);
+        x + s.radiusKm * 1.1 + Math.max(s.maxSpeed > 0 ? TRAVEL_SPEED : 0, Math.max(CLOSING_SPRINT, fleet.approachSprint ?? 1) * s.maxSpeed) * FTL_TRANSIT_SECONDS);
     }
 
     const due: Record<Side, Formation[]> = { A: [], B: [] };
@@ -188,7 +189,12 @@ export class ApproachControl {
       if (!due[other].length && (this.config.ftlApproach === 'manual' || this.config.ftlTransit)) {
         const waiting = [...this.pending].some(f => f.spec.side === other && f.spec.playerControlled &&
           (f.ftl?.phase === 'charging' || f.ftl?.phase === 'ready'));
-        if (waiting && travel > 145 * S) travel = Math.min(travel / 2, travel + exit - 210 * S);
+        if (waiting && travel > 145 * S) {
+          // Leave a full spool interval for a manual reply, including the
+          // opposing line's faster sublight approach during the charge.
+          const reserve = minimumGap + TRAVEL_SPEED * (FTL_SPOOL_SECONDS + 3);
+          travel = Math.min(travel / 2, travel + exit - reserve);
+        }
       }
       const friendly = [...groups.values()].filter(g => g.fleet.spec.side === side && !due[side].includes(g))
         .sort((a, b) => b.front - a.front);

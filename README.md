@@ -43,7 +43,9 @@ Choose **Fleet builder → Normandy flight** to fly four generations of Alliance
 
 **Defence line** places stations and platforms ahead of the mobile ships. When one side is fortified, its escorts guard the line against an advancing opponent until contact. Select **Advance past defences** to send them ahead early.
 
-**FTL approach** appears at starting distances of 300–600 km. Both sides charge automatically by default. Choose **Manual** to control your own jump or **Off** for sublight only. You have six seconds of battle time to abort. Mobile reinforcements now arrive with the Convergence light trails and sound in ordinary battles, even with approach FTL off.
+**Sublight travel** engages automatically on long approaches and draws on barrier power. Ships brake as they enter engagement range. Select a ship marked **»** to watch its speed and barriers. Large capital columns now form parallel files with their largest ships near the front.
+
+**FTL approach** becomes available at 140 km in the current builder. Choose **Sublight** to stay on the normal approach or **Wait & align** to hold the fleet for formation changes. At 300 km and beyond you can also set automatic jumps. You have six seconds of battle time to abort. Mobile reinforcements arrive with the Convergence light trails and sound even with approach FTL off.
 
 [Opening tactics and rematches](docs/PLAYER.md#custom-battles)
 
@@ -83,9 +85,9 @@ Counts include scheduled reinforcements and exclude launched fighters. All four 
 
 ## Fielding named ships
 
-In **Fleet builder**, search for **unique** in the ship list for the appropriate faction. Set the quantity like any other design. Sovereign, Project Klendagon, Normandy SR-2, Normandy SR-3 and Utah SR-4 can serve in multiple fleets, on either side and in reserve. The first keeps its name. Copies get numbers in arrival order. Timeline and faction rules still apply.
+In **Fleet builder**, search for **unique** in the ship list for the appropriate faction. Set the quantity like any other design. Sovereign, Project Klendagon, Normandy SR-2, Normandy SR-3 and Utah SR-4 can serve in multiple fleets, on either side and in reserve. Numbered copies keep their class name. SR-2s receive individual Alliance names. Timeline and faction rules still apply.
 
-An SR-2 needs a deployed ally of a different class for protection. An all-Normandy SR-2 formation can lose ships from the start.
+**Only the first SR-2 to deploy** is the SSV Normandy with Shepard and Joker. Any live ally in the fight can cover it, including a sister SR-2. The rest take normal damage and never inherit the crew. In Director studio, choose **Normandy** to stay with Shepard or **SR2** to include sister ships.
 
 ## Four new fleets
 

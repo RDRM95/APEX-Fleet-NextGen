@@ -14,7 +14,9 @@ Each row is framed independently. Open **Shipyard**, search by registration and 
 
 The SR-1 slot uses a class with a generated ship name. The three later hulls carry the Unique label. You can field any number on either team and in scheduled arrivals. The repeatable Normandy-class Thanix frigate remains available. The SR-3 and Utah are original APEX designs. Their dimensions are alternate-timeline choices. All three share the same maximum speed, acceleration and turn rate. Utah also matches the SR-2’s signature and countermeasures.
 
-Only Shepard’s SR-2 has plot armour. Each SR-2 is protected while at least one friendly ship of another class is deployed and alive, including fighters and fixed defences. SR-2s cannot protect one another. Ships that have escaped, unlaunched fighters and pending reinforcements do not count. Barriers can collapse and hull damage can leave a single point. Losing the last ally removes protection immediately. An arriving ally can restore cover if Normandy is still alive. Nothing resurrects a destroyed ship.
+Only the first SR-2 to deploy in the battle is **SSV Normandy SR-2**. If two groups arrive together, the deployment roster breaks the tie. The ship inspector identifies **Shepard & Joker**. Additional SR-2s have regular crews, take full damage and never inherit the hero role.
+
+Joker can evade a fatal hit while any friendly ship is still in the fight, including a sister SR-2, a launched fighter or a fixed defence. Ships that have escaped, unlaunched fighters and pending reinforcements do not count. Barriers can collapse and hull damage can leave a single point. Losing the last ally removes protection immediately. An arriving ally can restore cover if Normandy is still alive. Nothing resurrects a destroyed ship.
 
 ## Watch a Reaper discharge
 

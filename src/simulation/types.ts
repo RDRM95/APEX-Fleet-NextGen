@@ -192,6 +192,8 @@ export interface ShipState {
   readonly isNormandy?: boolean;
   /** Diverting barrier power to the drive during a sublight approach. */
   travel?: boolean;
+  /** Residual drive deceleration following an interrupted run. */
+  braking?: boolean;
   id: string;
   name: string;
   classId: string;
@@ -374,6 +376,8 @@ export interface FleetState {
   underFire?: boolean;
   /** While the fleet comes on as one formation beyond its guns: the sprint its anchor and every hull in formation share (1: none). */
   approachSprint?: number;
+  /** Shared sublight approach speed, independent of the tactical sprint. */
+  travelSpeed?: number;
   /** How fast the fleet's anchor moved along its heading in the last decision (units a second): a hull in formation aims that far ahead of its place. */
   advanceSpeed?: number;
 }

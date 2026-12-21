@@ -1,3 +1,4 @@
+import { spendTravelPower } from './travel';
 import { assertShipCounts } from './types';
 import { deploymentName } from './uniqueHulls';
 import { TargetBlocks } from './targetBlocks';
@@ -27,7 +28,7 @@ import type { FactionId } from '@/data/types';
 import { WEAPONS, getWeapon, isReaperStream } from '@/data/weapons';
 import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
-import { CLOSING_SPRINT, fighterController, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext, type MovementGoal } from './ai';
+import { CLOSING_SPRINT, fighterController, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, shipEngagementRange, openingSlot, shipDecision, type AiContext, type MovementGoal } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
 import { assignSlots, fleetSlotSeed, slotToWorld } from './formations';
@@ -354,7 +355,7 @@ export class BattleSimulation implements AiContext {
     const ship: ShipState = {
       id,
       isNormandy: classId === 'normandy_sr2' && n === 1,
-      travel: false,
+      travel: false, braking: false,
       name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: deploymentName(classId, n, name),
         reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
@@ -810,7 +811,7 @@ export class BattleSimulation implements AiContext {
       const fleet = this.fleets.get(ship.fleetId)!;
       // ApproachControl owns interpolation and the whole group's motion
       // in transit. No thrust, fighter launches or fire until the exit.
-      if (fleet.ftl?.phase === 'transit') continue;
+      if (fleet.ftl?.phase === 'transit') { ship.travel = false; continue; }
       // advanceMotion replaces position every fixed tick. Retain the old
       // position for interpolation, even during coast or stationary arrival.
       ship.prevPos = ship.pos;
@@ -878,6 +879,10 @@ export class BattleSimulation implements AiContext {
     const goal: MovementGoal = fleet.orders.ftlWait && !ship.command
       ? { position: slotToWorld(fleet.anchor, fleet.heading, ship.openingSlot ?? ship.slot), speedFraction: 1 }
       : movementGoal(this, ship, fleet);
+    if (goal.travelSpeed && this.weaponTargetField?.inContact(ship, shipEngagementRange(ship) + ship.lengthKm * .5)) {
+      goal.travelSpeed = undefined;
+      goal.sprint = 1;
+    }
     goal.avoidanceAcceleration = this.separationField?.acceleration(ship);
     if (ship.isNormandy) this.watch.steer(ship, goal, this.time);
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
@@ -886,6 +891,7 @@ export class BattleSimulation implements AiContext {
     const pilot = usesPilotControls(ship) && !ship.command ? fighterController(ship) : undefined;
     const before = ship.vel;
     advanceMotion(ship, goal, dt, pilot);
+    ship.travel = !!goal.travelSpeed;
     const speed = length(ship.vel);
     if (pilot) return turnFighter(ship, pilot, goal.face, before, speed, dt);
 
@@ -922,7 +928,8 @@ export class BattleSimulation implements AiContext {
 
   private updateHousekeeping(ship: ShipState, dt: number): void {
     // Barrier regeneration after a pause in incoming fire.
-    if (ship.barriers < ship.maxBarriers && this.time - ship.lastHitAt > 3) {
+    if (ship.travel) spendTravelPower(ship, dt);
+    else if (ship.barriers < ship.maxBarriers && this.time - ship.lastHitAt > 3) {
       ship.barriers = Math.min(ship.maxBarriers, ship.barriers + ship.barrierRegen * dt);
     }
     // Heat.
