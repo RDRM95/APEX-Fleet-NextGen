@@ -35,7 +35,7 @@ describe('Automatic sublight travel', () => {
     expect(ship.barriers).toBeLessThan(ship.maxBarriers);
     expect(ship.stats.damageTaken).toBe(0);
     expect(ship.lastHitAt).toBe(-100);
-    expect(mirror.ships[0]).toMatchObject({travel:true,barriers:ship.barriers});
+    expect(mirror.ships[0]).toMatchObject({travel:true,travelApproach:true,barriers:ship.barriers});
     let minimum = ship.barriers;
     while (sim.time < 36 && ship.stats.shotsFired === 0) {
       sim.step();
@@ -103,6 +103,26 @@ describe('Automatic sublight travel', () => {
     const seen:string[]=[];
     field.forRange(enemy.side,v3(),10,s=>seen.push(s.id));
     expect(seen).toContain(ship.id);
+  });
+
+  it('matches a live range scan as moving contacts cross grid cells, including the sparse fallback', () => {
+    const [observer, enemy] = approach().ships;
+    const contacts = Array.from({length: 120}, (_,i) => ({
+      ...enemy, id: 'contact-' + i, role: i % 5 === 0 ? 'fighter' as const : enemy.role,
+      alive: i % 7 !== 0, escaped: i % 11 === 0,
+      pos: v3((i%12)*4+.03, i%3, Math.floor(i/12)*4+.03),
+      vel: v3(-TRAVEL_SPEED,0,0),
+    }));
+    const field = new WeaponTargetField([observer,...contacts], SIM_DT, 2);
+    for (const contact of contacts) contact.pos.x -= .1;
+    for (let i=0; i<contacts.length; ++i) {
+      const p=contacts[i].pos;
+      observer.pos=v3(p.x-.02,p.y,p.z);
+      for (const radius of [.04,3.98,12,1e4]) {
+        const seen=contacts.some(s=>s.alive && !s.escaped && s.role!=='fighter' && distance(s.pos,observer.pos)<=radius);
+        expect(field.inContact(observer,radius)).toBe(seen);
+      }
+    }
   });
 
   it('leaves the fast drive off while aligning or spooling and preserves the jump', () => {

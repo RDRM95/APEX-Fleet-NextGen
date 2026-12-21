@@ -24,7 +24,7 @@ export function travelGap(ship: ShipState): number {
   // from diverting power on a shorter leg than a fast picket would.
   if (ship.faction === 'reaper') return Math.max(84 * S, ship.maxSpeed * 95);
   if (ship.role === 'dreadnought') {
-    if (ship.maxSpeed < .5 * S) return Math.max(12 * S, ship.maxSpeed * 50);
+    if (ship.maxSpeed < .5 * S) return Math.max(32 * S, ship.maxSpeed * 85);
     return Math.max(72 * S, ship.maxSpeed * 90);
   }
   return Math.max(100 * S, ship.maxSpeed * 140);

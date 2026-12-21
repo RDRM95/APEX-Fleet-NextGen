@@ -1167,7 +1167,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     // waits for hulls that trail: the formation crawled. It steers for where its place will be when it gets there.
     let sprint = fleet.approachSprint ?? 1;
     if (sprint > CLOSING_SPRINT && !travelAllowed(ship, fleet, ctx.time)) sprint = CLOSING_SPRINT;
-    if (sprint > 1 && target && ship.lengthKm >= 1.75 &&
+    if ((ship.travelApproach || ship.braking) && sprint > 1 && target && ship.lengthKm >= 1.75 &&
         distance(ship.pos, target.pos) <= shipEngagementRange(ship) + ship.radiusKm + .3 * S) sprint = 1;
     let travelSpeed: number | undefined;
     if (fleet.travelSpeed && travelAllowed(ship, fleet, ctx.time)) {
@@ -1175,7 +1175,8 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
       if (limit > ship.maxSpeed) travelSpeed = Math.min(limit, fleet.travelSpeed);
       else sprint = 1;
     }
-    const ahead = Math.max(0, fleet.advanceSpeed ?? 0) * (travelSpeed ? 1 : ship.maxSpeed * sprint / Math.max(1e-9, ship.acceleration * sprint));
+    const advance = Math.max(0, fleet.advanceSpeed ?? 0);
+    const ahead = travelSpeed ? advance : advance * ship.maxSpeed * sprint / Math.max(1e-9, ship.acceleration * sprint);
     let position = addScaled(slotPos, fleet.heading, ahead);
     // A hull ahead of its place lets the formation come up to it: it does not turn back to meet it.
     const behind = dot(sub(position, ship.pos), fleet.heading);
@@ -1332,12 +1333,13 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   }
   let sprint = 1 + (closingSprint(ship, dist, range) - 1) * released;
   if (sprint > CLOSING_SPRINT && !travelAllowed(ship, fleet, ctx.time)) sprint = CLOSING_SPRINT;
-  if (ship.lengthKm >= 1.75 && dist <= range + ship.radiusKm + .3 * S) sprint = 1;
-  // The harvest line has no tactical sprint. Give its trailing destroyers
-  // one chance to join the capitals if still well outside contact five
-  // seconds after the front opens, before they have made a first attack.
+  if ((ship.travelApproach || ship.braking) && ship.lengthKm >= 1.75 && dist <= range + ship.radiusKm + .3 * S) sprint = 1;
+  // Stagger lagging harvest escorts over a ten-second window. A full
+  // armada should not light every drive in the same simulation tick.
+  // Ordinary long-distance travel still applies beyond that window.
   const lateScreen = ship.classId === 'reaper_destroyer' && canonHarvest(ctx) && !ship.stats.shotsFired &&
-    fleet.openedAt !== undefined && ctx.time - fleet.openedAt >= 5 && dist > 1.5 * range;
+    fleet.openedAt !== undefined && dist > 1.5 * range &&
+    ctx.time - fleet.openedAt >= 5 + 10 * pressOf(ship) && ctx.time - fleet.openedAt < 16;
   if (dist > range && (ship.travel || lateScreen || dist - range > travelGap(ship)) && target.role !== 'fighter' &&
       travelAllowed(ship, fleet, ctx.time) && dot(sub(position,ship.pos),sub(target.pos,ship.pos)) > 0) {
     const limit = approachLimit(ship, target, dist, range);

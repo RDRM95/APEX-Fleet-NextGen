@@ -55,7 +55,7 @@ export interface SimSnapshot {
 export const SHIP_STRIDE = 22;
 const MODE = 3, DRIFT_SET = 4, DRIFT = 8, HOT = 16, DEAD = 32, LEAVING = 64, GONE = 128;
 const HEALTH = 256, STATS = 512, LOCK = 1024, AIM = 2048, OVERRIDE = 4096, REARM = 8192, HANGAR = 16384, TRAVEL = 32768, BRAKING = 65536;
-const BARRIER = 131072;
+const BARRIER = 131072, APPROACH = 262144;
 const MAX_DETAILS = 8 + 6 + 2 + 4 + 2 + 3 + 2;
 export const WEAPON_STRIDE = 2;
 const HIT = 1, AMMO = 2, BURST = 4, CONTACT = 8, TURN = 16, BEAM = 32;
@@ -175,7 +175,7 @@ export class SnapshotEncoder {
       // Each encoder has exactly one in-order consumer, even when several ticks elapse between snapshots.
       const send = blocks | this.lastBlocks[index];
       this.lastBlocks[index] = blocks;
-      ships[o++] = send | (s.travel ? TRAVEL : 0) | (s.braking ? BRAKING : 0) | MODES.indexOf(s.engagementMode) | (s.hangar ? HANGAR : 0)
+      ships[o++] = send | (s.travelApproach ? APPROACH : 0) | (s.travel ? TRAVEL : 0) | (s.braking ? BRAKING : 0) | MODES.indexOf(s.engagementMode) | (s.hangar ? HANGAR : 0)
         | (s.inertialCoast === undefined ? 0 : s.inertialCoast ? DRIFT_SET | DRIFT : DRIFT_SET)
         | (s.overheated ? HOT : 0) | (s.alive ? 0 : DEAD) | (s.withdrawing ? LEAVING : 0) | (s.escaped ? GONE : 0);
 
@@ -346,6 +346,7 @@ export class SimMirror {
       s.engagementMode = MODES[row & MODE];
       s.travel = !!(row & TRAVEL);
       s.braking = !!(row & BRAKING);
+      s.travelApproach = !!(row & APPROACH);
       s.inertialCoast = row & DRIFT_SET ? !!(row & DRIFT) : undefined;
       s.overheated = !!(row & HOT); s.alive = !(row & DEAD); s.withdrawing = !!(row & LEAVING); s.escaped = !!(row & GONE);
       if (row & HEALTH) {

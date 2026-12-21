@@ -1,4 +1,4 @@
-import { TRAVEL_THRUST } from './travel';
+import { TRAVEL_BRAKE, TRAVEL_THRUST } from './travel';
 import { v3, type Vec3 } from '@/core/vec3';
 import type { ShipState } from './types';
 
@@ -79,7 +79,7 @@ export class SeparationField {
       if (!ship.alive || ship.escaped) continue;
       const i = count++;
       const engine = 0.25 + 0.75 * ship.subsystems.engines;
-      const acceleration = Math.max(0.001, (ship.travel ? TRAVEL_THRUST : ship.acceleration) * engine);
+      const acceleration = Math.max(0.001, (ship.braking ? TRAVEL_BRAKE : ship.travel ? TRAVEL_THRUST : ship.acceleration) * engine);
       const target = ship.faction === 'reaper' && ship.targetId ? byId.get(ship.targetId) : undefined;
       // Most ticks retain the same live order. Update just the changed suffix after casualties.
       if (this.ids[i] !== ship.id) {

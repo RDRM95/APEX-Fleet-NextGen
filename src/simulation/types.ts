@@ -194,6 +194,8 @@ export interface ShipState {
   travel?: boolean;
   /** Residual drive deceleration following an interrupted run. */
   braking?: boolean;
+  /** Keep the opening sprint off after a powered arrival until the first volley. */
+  travelApproach?: boolean;
   id: string;
   name: string;
   classId: string;

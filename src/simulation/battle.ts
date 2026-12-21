@@ -355,7 +355,7 @@ export class BattleSimulation implements AiContext {
     const ship: ShipState = {
       id,
       isNormandy: classId === 'normandy_sr2' && n === 1,
-      travel: false, braking: false,
+      travel: false, braking: false, travelApproach: false,
       name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: deploymentName(classId, n, name),
         reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
@@ -892,6 +892,7 @@ export class BattleSimulation implements AiContext {
     const before = ship.vel;
     advanceMotion(ship, goal, dt, pilot);
     ship.travel = !!goal.travelSpeed;
+    ship.travelApproach = ship.travel || (!!ship.travelApproach && !ship.stats.shotsFired);
     const speed = length(ship.vel);
     if (pilot) return turnFighter(ship, pilot, goal.face, before, speed, dt);
 

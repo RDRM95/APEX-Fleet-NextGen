@@ -16,16 +16,16 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '1504a86bb12bc2539017aadf9bb67ac9e844d7d0369cc1163cff2105963cd7a2'],
-  ['src/simulation/battle.ts', '895733303b1f4ead177079187106604d5e9442c7b373b512441d79147ea82efa'],
+  ['src/simulation/ai.ts', '23ff2f03617b6ee538a2c2d0d33a3c14bfa8187ae03cf1ae818f9361b38e912b'],
+  ['src/simulation/battle.ts', '064a51ffcdb3d795bf652b0fe518946c87c741c3351e7cbd5f0f544d8a17dbcd'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '040b2ed4b5e0b705435f71170fd75671115c2c9c3c4b9b7be8cdfd34ed518b52'],
+  ['src/simulation/separation.ts', '794d7630e1d81795d9211a0e80c941c1fd8014749b3ab8ef56b656570a482736'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', '9004b088b06718eccb17a124f7fd4776b4f6bdc8ba4975984236bd211949ca18'],
-  ['src/simulation/weaponTargetField.ts', '43a8acd7274bcbb9e762988aa96f2c74879e10dc0fe779be7e19fb9bacdd93ba'],
+  ['src/simulation/snapshot.ts', '1e775a809fd75a9c74acb8782f19c84b8d614e5a275ffa9b872e65f0d4acd2ec'],
+  ['src/simulation/weaponTargetField.ts', 'f5b8b609a6b916e512d123370dbc1b17a37925ccf300b925643751b80e3a5b91'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.
 const convergence = new Map([
@@ -93,7 +93,7 @@ const atlas = new Map([
   ['src/rendering/ships/turian.ts', 'cbc1cb5cf2a1b0e0bea3a587323ef6753a9628dc59753c4a0d7a21a4dd75066b'],
   ['src/simulation/constants.ts', '592e31c1c917f3d1caf2898d9a5988ea534b38c23bf0984cd130843cfa2dea98'],
   ['src/simulation/formations.ts', 'e34a48e483f634f39fc7d703ed6c0ab24953a0f60576f71cddb78749aa06c41c'],
-  ['src/simulation/types.ts', '2761667704865bf891d8bf87ae36e9c851c7e4dad5893f1b148b4c584f4cb3e3'],
+  ['src/simulation/types.ts', '124abf5c032016ead75d6e583e6526d765d8e86e354b82f6d656d75c098c26b2'],
   ['tests/alliance-hulls.test.ts', 'd2b7f83f47074b72714ef0a9b9632a008d208ff93706f77a13b0f76fd05a6a07'],
   ['tests/apex-dual-omaha.test.ts', '6c0c9e1f98a5d51ec4b5b865ae20376eb3cdaeb91f8e2861988866a5c758a243'],
   ['tests/breakup.test.ts', '5f6894a3dd7ccf7d52c8341d3f4ab1a83b58e7c0cdfd0e5e410ef4c2d0d96783'],

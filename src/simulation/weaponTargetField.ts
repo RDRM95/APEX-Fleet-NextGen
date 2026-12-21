@@ -111,12 +111,33 @@ export class WeaponTargetField {
    * another battle line. Newly launched fighters never define this limit. */
   inContact(ship: ShipState, reach: number): boolean {
     const enemy = ship.side === 'A' ? 'B' : 'A';
-    const candidates = this.candidates(ship.side, enemy, ship.pos, reach);
-    if (!candidates) return false;
+    const grid = this.grids[enemy];
+    if (!grid.count) return false;
+    // A yes/no check should not materialise a neighbourhood or evict the
+    // mount cache. Cells are from tick start, distances use live positions.
+    const r = reach + this.maxTravel[enemy] + 1e-6;
+    const p = ship.pos;
+    if (p.y + r < grid.minY || p.y - r > grid.maxY) return false;
+    const x0 = Math.max(grid.x0, Math.floor((p.x-r)/CELL_SIZE));
+    const x1 = Math.min(grid.x1, Math.floor((p.x+r)/CELL_SIZE));
+    const z0 = Math.max(grid.z0, Math.floor((p.z-r)/CELL_SIZE));
+    const z1 = Math.min(grid.z1, Math.floor((p.z+r)/CELL_SIZE));
+    if (x1 < x0 || z1 < z0) return false;
     const squared = reach * reach;
-    for (let j = 0; j < candidates.length; ++j) {
-      const other = this.ships[candidates[j]];
-      if (other.alive && !other.escaped && other.role !== 'fighter' && distanceSq(ship.pos, other.pos) <= squared) return true;
+    if ((x1-x0+1)*(z1-z0+1) > Math.min(2048, grid.count) ||
+        !Number.isSafeInteger(x0) || !Number.isSafeInteger(x1) ||
+        !Number.isSafeInteger(z0) || !Number.isSafeInteger(z1)) {
+      for (let j = 0; j < grid.count; j++) {
+        const other = this.ships[grid.members[j]];
+        if (other.alive && !other.escaped && other.role !== 'fighter' && distanceSq(p, other.pos) <= squared) return true;
+      }
+    } else {
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+        for (let i = grid.first(x, z); i >= 0; i = grid.next[i]-1) {
+          const other = this.ships[i];
+          if (other.alive && !other.escaped && other.role !== 'fighter' && distanceSq(p, other.pos) <= squared) return true;
+        }
+      }
     }
     return false;
   }
