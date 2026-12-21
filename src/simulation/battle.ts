@@ -26,7 +26,7 @@ import type { FactionId } from '@/data/types';
 import { WEAPONS, getWeapon, isReaperStream } from '@/data/weapons';
 import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
-import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext } from './ai';
+import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext, type MovementGoal } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
 import { assignSlots, fleetSlotSeed, slotToWorld } from './formations';
@@ -534,6 +534,11 @@ export class BattleSimulation implements AiContext {
       if (patch.order === 'retreat' || patch.order === 'withdraw') patch = { ...patch, order: 'attack' };
       if (patch.primaryFire === 'hold') patch = { ...patch, primaryFire: 'free' };
     }
+    // A formation edit preserves an alignment hold. A navigation order
+    // explicitly releases it. Never immobilise an ineligible fleet.
+    if (patch.ftlWait && (!fleet.ftl || !['ready', 'charging'].includes(fleet.ftl.phase))) return;
+    if (patch.ftlWait) patch = { ...patch, ftl: false };
+    else if (fleet.orders.ftlWait && (patch.order || patch.ftl !== undefined)) patch = { ...patch, ftlWait: false };
     const prevFormation = fleet.orders.formation, prevSpacing = fleet.orders.spacing ?? 'standard';
     const prevOrder=fleet.orders.order;
     if (patch.order && patch.order !== 'attack' && fleet.guarding) fleet.guarding = false;
@@ -775,7 +780,8 @@ export class BattleSimulation implements AiContext {
     for (const fleet of this.fleets.values()) {
       fleet.commsCooldown = Math.max(0, fleet.commsCooldown - dt);
       fleet.coordinationPenalty = Math.max(0, fleet.coordinationPenalty - dt / 30);
-      fleetDecision(this, fleet, dt);
+      if (fleet.ftl?.phase === 'transit' || fleet.orders.ftlWait) fleet.advanceSpeed = 0;
+      else fleetDecision(this, fleet, dt);
     }
 
     this.separationField = this.separationField
@@ -797,13 +803,16 @@ export class BattleSimulation implements AiContext {
       if (ship.side === 'A') { if (listA[cursorA] === ship) place = cursorA++; }
       else if (listB[cursorB] === ship) place = cursorB++;
       if (!ship.alive || ship.escaped) continue;
+      const fleet = this.fleets.get(ship.fleetId)!;
+      // ApproachControl owns interpolation and the whole group's motion
+      // in transit. No thrust, fighter launches or fire until the exit.
+      if (fleet.ftl?.phase === 'transit') continue;
       // advanceMotion replaces position every fixed tick. Retain the old
       // position for interpolation, even during coast or stationary arrival.
       ship.prevPos = ship.pos;
       // The ship owns a dedicated interpolation vector. Keep it distinct
       // from the live heading without allocating a vector per ship per tick.
       copy(ship.prevHeading, ship.heading);
-      const fleet = this.fleets.get(ship.fleetId)!;
       ship.aiTimer -= dt;
       // A hull whose target has just died or left decides again now. It used to wait for its next turn, up to
       // three seconds, and spent them flying back toward its place in the formation.
@@ -862,7 +871,9 @@ export class BattleSimulation implements AiContext {
   // --------------------------------------------------------------- movement
 
   private updateMovement(ship: ShipState, fleet: FleetState, dt: number): void {
-    const goal = movementGoal(this, ship, fleet);
+    const goal: MovementGoal = fleet.orders.ftlWait && !ship.command
+      ? { position: slotToWorld(fleet.anchor, fleet.heading, ship.openingSlot ?? ship.slot), speedFraction: 1 }
+      : movementGoal(this, ship, fleet);
     goal.avoidanceAcceleration = this.separationField?.acceleration(ship);
     if (ship.classId === 'normandy_sr2') this.watch.steer(ship, goal, this.time);
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
@@ -1212,6 +1223,7 @@ export class BattleSimulation implements AiContext {
       if (!target) return w;
     }
 
+    if (this.approach && target && this.fleets.get(target.fleetId)?.ftl?.phase === 'transit') return;
     const commanded = isCommandedBattery(ship, w);
     const manualWindow = commanded && this.primaryVolleys.remaining(this.time, fleet.spec.id) > 1e-8;
     if (commanded) {

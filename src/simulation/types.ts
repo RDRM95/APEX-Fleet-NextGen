@@ -46,6 +46,8 @@ export type TargetPriority = 'default' | 'reaper_destroyers' | 'reaper_capitals'
 export interface FleetOrders {
   /** Arm or cancel the opening FTL approach. */
   ftl?: boolean;
+  /** Hold the anchor while the ships move into their assigned slots. */
+  ftlWait?: boolean;
   order: OrderType;
   /** Target ship id for attack_target / escort / intercept. */
   targetId?: string;
@@ -111,7 +113,9 @@ export type Environment =
 export interface BattleConfig {
   engagementRange?: 'standard' | 'extended' | 'deep';
   /** Absent for authored encounters, shorter approaches and legacy replays. */
-  ftlApproach?: 'auto' | 'manual' | 'off';
+  ftlApproach?: 'auto' | 'manual' | 'off' | 'command';
+  /** New custom engagements travel through the corridor. Older saves retain their instant exit. */
+  ftlTransit?: boolean;
   id: string;
   name: string;
   scenarioId: string;
@@ -317,7 +321,12 @@ export interface BeamVisual {
 export interface FleetState {
   guarding?: boolean;
   ftl?: {
-    phase: 'ready' | 'charging' | 'used' | 'locked';
+    phase: 'ready' | 'charging' | 'transit' | 'used' | 'locked';
+    started?: number;
+    delta?: Vec3;
+    aligned?: number;
+    total?: number;
+    gapKm?: number;
     until?: number;
     reason?: string;
     distanceKm?: number;

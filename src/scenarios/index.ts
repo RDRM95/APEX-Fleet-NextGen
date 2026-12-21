@@ -1,5 +1,5 @@
 import { isUniqueHull, uniqueDeployments } from '@/simulation/uniqueHulls';
-import { FTL_MIN_OPENING_KM } from '@/simulation/constants';
+import { FTL_COMMAND_KM, FTL_MIN_OPENING_KM } from '@/simulation/constants';
 import { convergence } from './convergence';
 import { v3, type Vec3 } from '@/core/vec3';
 import { stageThreeDimensionalTheatre } from './theatre';
@@ -697,6 +697,8 @@ export interface CustomBattleInput {
   /** Omitted in older setups so their batteries keep the original ranges. */
   engagementRange?: BattleConfig['engagementRange'];
   ftlApproach?: BattleConfig['ftlApproach'];
+  /** Request the live approach controls and visible transit for new launches. */
+  ftlTransit?: boolean;
   sideA: CustomFleetInput;
   sideB: CustomFleetInput;
   maxDuration?: number;
@@ -718,6 +720,14 @@ export function countsForFaction(counts: Record<string, number>, faction: Custom
     if (cls && cls.faction === faction && n > 0) out[id] = isUniqueHull(id) ? Math.min(1, Math.floor(n)) : Math.floor(n);
   }
   return out;
+}
+
+function openingApproach(input: CustomBattleInput): Pick<BattleConfig, 'ftlApproach' | 'ftlTransit'> {
+  const far = input.startingDistanceKm >= FTL_MIN_OPENING_KM;
+  if (!input.ftlTransit) return far ? { ftlApproach: input.ftlApproach ?? 'auto' } : {};
+  if (input.startingDistanceKm < FTL_COMMAND_KM) return {};
+  if (input.ftlApproach === 'off') return { ftlApproach: 'off' };
+  return { ftlTransit: true, ftlApproach: far ? input.ftlApproach ?? 'command' : 'command' };
 }
 
 export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): BattleConfig {
@@ -768,7 +778,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     name: `Custom: ${sideName(input.sideA, input.extraA)} vs ${sideName(input.sideB, input.extraB)}`,
     scenarioId: 'custom',
     ...(input.engagementRange ? { engagementRange: input.engagementRange } : {}),
-    ...(input.startingDistanceKm >= FTL_MIN_OPENING_KM ? { ftlApproach: input.ftlApproach ?? 'auto' } : {}),
+    ...openingApproach(input),
     seed: input.seed,
     rules: r,
     environment: input.environment,

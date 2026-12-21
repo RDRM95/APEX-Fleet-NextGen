@@ -1,5 +1,5 @@
 import { freshSeed } from '@/core/rng';
-import { FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS } from '@/simulation/constants';
+import { FTL_COMMAND_KM, FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS } from '@/simulation/constants';
 import { fleetNumbers } from './fleetNumbers';
 import { klendagonDuel, KLENDAGON_BRIEFING } from '@/scenarios/klendagon';
 import { normandyFlight } from '@/scenarios/normandy';
@@ -95,18 +95,26 @@ function approachControls(input: Setup) {
     onchange: () => { input.ftlApproach = mode.value as Setup['ftlApproach']; },
   }, [
     el('option', { value: 'auto' }, 'Auto · Both sides jump when clear'),
+    el('option', { value: 'command' }, 'Choose in battle · AI stays at sublight'),
     el('option', { value: 'manual' }, 'Manual · You command, AI auto'),
     el('option', { value: 'off' }, 'Off · Both sides stay at sublight'),
   ]);
-  mode.value = input.ftlApproach ?? 'auto';
+  mode.value = input.ftlApproach ?? 'command';
   const options = el('div', {}, [
     el('label', { class: 'field' }, ['FTL approach', mode]),
-    el('small', { id: 'ftl-rules' }, `One jump per mobile fleet. Abort within ${FTL_SPOOL_SECONDS} seconds. Fleets exit at least ${FTL_MIN_EXIT_KM} km short of the enemy screen. No jump under fire, on hold, or with fixed defences in the fleet.`),
+    el('small', { id: 'ftl-rules' }, `Jump, fly at sublight or wait to align in the orders panel. One jump per mobile fleet. Abort within ${FTL_SPOOL_SECONDS} seconds. Fleets exit at least ${FTL_MIN_EXIT_KM} km short of the enemy screen. No jump under fire, on hold, or with fixed defences in the fleet.`),
   ]);
+  const notice = el('small', { 'data-action': 'ftl-notice' });
   const shortcut = el('button', {
     class: 'btn small', 'data-action': 'ftl-range',
-    onclick: () => { slider.value = String(FTL_MIN_OPENING_KM); updateDistance(); mode.focus(); },
-  }, `Set ${FTL_MIN_OPENING_KM} km for FTL approach`);
+    onclick: () => {
+      slider.value = String(FTL_MIN_OPENING_KM);
+      input.ftlApproach ??= 'auto';
+      mode.value = input.ftlApproach;
+      updateDistance();
+      mode.focus();
+    },
+  }, `Set ${FTL_MIN_OPENING_KM} km for automatic FTL options`);
   const slider = el('input', {
     type: 'range', min: 24, max: 600, step: 2, value: input.startingDistanceKm,
     'data-action': 'starting-distance', 'aria-label': 'Starting distance', oninput: () => updateDistance(),
@@ -116,11 +124,14 @@ function approachControls(input: Setup) {
     slider.setAttribute('aria-valuetext', `${input.startingDistanceKm} km`);
     options.hidden = input.startingDistanceKm < FTL_MIN_OPENING_KM;
     shortcut.hidden = !options.hidden;
+    notice.hidden = !options.hidden || input.startingDistanceKm < FTL_COMMAND_KM;
+    notice.textContent = input.ftlApproach === 'off' ? 'Sublight only · FTL disabled'
+      : 'FTL available in battle · Jump, stay at sublight or wait for formation.';
   };
   const updateDistance = () => { input.startingDistanceKm = Number(slider.value); showDistance(); };
   showDistance();
   return el('div', { class: 'approach-controls' }, [
-    el('label', { class: 'field' }, [distance, slider]), shortcut, options,
+    el('label', { class: 'field' }, [distance, slider]), notice, shortcut, options,
     el('small', {}, [el('strong', {}, 'Defence line'), ' · Stations and gun platforms deploy in front. Order Advance to send mobile ships ahead.']),
   ]);
 }
@@ -690,7 +701,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         if (sideHulls('A') === 0 || sideHulls('B') === 0) return app.toast('BOTH SIDES NEED AT LEAST ONE SHIP');
         void saveSetup();
         app.selectTimeline(input.rulesId);
-        const config = buildCustomBattle(input, app.getTimeline(input.rulesId));
+        const config = buildCustomBattle({ ...input, ftlTransit: true }, app.getTimeline(input.rulesId));
         if (isLocation(input.location)) config.worldState = { ...config.worldState, orbitalLocation: input.location };
         app.startBattle(config);
       } }, 'Launch →'),
