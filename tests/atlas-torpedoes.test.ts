@@ -87,7 +87,7 @@ describe('Disruptor flight', () => {
 
   it('shears only confirmed hits, follows the moving contact and obeys reduced flash', () => {
     const fx = new BreachEffects(), frame = new THREE.Group();
-    const ship = { pos: eye, vel: eye, lengthKm: 2 };
+    const ship = { pos: eye, vel: eye, lengthKm: .16 };
     const strike = new THREE.Vector3(0,0,2);
     fx.disruptor(strike,eye,ship,0,frame);
     fx.disruptor(strike,eye,ship,120,frame);
@@ -96,6 +96,7 @@ describe('Disruptor flight', () => {
     expect(fx.mesh.geometry.instanceCount).toBe(1);
     expect(fx.mesh.geometry.getAttribute('contact').getX(0)).toBeCloseTo(5);
     expect(fx.mesh.geometry.getAttribute('style').getX(0)).toBe(5);
+    expect(fx.mesh.geometry.getAttribute('contact').getW(0)).toBeLessThan(.5);
     expect(fx.mesh.material.uniforms.flashScale.value).toBeLessThan(.4);
     fx.update(1,new THREE.PerspectiveCamera());
     expect(fx.mesh.visible).toBe(false);

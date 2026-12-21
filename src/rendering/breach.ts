@@ -227,7 +227,8 @@ export class BreachEffects {
   private start(kind: number, point: THREE.Vector3, from: THREE.Vector3 | undefined, ship: Vessel,
     frame: THREE.Object3D | undefined, yieldPoints: number, delay: number, hades = false, centre?: THREE.Vector3) {
     const span = breachSize(yieldPoints, ship.lengthKm*KM);
-    const radius = span * (kind === HELD ? .81 : kind === TORN ? 1.25 : kind === VENT ? 1.36 : 1);
+    const radius = kind === SHEAR ? Math.min(.19 + .16*ship.lengthKm*KM, .82*span)
+      : span * (kind === HELD ? .81 : kind === TORN ? 1.25 : kind === VENT ? 1.36 : 1);
     // Keep near-camera events when a distant broadside fills the pool.
     const size = this.camera ? radius / Math.max(.1,this.camera.position.distanceTo(point)) : .1;
     if (size < .0013) return;

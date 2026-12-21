@@ -136,6 +136,9 @@ const vertexShader = /* glsl */`
     if(layer < .5) {
       // Quadratic through the previous world-space track, tangent at
       // the nozzle. Trim the hot end after contact, leave the old wake.
+      // Extinguished exhaust has no hard front plane. Feather the
+      // leading stations as the last bright knot is consumed.
+      weight *= mix(1.,smoothstep(.0,.25,t),smoothstep(.0,.07,wake.w));
       t = mix(wake.w,1.,t);
       vec3 bend = aft - axis * (.5 * length(tail - aft));
       vec3 tangent = mix(aft - bend,bend - tail,t);
@@ -324,7 +327,7 @@ export class Torpedoes {
       const distance = eye ? eye.distanceTo(centre) : 60;
       const length = m.weapon?.id === 'fighter_torpedo' ? .078 : .115;
       slot.size = Math.min(distance*.58,Math.max(length,Math.min(.82,distance*.023)));
-      slot.spill = .12*missileScale(distance);
+      slot.spill = Math.min(distance*.02,.12*missileScale(distance));
       slot.field = m.weapon?.kind === 'disruptor_torpedo' ? 1 : 0;
       if (time > slot.stamp) slot.sample(prev,time,dt);
       slot.frame = this.serial;
