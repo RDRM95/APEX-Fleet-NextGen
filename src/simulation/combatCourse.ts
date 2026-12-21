@@ -58,6 +58,16 @@ export function combatCourse(ship: ShipState, target: ShipState, goal: Vec3, leg
   const dx = ship.pos.x-target.pos.x, dy = ship.pos.y-target.pos.y, dz = ship.pos.z-target.pos.z;
   const planar = Math.sqrt(dx*dx + dz*dz);
   if (dist < 1e-5 || planar < 1e-5 || ship.maxSpeed <= 0 || range <= 0) return;
+  // At close range the distant formation station can be farther away
+  // than the ship being crossed. Ease out that pull inside half reach
+  // so destroyers still make their own pass instead of skating back
+  // across the target every time the formation turns.
+  if (ship.role === 'reaper_destroyer' && dist < .5 * range) {
+    const weight = dist / (.5 * range);
+    goal.x = ship.pos.x + (goal.x - ship.pos.x) * weight;
+    goal.y = ship.pos.y + (goal.y - ship.pos.y) * weight;
+    goal.z = ship.pos.z + (goal.z - ship.pos.z) * weight;
+  }
   const profile = courses[ship.faction];
   const geth = ship.faction === 'geth';
   const capital = ship.role === 'dreadnought' || ship.role === 'carrier' || ship.role === 'reaper_capital';
