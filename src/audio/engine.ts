@@ -1,6 +1,6 @@
-import { MetalStream } from './stream';
+import { MetalStream, type StreamPosition } from './stream';
 import { ConvergenceScore } from './convergence';
-import { activityAfter, Ambience, distanceCutoff, Exterior } from './field';
+import { activityAfter, Ambience, distanceCutoff, Exterior, exteriorGain, MIN_EVENT_LEVEL } from './field';
 
 /**
  * Procedural Web Audio sound design. No recorded assets: every sound is
@@ -155,6 +155,7 @@ export class AudioEngine {
   private musicBus?: GainNode;
   private noiseBuffer?: AudioBuffer;
   private ambience?: Ambience;
+  private ambienceRequested = false;
   private convergenceActive = false;
   private convergence?: ConvergenceScore;
   private transit?: ConvergenceScore;
@@ -183,10 +184,19 @@ export class AudioEngine {
     return !!this.ctx;
   }
 
+  /** Focus and visibility events can race autoplay restrictions. Leave a
+   * rejected context available for the next actual input gesture. */
+  resumeIfInterrupted(): void {
+    const ctx = this.ctx;
+    if (!ctx || (ctx.state !== 'suspended' && String(ctx.state) !== 'interrupted')) return;
+    try { void ctx.resume().catch(() => {}); }
+    catch { /* Some engines throw synchronously if a device was removed. */ }
+  }
+
   /** Must be called from a user gesture. */
   init(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      this.resumeIfInterrupted();
       return;
     }
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -250,27 +260,29 @@ export class AudioEngine {
     this.space.connect(wet).connect(this.sfxBus);
     this.applySettings();
     // A direct scenario launch can precede the first gesture that enables audio.
-    if (this.convergenceActive) this.startAmbience('convergence');
+    if (this.ambienceRequested) this.startAmbience(this.convergenceActive ? 'convergence' : undefined);
   }
 
   /** A sound's own way to the listener: placed left or right, and a share of it sent into the space. */
-  private voice(id: SoundId, pan: number, distance: number, endPan?: number): AudioNode {
+  private voice(id: SoundId, pan: number, distance: number, endPan?: number, moving?: StreamPosition): AudioNode {
     const ctx = this.ctx!;
     const field = OUTSIDE.has(id) ? this.exterior : undefined;
     // A distant salvo loses brightness before it loses body. Substitute this
     // filter for the input gain, keeping the same per-event node count.
     let out: AudioNode;
-    if (field && distance > 2) {
+    if (field && (distance > 2 || moving)) {
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = Math.min(ctx.sampleRate * 0.45, distanceCutoff(distance));
       filter.Q.value = -2;
+      if (moving) moving.cutoff = filter.frequency;
       out = filter;
     } else out = ctx.createGain();
     let last: AudioNode = out;
-    if ((pan || endPan) && typeof ctx.createStereoPanner === 'function') {
+    if ((pan || endPan || moving) && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan));
+      if (moving) moving.stereo = panner.pan;
       if (endPan !== undefined) {
         // The drive crosses the listener just as the pitched component bends down.
         panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, endPan)), ctx.currentTime + 0.125, 0.105);
@@ -372,9 +384,9 @@ export class AudioEngine {
     if (!this.ctx || !this.sfxBus || this.settings.muted || this.settings.master <= 0 || this.settings.sfx <= 0) return;
     const outside = OUTSIDE.has(id);
     if (this.settings.vacuum && outside) return;
-    let att = intensity / (1 + Math.max(0, distance) / 25);
+    let att = outside ? intensity * exteriorGain(distance) : intensity / (1 + Math.max(0, distance) / 25);
     // Inaudible events must not take a slot from the next nearby ship.
-    if (!Number.isFinite(att) || att < 0.02) return;
+    if (!Number.isFinite(att) || att < (outside ? MIN_EVENT_LEVEL : .02)) return;
     const now = this.ctx.currentTime;
     if (now - this.budgetTime > 0.1) {
       this.budgetTime = now;
@@ -746,12 +758,14 @@ export class AudioEngine {
     if (!ctx || !this.noiseBuffer || muted || master <= 0 || sfx <= 0 || (vacuum && !aboard)) return;
     const id = aboard ? 'gunner_beam' : 'reaper_beam';
     const small = kind === 'destroyer';
-    const level = aboard ? .57 : (small ? .64 : 1) / (1 + Math.max(0, distance) / 25);
-    if (!Number.isFinite(level) || level < .035) return;
+    const power = small ? .64 : 1;
+    const level = aboard ? .57 : power * exteriorGain(distance);
+    if (level < MIN_EVENT_LEVEL) return;
+    const moving: StreamPosition | undefined = aboard ? undefined : { power, level, distance, pan };
     const count = (this.played.get(id) ?? 0) + 1;
     this.played.set(id, count);
     const pitch = (small ? 1.46 : kind === 'ascendant' ? .84 : 1) * detuneOf(count, .039);
-    const bus = this.voice(id, aboard ? 0 : pan, aboard ? 0 : distance);
+    const bus = this.voice(id, aboard ? 0 : pan, aboard ? 0 : distance, undefined, moving);
     // Very short interrupted discharges can restart between two accelerated
     // frames. Keep the wash, but never stack a screenful of opening horns.
     if (attack && ctx.currentTime - this.lastStream[kind] >= .26) {
@@ -771,11 +785,11 @@ export class AudioEngine {
     }
     return new MetalStream(ctx, this.noiseBuffer, bus, pitch, level, aboard, count * 6417, pressure => {
       // An interruption under pressure rings harder than a spent burst.
-      const ring = level * (.52 + .63 * pressure);
+      const ring = (moving?.level ?? level) * (.52 + .63 * pressure);
       this.noise(.23, 'bandpass', (aboard ? 314 : 728) * pitch, 1.1, .31 * ring, bus);
       this.sweep(bus, 114 * pitch, 109 * pitch, .018, .55, .093 * ring, 'triangle');
       if (!aboard) this.sweep(bus, 286 * pitch, 272 * pitch, .031, .46, .038 * ring, 'sine', .008);
-    });
+    }, moving);
   }
 
   /** Score one fleet event, independent of its ship count and the salvo sound budget. */
@@ -793,6 +807,7 @@ export class AudioEngine {
   }
 
   stopConvergence(): void {
+    if (!this.ctx) this.ambienceRequested = false;
     this.transit?.dispose();
     this.transit = undefined;
     this.convergenceActive = false;
@@ -802,6 +817,7 @@ export class AudioEngine {
 
   /** Low atmospheric drone + engine ambience; idempotent. */
   startAmbience(scenarioId?: string): void {
+    this.ambienceRequested = true;
     if (scenarioId === 'convergence') {
       this.convergenceActive = true;
       if (!this.convergence && this.ctx && this.musicBus && this.exterior && this.noiseBuffer) {

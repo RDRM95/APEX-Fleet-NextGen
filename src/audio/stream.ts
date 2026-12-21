@@ -1,4 +1,14 @@
+import { distanceCutoff, exteriorGain } from './field';
 import { STREAM_PERIOD, streamPressure } from '@/core/streamProfile';
+
+export interface StreamPosition {
+  power: number;
+  level: number;
+  distance: number;
+  pan: number;
+  stereo?: AudioParam;
+  cutoff?: AudioParam;
+}
 
 /**
  * A single noise source excites a broad low resonance and a much thinner
@@ -23,7 +33,8 @@ export class MetalStream {
 
   constructor(private readonly ctx: AudioContext, noise: AudioBuffer, output: AudioNode,
               private readonly pitch: number, level: number, private readonly inside: boolean,
-              private seed: number, private readonly release: (pressure: number) => void) {
+              private seed: number, private readonly release: (pressure: number) => void,
+              private readonly moving?: StreamPosition) {
     const t = ctx.currentTime;
     // Keep noise power in the same bands comparable across device sample rates.
     this.noiseScale = Math.sqrt(ctx.sampleRate / (44100 * pitch));
@@ -57,6 +68,24 @@ export class MetalStream {
     this.resonance.stop(t + 25);
   }
 
+  /** Keep the same playing voice across camera moves. A short glide
+   * avoids a click even when the observer cuts to the opposite flank. */
+  relocate(distance: number, pan: number): void {
+    const s = this.moving;
+    if (!s || this.closed || !Number.isFinite(distance) || !Number.isFinite(pan)) return;
+    const t = this.ctx.currentTime;
+    if (Math.abs(pan - s.pan) >= .008) {
+      s.stereo?.setTargetAtTime(pan, t, .034);
+      s.pan = pan;
+    }
+    if (Math.abs(distance - s.distance) >= .04 + .005 * s.distance) {
+      s.distance = distance;
+      s.level = s.power * exteriorGain(distance);
+      this.gate.gain.setTargetAtTime(s.level, t, .038);
+      s.cutoff?.setTargetAtTime(Math.min(this.ctx.sampleRate * .45, distanceCutoff(distance)), t, .04);
+    }
+  }
+
   private random() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
     return this.seed / 4294967296;
@@ -80,7 +109,9 @@ export class MetalStream {
       this.origin = now - age / speed;
       this.rate = speed;
     }
-    const horizon = now + Math.min(seconds, .12);
+    // Cover a slow frame or worker update without starving the running
+    // voice. New timing or an interruption still cancels the queued slice.
+    const horizon = now + Math.min(seconds, .24);
     this.next = Math.max(now, this.next);
     if (this.next >= horizon) return;
     while (this.next < horizon) {

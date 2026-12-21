@@ -2,6 +2,7 @@ import { KM } from '@/rendering/geometry';
 import type { Vec3 } from '@/core/vec3';
 import type { MetalStream } from './stream';
 import type { BattleEvent, ShipState } from '@/simulation/types';
+import { exteriorGain, MIN_EVENT_LEVEL } from './field';
 import { panOf, type AudioEngine, type SoundId } from './engine';
 
 type Listener = { position: Vec3; matrixWorld: { elements: ArrayLike<number> } };
@@ -13,34 +14,40 @@ type Traffic = Pick<ShipState, 'id' | 'role' | 'alive' | 'escaped' | 'vel' | 'po
 class Contact {
   private priority = 0;
   private level = 0;
-  private pan = 0;
-  private range = 0;
+  private x = 0;
+  private y = 0;
+  private z = 0;
+  get score(): number { return this.priority; }
   private aboard = false;
   private accent?: SoundId;
 
   constructor(private readonly exterior: SoundId, private readonly interior: SoundId) {}
 
   offer(camera: Listener, position: Vec3, worldUnits: number, strength: number, aboard: boolean, accent?: SoundId) {
-    if (!(strength > 0)) return;
-    const x = position.x / worldUnits - camera.position.x / KM;
-    const y = position.y / worldUnits - camera.position.y / KM;
-    const z = position.z / worldUnits - camera.position.z / KM;
-    const d2 = x * x + y * y + z * z;
-    const score = aboard ? 2 + strength : strength * (accent ? 1.18 : 1) / (1 + d2 / 144);
-    if (score <= this.priority || score < 0.02) return;
+    if (!(strength > 0) || !Number.isFinite(strength)) return;
+    const x = position.x / worldUnits, y = position.y / worldUnits, z = position.z / worldUnits;
+    const dx = x - camera.position.x / KM, dy = y - camera.position.y / KM, dz = z - camera.position.z / KM;
+    const audible = aboard ? strength : strength * exteriorGain(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    // Ordering is independent of audibility. The old inverse-square rank
+    // also acted as a hard mute, even for hits the mixer could still hear.
+    const score = aboard ? 2 + strength : audible * (accent ? 1.18 : 1);
+    if (score <= this.priority || audible < MIN_EVENT_LEVEL) return;
     this.priority = score;
     this.level = strength;
     this.aboard = aboard;
     this.accent = accent;
-    this.range = Math.sqrt(d2);
-    const right = camera.matrixWorld.elements;
-    this.pan = panOf(x * right[0] + y * right[1] + z * right[2], this.range);
+    this.x = x; this.y = y; this.z = z;
   }
 
-  flush(audio: Pick<AudioEngine, 'play'>) {
+  flush(audio: Pick<AudioEngine, 'play'>, camera: Listener) {
     if (!this.priority) return;
-    if (this.aboard) audio.play(this.interior, 0, this.level, this.pan * 0.35);
-    else audio.play(this.accent ?? this.exterior, this.range, this.level, this.pan);
+    // The camera has moved since simulation/worker events were received.
+    const x = this.x - camera.position.x / KM, y = this.y - camera.position.y / KM, z = this.z - camera.position.z / KM;
+    const right = camera.matrixWorld.elements;
+    const range = Math.sqrt(x * x + y * y + z * z);
+    const pan = panOf(x * right[0] + y * right[1] + z * right[2], range);
+    if (this.aboard) audio.play(this.interior, 0, this.level, pan * .35);
+    else audio.play(this.accent ?? this.exterior, range, this.level, pan);
     this.priority = 0;
   }
 }
@@ -63,18 +70,41 @@ class StreamChannel {
     const dz = ship.pos.z - camera.position.z / KM;
     const d2 = dx * dx + dy * dy + dz * dz;
     if (this.pending && (this.pending.aboard || (!aboard && this.pending.range ** 2 <= d2))) return;
-    const r = camera.matrixWorld.elements;
-    const range = Math.sqrt(d2);
-    this.pending = { ship, index, aboard, range, pan: panOf(dx * r[0] + dy * r[1] + dz * r[2], range) };
+    // Pan is resolved after the camera moves for this frame.
+    this.pending = { ship, index, aboard, range: Math.sqrt(d2), pan: 0 };
   }
 
-  update(audio: ListenerMix, speed: number) {
+  private locate(source: Emission, camera: Listener) {
+    const dx = source.ship.pos.x - camera.position.x / KM;
+    const dy = source.ship.pos.y - camera.position.y / KM;
+    const dz = source.ship.pos.z - camera.position.z / KM;
+    const r = camera.matrixWorld.elements;
+    source.range = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    source.pan = panOf(dx * r[0] + dy * r[1] + dz * r[2], source.range);
+  }
+
+  update(audio: ListenerMix, speed: number, camera: Listener, aboardId?: string | null) {
     const active = this.live;
     if (active && (!active.ship.alive || active.ship.escaped || !(active.ship.weapons[active.index]?.beamRemaining > 0))) {
       this.voice?.stop();
       this.live = this.voice = undefined;
     }
-    if (this.pending && (!this.live || this.pending.aboard && !this.live.aboard)) {
+    if (this.live) {
+      this.locate(this.live, camera);
+      if (aboardId !== undefined && this.live.aboard !== (this.live.ship.id === aboardId)) {
+        this.voice?.stop(false);
+        this.voice = undefined;
+        this.live.aboard = this.live.ship.id === aboardId;
+      }
+    }
+    if (this.pending) {
+      this.locate(this.pending, camera);
+      if (aboardId !== undefined) this.pending.aboard = this.pending.ship.id === aboardId;
+    }
+    // Keep the current sound unless a new emitter is substantially closer,
+    // or the listener has taken the controls of a different ship.
+    if (this.pending && (!this.live || (!this.live.aboard &&
+        (this.pending.aboard || exteriorGain(this.pending.range) > 2 * exteriorGain(this.live.range))))) {
       this.voice?.stop(false);
       this.voice = undefined;
       this.live = this.pending;
@@ -92,6 +122,7 @@ class StreamChannel {
     if (!w) { this.stop(); return; }
     const kind = w.def.id === 'ascendant_main_beam' ? 'ascendant' : w.def.id === 'reaper_destroyer_beam' ? 'destroyer' : 'capital';
     this.voice ??= audio.startReaperStream?.(kind, range, pan, aboard, !this.attacked);
+    if (!aboard) this.voice?.relocate?.(range, pan);
     this.attacked = true;
     // An accelerated frame can contain both the launch and the end of a burst.
     if (!ship.alive || ship.escaped || !(w.beamRemaining > 0)) {
@@ -120,6 +151,8 @@ export class BattleAcoustics {
   private lastPass = -Infinity;
   private lastFighter?: string;
 
+  private readonly emissions = new Map<SoundId, Contact>();
+  private readonly volley: Contact[] = [];
   private readonly largeStream = new StreamChannel();
   private readonly smallStream = new StreamChannel();
 
@@ -164,12 +197,28 @@ export class BattleAcoustics {
     this.collapse.offer(this.camera, position, 1, strength, aboard, damage >= 1200 ? 'field_rupture' : undefined);
   }
 
-  flush(speed = 1) {
-    this.largeStream.update(this.audio, speed);
-    this.smallStream.update(this.audio, speed);
-    this.collapse.flush(this.audio);
-    this.plate.flush(this.audio);
-    this.field.flush(this.audio);
+  /** Select before applying cooldowns. A thousand distant events of one
+   * kind must not take the near event's only voice in this frame. */
+  emit(id: SoundId, position: Vec3, intensity: number) {
+    let slot = this.emissions.get(id);
+    if (!slot) {
+      slot = new Contact(id, id);
+      this.emissions.set(id, slot);
+    }
+    const queued = slot.score > 0;
+    slot.offer(this.camera, position, 1, intensity, false);
+    if (!queued && slot.score) this.volley.push(slot);
+  }
+
+  flush(speed = 1, aboardId?: string | null) {
+    this.largeStream.update(this.audio, speed, this.camera, aboardId);
+    this.smallStream.update(this.audio, speed, this.camera, aboardId);
+    this.collapse.flush(this.audio, this.camera);
+    this.plate.flush(this.audio, this.camera);
+    this.field.flush(this.audio, this.camera);
+    if (this.volley.length > 1) this.volley.sort((a, b) => b.score - a.score);
+    for (const slot of this.volley) slot.flush(this.audio, this.camera);
+    this.volley.length = 0;
   }
 
   /** Observe at most ten times a simulated second. Predict the closest
