@@ -453,11 +453,21 @@ export class CameraRig {
         this.glancePitch += (this.glancePitchGoal - this.glancePitch) * ease;
         if (Math.abs(this.glanceYaw - this.glanceYawGoal) < 1e-4) this.glanceYaw = this.glanceYawGoal;
         if (Math.abs(this.glancePitch - this.glancePitchGoal) < 1e-4) this.glancePitch = this.glancePitchGoal;
-        const across = this.tmp.crossVectors(s.heading, this.seatUp).normalize();
-        const cp = Math.cos(this.glancePitch), reach = s.size * 4 + 400;
+        // The image can ease through a bank, but the available opening
+        // moves with the airframe. Turning the head in the eased frame
+        // would aim through a wing while the pilot was looking sideways.
+        const canopy = s.role === 'fighter' && seat.forward < .5;
+        const up = canopy ? frame.up : this.seatUp;
+        const across = this.tmp.crossVectors(s.heading, up).normalize();
+        // The sill rises ahead of the pilot. Keep the lower sight clear
+        // over the nose, preserving the full glance out of either side.
+        const pitch = canopy && this.glancePitch < 0
+          ? this.glancePitch * (1 - .42 * Math.cos(this.glanceYaw) ** 2) : this.glancePitch;
+        const cp = Math.cos(pitch), reach = s.size * 4 + 400;
         this.desiredLook.copy(this.desiredPos).addScaledVector(s.heading, reach * cp * Math.cos(this.glanceYaw))
-          .addScaledVector(across, reach * cp * Math.sin(this.glanceYaw)).addScaledVector(this.seatUp, reach * Math.sin(this.glancePitch));
+          .addScaledVector(across, reach * cp * Math.sin(this.glanceYaw)).addScaledVector(up, reach * Math.sin(pitch));
         cam.up.copy(this.seatUp);
+        if (canopy) return this.apply(dt, true, s, true);
         instant = true;
         break;
       }
@@ -678,7 +688,11 @@ export class CameraRig {
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
     const closeFighter = ride?.role === 'fighter' && (this.mode === 'chase' || this.mode === 'follow');
-    cam.near = closeFighter || this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
+    // A fixed .02 plane could remove almost seven percent of a short
+    // fighter, exposing the inner faces of its fairing on a glance down.
+    cam.near = this.mode === 'cockpit' && ride?.role === 'fighter'
+      ? THREE.MathUtils.clamp(ride.size * .005, .001, .006)
+      : closeFighter || this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
     cam.updateProjectionMatrix();
   }
 
