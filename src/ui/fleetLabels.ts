@@ -1,4 +1,4 @@
-import type { Vec3 } from '@/core/vec3';
+import { set, v3, type Vec3 } from '@/core/vec3';
 
 export type OverlayDetail = 'auto' | 'ships' | 'fleets';
 export type ResolvedOverlayDetail = Exclude<OverlayDetail, 'auto'>;
@@ -8,6 +8,7 @@ export interface FleetLabelShip {
   alive: boolean;
   escaped: boolean;
   pos: Vec3;
+  prevPos?: Vec3;
 }
 
 export interface FleetLabelSummary {
@@ -16,9 +17,23 @@ export interface FleetLabelSummary {
   position: Vec3;
 }
 
+/** Match BattleView.placeVisual and subjectFor in simulation coordinates.
+ * The end of the tick can be many screen pixels ahead of the followed hull.
+ * A caller-owned scratch vector keeps this independent of per-ship meshes. */
+export function labelAnchor(ship: FleetLabelShip, alpha: number, out: Vec3): Vec3 {
+  const { pos, prevPos } = ship;
+  if (!prevPos || alpha === 1) return set(out, pos.x, pos.y, pos.z);
+  return set(out,
+    prevPos.x + (pos.x - prevPos.x) * alpha,
+    prevPos.y + (pos.y - prevPos.y) * alpha,
+    prevPos.z + (pos.z - prevPos.z) * alpha,
+  );
+}
+
 /** One linear world-space pass. No camera projection or per-ship labels are
  * needed to describe a deployed fleet; absent reinforcements have no ships. */
-export function summariseFleetLabels(ships: readonly FleetLabelShip[]): FleetLabelSummary[] {
+export function summariseFleetLabels(ships: readonly FleetLabelShip[], alpha = 1): FleetLabelSummary[] {
+  const point = v3();
   const fleets = new Map<string, FleetLabelSummary>();
   for (const ship of ships) {
     if (!ship.alive || ship.escaped) continue;
@@ -28,7 +43,8 @@ export function summariseFleetLabels(ships: readonly FleetLabelShip[]): FleetLab
       fleets.set(ship.fleetId, fleet);
     }
     fleet.count++;
-    fleet.position.x += ship.pos.x; fleet.position.y += ship.pos.y; fleet.position.z += ship.pos.z;
+    labelAnchor(ship, alpha, point);
+    fleet.position.x += point.x; fleet.position.y += point.y; fleet.position.z += point.z;
   }
   for (const fleet of fleets.values()) {
     fleet.position.x /= fleet.count; fleet.position.y /= fleet.count; fleet.position.z /= fleet.count;

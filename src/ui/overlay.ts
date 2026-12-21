@@ -4,7 +4,7 @@ import { FACTIONS } from '@/data/factions';
 import { engagementBand, shipEngagementRange } from '@/simulation/ai';
 import { v3 } from '@/core/vec3';
 import { layoutLabels, type LabelCandidate } from './labelLayout';
-import { resolveOverlayDetail, summariseFleetLabels, type OverlayDetail, type ResolvedOverlayDetail } from './fleetLabels';
+import { labelAnchor, resolveOverlayDetail, summariseFleetLabels, type OverlayDetail, type ResolvedOverlayDetail } from './fleetLabels';
 
 /** Tactical annotations stay bounded even when a whole massive fleet is selected.
  * This view only reads the simulation; the main selection gets range envelopes,
@@ -22,6 +22,7 @@ export const ORDER_COLOURS: Record<OrderMark['kind'], string> = { move: '#7fe0a8
 
 export class TacticalOverlay {
   private ctx: CanvasRenderingContext2D;
+  private readonly anchor = v3();
   visible = true;
   hoverId?: string;
   detail: OverlayDetail = 'auto';
@@ -45,12 +46,13 @@ export class TacticalOverlay {
   private rangeRing(view: BattleView, ship: ShipState, radius: number, colour: string, dashed: boolean): void {
     if (!(radius > 0)) return;
     const ctx = this.ctx;
+    const centre = labelAnchor(ship, view.alpha, this.anchor);
     ctx.beginPath();
     let connected = false;
     for (let i = 0; i <= 40; i++) {
       const angle = i * Math.PI / 20;
       this.drawStats.projections++;
-      const p = view.project(v3(ship.pos.x + Math.cos(angle) * radius, ship.pos.y, ship.pos.z + Math.sin(angle) * radius), this.width, this.height);
+      const p = view.project(v3(centre.x + Math.cos(angle) * radius, centre.y, centre.z + Math.sin(angle) * radius), this.width, this.height);
       if (!p) { connected = false; continue; }
       if (connected) ctx.lineTo(p.x, p.y);
       else ctx.moveTo(p.x, p.y);
@@ -75,7 +77,9 @@ export class TacticalOverlay {
     this.drawStats = { mode: this.resolvedDetail, liveShips: 0, shipProjections: 0, fleetProjections: 0, projections: 0, fleetLabels: 0, shipLabels: 0 };
     if (!this.visible) return;
     const sim = view.sim;
-    const fleets = summariseFleetLabels(sim.ships);
+    // Only the displayed positions interpolate. Membership, orders and damage
+    // still come from the current simulation tick, including on a worker.
+    const fleets = summariseFleetLabels(sim.ships, view.alpha);
     const liveShips = fleets.reduce((total, fleet) => total + fleet.count, 0);
     this.resolvedDetail = resolveOverlayDetail(this.detail, this.resolvedDetail, liveShips);
     this.drawStats.mode = this.resolvedDetail; this.drawStats.liveShips = liveShips;
@@ -84,7 +88,8 @@ export class TacticalOverlay {
     const projectShip = (ship: ShipState) => {
       if (projectionCache.has(ship.id)) return projectionCache.get(ship.id);
       this.drawStats.shipProjections++; this.drawStats.projections++;
-      const point = view.project(ship.pos, w, h); projectionCache.set(ship.id, point);
+      const point = view.project(labelAnchor(ship, view.alpha, this.anchor), w, h);
+      projectionCache.set(ship.id, point);
       return point;
     };
     const command = mode === 'command';
@@ -128,7 +133,7 @@ export class TacticalOverlay {
       const colour = FACTIONS[fleet.spec.faction].colour;
       const fullName = fleet.spec.name || FACTIONS[fleet.spec.faction].shortName;
       const name = fullName.length > 34 ? `${fullName.slice(0, 31)}…` : fullName;
-      const label = `${name.toUpperCase()} · ${summary.count} SHIPS`;
+      const label = `${name.toUpperCase()} · ${summary.count} ${summary.count === 1 ? 'SHIP' : 'SHIPS'}`;
       const width = Math.min(w - 8, ctx.measureText(label).width + 12);
       const id = `fleet:${summary.fleetId}`;
       ctx.strokeStyle = colour; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5;
@@ -254,7 +259,8 @@ export class TacticalOverlay {
     for (const order of this.orders) {
       const ship = view.sim.getShip(order.shipId);
       if (!ship || !ship.alive || ship.escaped) continue;
-      const from = view.project(ship.pos, w, h);
+      const origin = labelAnchor(ship, view.alpha, this.anchor);
+      const from = view.project(origin, w, h);
       if (!from) continue;
       const colour = ORDER_COLOURS[order.kind];
       ctx.strokeStyle = colour; ctx.fillStyle = colour;
@@ -275,8 +281,8 @@ export class TacticalOverlay {
       if (order.kind === 'line') {
         // Run the line on through its point to the end of the gun's reach.
         const reach = Math.max(0, ...ship.weapons.filter((x) => x.def.pierce).map((x) => x.def.range));
-        const dx = end.x - ship.pos.x, dy = end.y - ship.pos.y, dz = end.z - ship.pos.z, len = Math.hypot(dx, dy, dz);
-        if (len > 1e-9 && reach > len) end = { x: ship.pos.x + (dx / len) * reach, y: ship.pos.y + (dy / len) * reach, z: ship.pos.z + (dz / len) * reach };
+        const dx = end.x - origin.x, dy = end.y - origin.y, dz = end.z - origin.z, len = Math.hypot(dx, dy, dz);
+        if (len > 1e-9 && reach > len) end = { x: origin.x + (dx / len) * reach, y: origin.y + (dy / len) * reach, z: origin.z + (dz / len) * reach };
       }
       const to = view.project(end, w, h);
       if (!to) continue;
