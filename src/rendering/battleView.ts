@@ -44,7 +44,7 @@ import { animateReaperRig, captureReaperRig, isArticulatedReaper, selectReaperRi
 import { collectLimbs } from './breakup';
 import { deathLight, deathList, isStagedDeath } from './deathSequence';
 import { DAMAGE_LEVELS, WOUND_THRESHOLD, damageLook, destructionPlan, woundWidth, type DeathCause, type DestructionBurst, type DestructionPlan, type FatalBlow, type HullBox } from './destruction';
-import { MAX_WOUNDS, addWound, coolWounds, createHullDamage, damageHull, disposeHullDamage, isPlating, woundCount, type HullDamage } from './hullDamage';
+import { CORE_STRIKE_FRACTION, crossesCore, MAX_WOUNDS, addWound, coolWounds, createHullDamage, damageHull, disposeHullDamage, isPlating, woundCount, type HullDamage } from './hullDamage';
 import { DAMAGE_ONSET, REAPER_ARMOUR_MESHES, REAPER_SEAM_MESHES, reaperDamageGlow, type ReaperDamageGlow } from './damageGlow';
 import { EmitterLightPool, easeEmitterCharge, emitterTarget } from './emitterLights';
 import { bloomFor, createBloomPipeline, type BloomPipeline } from './bloom';
@@ -68,6 +68,8 @@ export interface ShipVisual {
   tinted: boolean;
   /** The damage this hull is drawn with (hullDamage.ts): wounds, scorching, fire inside. Its own materials share it. */
   damage?: HullDamage;
+  /** Actual hull loss during one observed stream, counted once per tick. */
+  scour?: { source: string; fired: number; tick: number; total: number; exited: boolean };
   /** Its lights and its drive, with the brightness each had intact: they flicker and fail as the hull does. */
   lightMats?: { mat: THREE.MeshStandardMaterial; base: number }[];
   driveMats?: { mat: THREE.MeshStandardMaterial; base: number }[];
@@ -944,6 +946,33 @@ export class BattleView {
     v.damage!.uniforms.uHullInverse.value.copy(this.tmpM.compose(g.position, g.quaternion, this.unitScale)).invert();
   }
 
+  /** A sustained hit can drive all the way through a hull. Track only
+   * actual hull loss and only once per tick, even during pause. */
+  private streamScar(v: ShipVisual, from: THREE.Vector3, at: THREE.Vector3, source: string, age: number,
+                     amount: number, hullLoss: number): void {
+    const sim = this.sim, fired = sim.time - age, id = v.ship.id;
+    let scour = v.scour;
+    if (scour?.tick === sim.tick) return;
+    if (!scour || scour.source !== source || Math.abs(scour.fired - fired) > .01) {
+      scour = v.scour = { source, fired, tick: -1, total: 0, exited: false };
+    }
+    scour.tick = sim.tick;
+    const before = scour.total;
+    scour.total += hullLoss;
+    const force = !scour.exited && scour.total >= CORE_STRIKE_FRACTION * v.ship.maxHull;
+    const firstHeavy = force && before < CORE_STRIKE_FRACTION * v.ship.maxHull;
+    if (!firstHeavy && v.ship.alive && sim.time < (this.nextBeamWoundAt.get(id) ?? 0)) return;
+    if (v.ship.barriers <= 0) this.effects.barriers.exposed(id);
+    this.nextBeamWoundAt.set(id, sim.time + .22);
+    // A pressure peak changes the spectacle. Only damage resolved against
+    // real hull can punch through to the far plating.
+    const loss = force ? scour.total : Math.max(hullLoss, Math.min(amount, scour.total));
+    const exited = this.woundAt(v, at, loss, 1, this.tmpD.copy(at).sub(from), 2.2, force ? scour.total : 0);
+    scour.exited ||= exited;
+    this.noteBlow(v, scour.exited ? 'beam' : 'kinetic', at, this.tmpD.copy(at).sub(from));
+    this.onBeamContact?.(id, at, false, amount);
+  }
+
   /** Each discharge follows simulation snapshots, including the loose tail
    * after cutoff. Never aim at a new enemy or tether a missed shot to it. */
   private drawStreams(alpha: number): void {
@@ -986,13 +1015,8 @@ export class BattleView {
             }
             this.nextBeamShieldAt.set(target.id, sim.time + .22);
           } else if (field) this.effects.barriers.surface(target.classId, field, end, start, end);
-        } else if (pulse.hullDamage > 0 && victim?.built.group.visible && !victim.removed &&
-          sim.time >= (this.nextBeamWoundAt.get(target.id) ?? 0)) {
-          if (target.barriers <= 0) this.effects.barriers.exposed(target.id);
-          this.nextBeamWoundAt.set(target.id, sim.time + .22);
-          this.woundAt(victim, end, amount, 1, this.tmpD.copy(end).sub(start), 2.2);
-          this.noteBlow(victim, 'kinetic', end, this.tmpD.copy(end).sub(start));
-          this.onBeamContact?.(target.id, end, false, amount);
+        } else if (pulse.hullDamage > 0 && victim?.built.group.visible && !victim.removed && target.alive) {
+          this.streamScar(victim, start, end, ship.id, pulse.age, amount, pulse.hullDamage);
         }
       }
       const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
@@ -1009,7 +1033,7 @@ export class BattleView {
    * The place on a hull's plating met by a ray, in the hull's own frame: from `origin` along `way` (both in that
    * frame). Undefined where the ray meets nothing, or when this frame has found enough places already.
    */
-  private castHull(v: ShipVisual, origin: THREE.Vector3, way: THREE.Vector3): THREE.Vector3 | undefined {
+  private castHull(v: ShipVisual, origin: THREE.Vector3, way: THREE.Vector3, back?: THREE.Vector3): THREE.Vector3 | undefined {
     if (this.surfaceCasts >= SURFACE_CASTS_A_FRAME) return undefined;
     this.surfaceCasts++;
     const g = v.built.group;
@@ -1034,6 +1058,13 @@ export class BattleView {
     if (!hits.length) return undefined;
     let nearest = hits[0];
     for (const hit of hits) if (hit.distance < nearest.distance) nearest = hit;
+    // A severe impact reuses this same ray's intersections. Never cast
+    // again for an exit or assume the opposite side is symmetric.
+    if (back) {
+      let far = nearest;
+      for (const hit of hits) if (hit.distance > far.distance) far = hit;
+      g.worldToLocal(back.copy(far.point)).multiply(g.scale);
+    }
     return g.worldToLocal(nearest.point.clone()).multiply(g.scale);
   }
 
@@ -1052,9 +1083,10 @@ export class BattleView {
    * was heavy. `way` (in the world) is the way it was going: the wound is drawn out along it, `furrow` widths long, so
    * a hull's scars point back at what made them.
    */
-  private woundAt(v: ShipVisual, world: THREE.Vector3, hullDamage: number, heat = 1, way?: THREE.Vector3, furrow = 1.8): void {
+  private woundAt(v: ShipVisual, world: THREE.Vector3, hullDamage: number, heat = 1, way?: THREE.Vector3,
+                  furrow = 1.8, penetratingLoss = 0): boolean {
     const ship = v.ship;
-    if (ship.role === 'fighter' || hullDamage / ship.maxHull < WOUND_THRESHOLD || !v.built.group.visible) return;
+    if (ship.role === 'fighter' || hullDamage / ship.maxHull < WOUND_THRESHOLD || !v.built.group.visible) return false;
     const damage = this.ensureDamage(v), length = v.built.lengthUnits, g = v.built.group;
     g.updateMatrixWorld(true);
     const local = g.worldToLocal(this.tmpC.copy(world)).multiply(g.scale).clone();
@@ -1062,7 +1094,14 @@ export class BattleView {
     // the line from there to the hull's axis.
     const axis = new THREE.Vector3(0, 0, THREE.MathUtils.clamp(local.z, -0.45 * length, 0.45 * length));
     const out = local.clone().sub(axis);
-    let on = out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * 0.8), out.clone().negate()) : undefined;
+    const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
+    const back = along && penetratingLoss >= CORE_STRIKE_FRACTION * ship.maxHull ? new THREE.Vector3() : undefined;
+    // For a heavy strike use the incident line, not a radial approximation.
+    // A gap between limbs can yield no hit. The fallback is entry-only.
+    let on = along && back ? this.castHull(v, local.clone().addScaledVector(along, -length * 1.25), along, back)
+      : out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * .8), out.clone().negate()) : undefined;
+    const channel = back && on && crossesCore(on,back,length);
+    if (back && on && along) out.copy(along).negate();
     // A cross section through the forward claws or a forked bow can be empty.
     // Continue inwards to the carapace instead of venting into that gap.
     // This fallback shares the same frame-wide ray budget as the first cast.
@@ -1070,14 +1109,23 @@ export class BattleView {
       const inward = local.clone().negate();
       if (inward.lengthSq() < 1e-8) inward.set(0, 0, -1);
       inward.normalize();
+      out.copy(inward).negate();
       on = this.castHull(v, inward.clone().multiplyScalar(-length * .8), inward);
     }
     const width = woundWidth(hullDamage, ship.maxHull) * length;
-    const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
-    addWound(damage, on ?? local, width, heat, along, width * furrow);
-    // The caller owns this display position. Place sparks, breach jets and
-    // the visible stream endpoint at the same point as the armour scar.
-    if (on) world.copy(on).applyQuaternion(g.quaternion).add(g.position);
+    // Running out of the shared cast budget must not leave a fabricated
+    // wound floating in space, or in a void between articulated limbs.
+    if (!on) return false;
+    const slot = addWound(damage, on, width, heat, along, width * furrow, out, channel ? -1 : 0);
+    world.copy(on).applyQuaternion(g.quaternion).add(g.position);
+    if (!channel || !back || !along || slot < 0) return false;
+    const exit = addWound(damage, back, width * 1.12, heat, along, width * .36, along, 1, slot);
+    if (exit < 0 || exit === slot) {
+      damage.uniforms.uWoundFace.value[slot].w = 0;
+      return false;
+    }
+    this.breaches.exit(world, back.applyQuaternion(g.quaternion).add(g.position), ship, penetratingLoss, g);
+    return true;
   }
 
   /** Remember the blow that has just reached a hull: what kind, where, and which way it was going (`way`, in the world). */
@@ -1121,9 +1169,10 @@ export class BattleView {
       const along = rng.range(-0.4, 0.4), round = rng.range(0, Math.PI * 2);
       const at = this.surfaceAt(v, along, Math.cos(round), Math.sin(round));
       // Old scars are furrows too, each from its own quarter: a hull is not pocked evenly.
-      const width = length * (at ? rng.range(0.028, 0.05) : 0.09);
+      const width = length * rng.range(0.028, 0.05);
       const way = new THREE.Vector3(-Math.cos(round) * rng.range(0.2, 1), -Math.sin(round) * rng.range(0.2, 1), rng.range(-1.4, 1.4));
-      addWound(damage, at ?? new THREE.Vector3(0, 0, along * length), width, 0.25, way, width * rng.range(0.6, 3));
+      if (at) addWound(damage, at, width, 0.25, way, width * rng.range(0.6, 3),
+        new THREE.Vector3(Math.cos(round), Math.sin(round), 0));
     }
     if (close && look.venting > 0 && wounds > 0 && this.sim.time >= (v.nextVent ?? 0)) {
       v.nextVent = this.sim.time + (0.5 + this.fxRng.next()) / look.venting;
@@ -1171,7 +1220,8 @@ export class BattleView {
     const on = v.damage ? this.surfaceAt(v, burst.along, burst.across, burst.up) : undefined;
     // Where no plating is found (open space between a Reaper's limbs), the burst is on the hull's axis, as it was.
     const local = on ?? new THREE.Vector3(burst.across * length * 0.05, burst.up * length * 0.04, burst.along * length);
-    if (burst.wound > 0 && v.damage) addWound(v.damage, local, burst.wound * length, 1);
+    if (on && burst.wound > 0 && v.damage) addWound(v.damage, local, burst.wound * length, 1,
+      undefined, 0, new THREE.Vector3(burst.across, burst.up, 0).normalize());
     if (quiet) return;
     const at = local.clone().applyQuaternion(group.quaternion).add(group.position);
     if (burst.arc) this.effects.arc(at, length * burst.scale * 0.45, v.ship.faction === 'reaper' ? v.built.glowColor : getFaction(v.ship.faction).engineColourHex, drift);
@@ -1414,7 +1464,8 @@ export class BattleView {
             const next = e.internalDamage !== undefined ? q[index + 1] : undefined;
             const paired = next?.type === 'hades_detonation' && next.targetId === e.targetId &&
               next.shipId === e.shipId && next.weaponId === e.weaponId && next.t === e.t;
-            this.woundAt(v, pos, paired ? Math.max(e.hullDamage, v.ship.maxHull * .02) : e.hullDamage, 1, way, beam ? 2.6 : 1.8);
+            this.woundAt(v, pos, paired ? Math.max(e.hullDamage, v.ship.maxHull * .02) : e.hullDamage, 1,
+              way, beam ? 2.6 : 1.8, e.damageType === 'kinetic' || paired ? e.hullDamage : 0);
             if (paired) entryPoint = pos.clone();
             this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
           }
@@ -1472,6 +1523,16 @@ export class BattleView {
         }
         case 'ship_destroyed': {
           const v = this.visuals.get(e.shipId);
+          // One-shot deaths choose their breakup before drawStreams. The
+          // final pulse must reach that choice even on the very first hit.
+          if (v?.built.group.visible && !v.removed && e.killerId && v.ship.role !== 'fighter') {
+            const pulse = this.sim.streams?.find(p => p.hit && p.targetId === e.shipId && p.shooterId === e.killerId && p.hullDamage > 0);
+            if (pulse) {
+              const from = new THREE.Vector3(pulse.start.x,pulse.start.y,pulse.start.z).multiplyScalar(KM);
+              const tip = new THREE.Vector3(pulse.end.x,pulse.end.y,pulse.end.z).multiplyScalar(KM);
+              this.streamScar(v, from, tip, pulse.shooterId, pulse.age, pulse.hullDamage, pulse.hullDamage);
+            }
+          }
           // A distant GPU-instanced hull still produces a full explosion when
           // destroyed; only its close-up debris pieces require a hero mesh.
           if (!v) {
