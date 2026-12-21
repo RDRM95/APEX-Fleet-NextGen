@@ -116,3 +116,43 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
   expect(await state()).toMatchObject(restored);
   expect(errors).toEqual([]);
 });
+
+test('a selected pilot gets the first take without accepting the helm or changing orders', async ({page})=>{
+  test.setTimeout(180_000);
+  await page.setViewportSize({width:960,height:600});
+  await page.goto('/');
+  await page.locator('[data-menu="director-studio"]').waitFor();
+  const requested=await page.evaluate(()=>{
+    const app=(window as unknown as {reaperwar:App}).reaperwar;
+    app.prefs.graphics.quality='low';
+    app.prefs.graphics.bloom=false;
+    app.prefs.simulationThread='main';
+    app.startBattle({
+      id:'pilot-test', name:'Patrol', scenarioId:'custom', seed:2186,
+      rules:app.getTimeline('prime_apex'), environment:'deep_space', maxDuration:180,
+      perspectiveSide:'A', objective:'Monitor patrol', fleets:[
+        {id:'screen',name:'Flight',faction:'alliance',side:'A',playerControlled:true,
+          formation:'line_abreast',position:{x:0,y:0,z:-12},heading:{x:0,y:0,z:1},
+          ships:[{classId:'alliance_cruiser',count:1},{classId:'alliance_fighter',count:4}]},
+        {id:'vanguard',name:'Reapers',faction:'reaper',side:'B',oculus:0,
+          formation:'line_abreast',position:{x:0,y:0,z:12},heading:{x:0,y:0,z:-1},
+          ships:[{classId:'reaper_destroyer',count:1}]},
+      ],
+    });
+    const b=app.battle!;
+    b.togglePause();
+    const id=b.sim.ships.filter(s=>s.role==='fighter').at(-1)!.id;
+    b.select(id);
+    return id;
+  });
+  await page.keyboard.press('i');
+  await expect(page.locator('[data-film="title"]')).toHaveValue('Fighter patrol');
+  await expect(page.locator('[data-film="ride"]')).toBeChecked();
+  const state=await page.locator('[data-film="play"]').evaluate(btn=>{
+    (btn as HTMLButtonElement).click();
+    const b=(window as unknown as {reaperwar:App}).reaperwar.battle!;
+    return {id:b.view.followId, camera:b.cameraMode, controlled:!!b.helm,
+      selected:[...b.view.selectedIds], ordered:!!b.sim.getShip(b.view.followId!)?.command};
+  });
+  expect(state).toEqual({id:requested,camera:'cockpit',controlled:false,selected:[requested],ordered:false});
+});

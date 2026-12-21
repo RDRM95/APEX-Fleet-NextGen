@@ -32,7 +32,7 @@ function ahead(s: ShipState, p: Vec3, range = gap(s,p)) {
 
 /** Pick a seat with a plausible line of sight. No sort, AI changes, or simulation RNG.
  * A pilot close to the subject with a useful bearing wins over one looking away. */
-export function chooseSeat(sim: Battle, view: FilmView, subject: string, a?: Action, selected?: string): ShipState | undefined {
+export function chooseSeat(sim: Battle, view: FilmView, subject: string, a?: Action, selected?: string, pool:readonly ShipState[]=sim.ships): ShipState | undefined {
   const key = normal(subject);
   const seat = view === 'fighter' || view === 'bridge';
   const allowed = (s?: ShipState): s is ShipState => flying(s) && (view === 'fighter' ? fighter(s) :
@@ -49,7 +49,7 @@ export function chooseSeat(sim: Battle, view: FilmView, subject: string, a?: Act
   if (!key && !seat && allowed(a?.source)) return a.source;
   const point = a?.point ?? a?.source?.pos ?? a?.target?.pos;
   let best: ShipState | undefined, high = -Infinity;
-  for (const s of sim.ships) {
+  for (const s of pool) {
     if (!allowed(s) || (key !== 'event' && key !== 'target' && !fits(s,key,selected))) continue;
     let score = s.side === sim.config.perspectiveSide ? 1.35 : 0;
     if (s.targetId) score += .4;
@@ -97,6 +97,7 @@ export class LiveDirector {
   private readonly byBeat = new Map<FilmBeat,Slot[]>();
   private readonly flights = new Map<string,ShipState>();
   private readonly prototypes: ShipState[] = [];
+  private readonly pilots: ShipState[] = [];
   private known = 0;
   private glanceUntil = 0;
   private nextGlance = 0;
@@ -138,6 +139,7 @@ export class LiveDirector {
   private index(sim: Battle) {
     while (this.known < sim.ships.length) {
       const ship=sim.ships[this.known++];
+      if (fighter(ship)) this.pilots.push(ship);
       if (ship.classId === 'cerberus_klendagon') this.prototypes.push(ship);
       if (!this.flights.has(ship.fleetId) || ship.role !== 'fighter' && this.flights.get(ship.fleetId)?.role === 'fighter')
         this.flights.set(ship.fleetId,ship);
@@ -286,7 +288,7 @@ export class LiveDirector {
       const pilot = this.pilotId && sim.getShip(this.pilotId);
       const retain = cue.view==='fighter' && pilot && flying(pilot) && fits(pilot,slot.subject,this.selected)
         && (timed && !slot.watch || cue.beat==='rift' && actor && ahead(pilot,actor.pos)>.12);
-      let subject = cue.view==='auto' ? undefined : retain ? pilot : chooseSeat(sim,cue.view,slot.subject,action,this.selected);
+      let subject = cue.view==='auto' ? undefined : retain ? pilot : chooseSeat(sim,cue.view,slot.subject,action,this.selected,cue.view==='fighter' ? this.pilots : sim.ships);
       if (!slot.subject && actor && action?.beat==='loss' && flying(action.target) && !['fighter','bridge','auto'].includes(cue.view)) subject=action.target;
       if (!flying(subject) && cue.view!=='auto') {slot.next=now+.45;continue;}
       if (subject && cue.view==='fighter') {this.pilotId=subject.id;this.preferredSide=subject.side;}
@@ -300,7 +302,10 @@ export class LiveDirector {
     if (this.plan.ride) {
       let seat=this.pilotId ? sim.getShip(this.pilotId) : undefined;
       if (!flying(seat) && now>=this.nextSeat) {
-        seat=chooseSeat(sim,'fighter',this.preferredSide ?? sim.config.perspectiveSide,a) ?? chooseSeat(sim,'fighter','',a);
+        // Only inspect launch candidates while waiting for a carrier. A
+        // distant capital formation may have thousands of uncrewed hulls.
+        seat=chooseSeat(sim,'fighter',this.preferredSide ?? sim.config.perspectiveSide,a,this.selected,this.pilots)
+          ?? chooseSeat(sim,'fighter','',a,this.selected,this.pilots);
         this.nextSeat=now+1;
         if (seat) { this.pilotId=seat.id; this.preferredSide=seat.side; }
       }

@@ -23,6 +23,7 @@ export class DirectorStudio {
   private dialog?: HTMLDialogElement;
   private history?: LiveDirector;
   private compositing = false;
+  private withCanopy = false;
   run?: LiveDirector;
 
   constructor(private readonly host: BattleController, canvas: HTMLCanvasElement) {
@@ -49,11 +50,14 @@ export class DirectorStudio {
     const paused=b.paused;
     if (!paused) b.togglePause();
     const ships=b.config.fleets.flatMap(f=>f.ships.map(s=>s.classId));
-    const index=preset ?? (ships.includes('cerberus_klendagon') && ships.includes('cerberus_carrier') ? 1 :
+    const selected=this.seat;
+    const pilot=selected ? b.sim.getShip(selected) : undefined;
+    const index=preset ?? (pilot?.role==='fighter' && pilot.alive && !pilot.rearming && !pilot.escaped && pilot.faction!=='reaper' ? 0 :
+      ships.includes('cerberus_klendagon') && ships.includes('cerberus_carrier') ? 1 :
       ships.includes('normandy_sr2') ? 3 : 2);
     const initial=preset===undefined && this.draft ? this.draft : FILM_PRESETS[index];
     this.dialog=editPlan({
-      initial, battle:b, previous:this.run ?? this.history, supported:this.supported, selected:this.seat,
+      initial, battle:b, previous:this.run ?? this.history, supported:this.supported, selected,
       exit:(draft, action)=>{
         this.draft=draft;
         this.dialog?.close();
@@ -126,13 +130,16 @@ export class DirectorStudio {
     }
     const ship=view.rig.mode==='cockpit' && view.followId ? sim.getShip(view.followId) : undefined;
     const fighter=ship?.role==='fighter' ? ship : undefined;
-    document.body.classList.toggle('film-canopy',!!fighter);
+    if (this.withCanopy!==!!fighter) {
+      this.withCanopy=!!fighter;
+      document.body.classList.toggle('film-canopy',this.withCanopy);
+    }
     const bars=theatre.active && theatre.bars;
     if (bars || fighter) (this.matte??=new FilmMatte()).draw(view.renderer,bars,fighter);
   }
   private clearMatte() {
     document.body.classList.remove('film-composite','film-canopy');
-    this.compositing=false;
+    this.compositing=this.withCanopy=false;
   }
   stop(restoreCamera:boolean) {
     if (!this.run || !this.restore) return;

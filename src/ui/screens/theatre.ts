@@ -44,7 +44,8 @@ export class Theatre {
   private readonly speed: HTMLSpanElement;
   private readonly barsButton: HTMLButtonElement;
   private readonly cameras: HTMLButtonElement[];
-  private stamp = '';
+  private stamp = -1;
+  private idle = false;
   private readonly record = el('button',{class:'btn small','data-theatre':'record',title:'Record clean video or finish and save (Shift + I)',onclick:()=>this.host.studio?.toggleRecording()}, 'Record');
   private readonly hint: HTMLDivElement;
   private lastX = -1;
@@ -98,6 +99,8 @@ export class Theatre {
     } else {
       window.removeEventListener('pointermove', this.onPointer);
       window.removeEventListener('pointerdown', this.onPointer);
+      this.strip.style.removeProperty('transition-duration');
+      this.idle=false;
       document.body.classList.remove('theatre-idle');
     }
     this.refresh();
@@ -106,6 +109,8 @@ export class Theatre {
   /** The mouse moved: bring the strip and the pointer back. */
   poke(): void {
     this.movedAt = performance.now();
+    if (this.idle) this.strip.style.removeProperty('transition-duration');
+    this.idle=false;
     if (this.active) document.body.classList.remove('theatre-idle');
   }
 
@@ -113,15 +118,21 @@ export class Theatre {
   tick(): void {
     if (this.active && this.host.studio) {
       const studio=this.host.studio;
-      const text=studio.recording ? 'Stop · '+fmtTime(studio.elapsed) : 'Record';
-      if (this.stamp!==text) {
-        this.record.textContent=this.stamp=text;
+      const seconds=studio.recording ? Math.floor(studio.elapsed) : -1;
+      if (this.stamp!==seconds) {
+        this.stamp=seconds;
+        this.record.textContent=studio.recording ? 'Stop · '+fmtTime(seconds) : 'Record';
         this.record.classList.toggle('saving',studio.recording);
       }
     }
-    if (!this.active || performance.now() - this.movedAt < THEATRE_IDLE_SECONDS * 1000) return;
-    // Not while the pointer is on the strip: a button must not vanish from under it.
-    if (!this.strip.matches(':hover')) document.body.classList.add('theatre-idle');
+    if (!this.active || this.idle) return;
+    const late=performance.now()-this.movedAt-THEATRE_IDLE_SECONDS*1000;
+    if (late<0 || this.strip.matches(':hover')) return;
+    // Count missed frames against the fade. Otherwise the controls may
+    // linger through the start of a take while the GPU is compiling.
+    this.strip.style.transitionDuration=Math.max(0,350-late)+'ms';
+    this.idle=true;
+    document.body.classList.add('theatre-idle');
   }
 
   refresh(): void {
