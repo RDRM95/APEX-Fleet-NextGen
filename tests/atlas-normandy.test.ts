@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addScaled, length, sub, v3 } from '@/core/vec3';
 import { SHIP_CLASSES } from '@/data/ships';
 import { buildCustomBattle } from '@/scenarios';
+import type { MovementGoal } from '@/simulation/ai';
 import { BattleSimulation } from '@/simulation/battle';
 import { NormandyWatch } from '@/simulation/normandy';
 import { resolveQuickBattle } from '@/simulation/quickBattle';
@@ -16,10 +17,13 @@ const setup = (counts: Record<string, number>, opponents = 1) => buildCustomBatt
 });
 
 describe('Normandy flight', () => {
-  it('limits each named hull once and leaves the sister class repeatable', () => {
-    const sim = new BattleSimulation(setup({normandy_sr2:2, normandy_sr3:6, utah_sr4:5, alliance_frigate_thanix:3}));
+  it('deploys every named hull without changing lore or class attributes', () => {
+    const counts = {normandy_sr2:2, normandy_sr3:6, utah_sr4:5, alliance_frigate_thanix:3};
+    const sim = new BattleSimulation(setup(counts));
     const friendly = sim.ships.filter(s=>s.side==='A');
-    expect(friendly).toHaveLength(6);
+    expect(friendly).toHaveLength(16);
+    expect(new Set(friendly.map(s=>s.id)).size).toBe(16);
+    for (const [id,count] of Object.entries(counts)) expect(friendly.filter(s=>s.classId===id)).toHaveLength(count);
     expect(friendly.filter(s=>s.name==='SSV Normandy SR-2')).toHaveLength(1);
     expect(friendly.find(s=>s.name==='SSV Normandy SR-2')?.classId).toBe('normandy_sr2');
     const lore = getPreset('strict_lore');
@@ -30,6 +34,53 @@ describe('Normandy flight', () => {
     for(const k of ['maxSpeed','acceleration','turnRate','ecm','signature'] as const) expect(utah[k]).toBe(hero[k]);
     expect(utah.role).toBe('dreadnought');
     expect(utah.weapons.some(w=>w.def.id==='apex_hyper_ma')).toBe(true);
+  });
+
+  it('keeps each SR-2 helm independent and shares cover only with non-SR-2 allies on the same side', () => {
+    const config = setup({normandy_sr2:2, normandy_sr3:1});
+    config.fleets[1] = { ...config.fleets[1], faction:'alliance', ships:[{classId:'normandy_sr2',count:2}] };
+    config.fleets.push({ ...config.fleets[0], id:'reserve', arrivalTime:.25, ships:[{classId:'normandy_sr3',count:1}] });
+    const sim = new BattleSimulation(config);
+    const [first,second] = sim.ships.filter(s=>s.side==='A' && s.classId==='normandy_sr2');
+    const escort = sim.ships.find(s=>s.classId==='normandy_sr3')!;
+    const opposing = sim.ships.filter(s=>s.side==='B');
+    const lines:string[]=[];
+    const watch = new NormandyWatch(sim.ships,(_,text)=>lines.push(text));
+    const steer = (ship: typeof first) => {
+      const goal:MovementGoal = { position:v3(), speedFraction:1 };
+      watch.steer(ship,goal,1.8);
+      return goal.avoidanceAcceleration;
+    };
+    expect(watch.protected(first)).toBe(true);
+    expect(watch.protected(second)).toBe(true);
+    expect(opposing).toHaveLength(2);
+    for (const ship of opposing) expect(watch.protected(ship)).toBe(false);
+    watch.evade(first,opposing[0].pos,1,true);
+    expect(steer(first)).toBeDefined();
+    expect(steer(second)).toBeUndefined();
+    watch.evade(second,opposing[1].pos,1,true);
+    expect(steer(second)).toBeDefined();
+    expect(lines).toHaveLength(2); // One evasion call and one formation call.
+    escort.escaped = true;
+    for (const ship of [first,second]) {
+      expect(watch.protected(ship)).toBe(false);
+      expect(steer(ship)).toBeUndefined();
+    }
+    expect(lines).toHaveLength(3);
+    for (let i=0;i<6;i++) sim.step();
+    expect(sim.ships.some(s=>s.fleetId==='reserve')).toBe(true);
+    expect(watch.protected(second)).toBe(true);
+    expect(watch.protected(opposing[0])).toBe(false);
+    expect(steer(second)).toBeUndefined();
+  });
+
+  it('allows a fleet consisting only of SR-2s to be eliminated', () => {
+    const sim = new BattleSimulation(setup({normandy_sr2:3},6));
+    const flight = sim.ships.filter(s=>s.classId==='normandy_sr2');
+    expect(flight).toHaveLength(3);
+    sim.run();
+    expect(flight.every(s=>!s.alive)).toBe(true);
+    expect(sim.time).toBeLessThan(sim.config.maxDuration);
   });
 
   it.each(['alliance_fighter','alliance_cruiser'])('evades fatal volleys until the last %s is gone, even in one worker snapshot', escort => {
@@ -74,20 +125,51 @@ describe('Normandy flight', () => {
     const watch=new NormandyWatch(sim.ships,(_,s)=>lines.push(s));
     ship.targetId=a.id;
     watch.trackTarget(ship,1);
-    expect(watch.accuracy(a.id,4)).toBeCloseTo(1.06);
-    expect(watch.accuracy(b.id,7)).toBe(1);
+    expect(watch.accuracy(ship,a.id,4)).toBeCloseTo(1.06);
+    expect(watch.accuracy(ship,b.id,7)).toBe(1);
     watch.trackTarget(ship,7);
-    expect(watch.accuracy(a.id,8)).toBeCloseTo(1.12);
+    expect(watch.accuracy(ship,a.id,8)).toBeCloseTo(1.12);
     expect(lines).toHaveLength(1);
     ship.targetId=b.id;
     watch.trackTarget(ship,8);
-    expect(watch.accuracy(a.id,8)).toBe(1);
-    expect(watch.accuracy(b.id,8)).toBe(1);
+    expect(watch.accuracy(ship,a.id,8)).toBe(1);
+    expect(watch.accuracy(ship,b.id,8)).toBe(1);
+  });
+
+  it('does not share Utah calibration time between ships tracking the same or different targets', () => {
+    const sim = new BattleSimulation(setup({utah_sr4:2},2));
+    const [first,second] = sim.ships.filter(s=>s.classId==='utah_sr4');
+    const [a,b] = sim.ships.filter(s=>s.side==='B');
+    const watch = new NormandyWatch(sim.ships,()=>{});
+    first.targetId = a.id;
+    second.targetId = b.id;
+    watch.trackTarget(first,1);
+    watch.trackTarget(second,4);
+    expect(watch.accuracy(first,a.id,7)).toBeCloseTo(1.12);
+    expect(watch.accuracy(second,b.id,7)).toBeCloseTo(1.06);
+    second.targetId = a.id;
+    watch.trackTarget(second,7);
+    expect(watch.accuracy(second,a.id,7)).toBe(1);
+    expect(watch.accuracy(first,a.id,7)).toBeCloseTo(1.12);
+    first.targetId = undefined;
+    watch.trackTarget(first,8);
+    expect(watch.accuracy(first,a.id,13)).toBe(1);
+    expect(watch.accuracy(second,a.id,13)).toBeCloseTo(1.12);
   });
 
   it('keeps the named ship among survivors in aggregate resolution', () => {
     const runs = [1,2,3,4,6,10,20,60].map(n=>resolveQuickBattle(setup({normandy_sr2:1,alliance_frigate:9,alliance_cruiser:8},n)).battle.sides.A);
     expect(runs.some(s=>s.destroyed>0&&s.survivors>0)).toBe(true);
     for(const side of runs) expect(side.lossesByClass.normandy_sr2.lost).toBe(side.survivors?0:1);
+  });
+
+  it.each([0,4])('allocates losses to %i escorts before individual SR-2s in aggregate resolution', escorts => {
+    const runs = [1,2,3,4,6,10,20,60].map(n=>resolveQuickBattle(setup({normandy_sr2:12,alliance_frigate:escorts},n)).battle.sides.A);
+    expect(runs.some(s=>s.survivors>0&&s.survivors<12)).toBe(true);
+    for (const side of runs) {
+      expect(side.deployed).toBe(12+escorts);
+      expect(side.lossesByClass.normandy_sr2.lost).toBe(Math.max(0,12-side.survivors));
+      expect(side.lossesByClass.alliance_frigate?.lost ?? 0).toBe(Math.min(escorts,side.destroyed));
+    }
   });
 });
