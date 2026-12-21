@@ -32,7 +32,8 @@ export function labelAnchor(ship: FleetLabelShip, alpha: number, out: Vec3): Vec
 
 /** One linear world-space pass. No camera projection or per-ship labels are
  * needed to describe a deployed fleet; absent reinforcements have no ships. */
-export function summariseFleetLabels(ships: readonly FleetLabelShip[], alpha = 1): FleetLabelSummary[] {
+export function summariseFleetLabels<T extends FleetLabelShip>(ships: readonly T[], alpha = 1,
+  visit?: (ship: T, point: Vec3) => void): FleetLabelSummary[] {
   const point = v3();
   const fleets = new Map<string, FleetLabelSummary>();
   for (const ship of ships) {
@@ -44,6 +45,7 @@ export function summariseFleetLabels(ships: readonly FleetLabelShip[], alpha = 1
     }
     fleet.count++;
     labelAnchor(ship, alpha, point);
+    visit?.(ship, point);
     fleet.position.x += point.x; fleet.position.y += point.y; fleet.position.z += point.z;
   }
   for (const fleet of fleets.values()) {
@@ -59,7 +61,7 @@ export function resolveOverlayDetail(requested: OverlayDetail, previous: Resolve
 }
 
 export const OVERLAY_DETAIL_LABELS: Record<OverlayDetail, string> = {
-  auto: 'Auto: fleet labels in large battles',
+  auto: 'Auto · adapt to zoom and fleet density',
   ships: 'Individual ship labels',
   fleets: 'Fleet names and ship counts',
 };
