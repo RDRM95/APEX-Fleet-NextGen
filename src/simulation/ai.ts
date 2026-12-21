@@ -1,6 +1,6 @@
 import { combatCourse, newTraversal, type Traversal } from './combatCourse';
 import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
-import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, type Flight } from './fighterFlight';
+import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
@@ -1056,7 +1056,7 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): 
     const off = distance(ship.pos, wing.station);
     if (off <= WING_REJOIN) {
       const sprint = 1 + (WING_CATCH_UP - 1) * Math.min(1, off / (WING_SPACING * 4));
-      flight.pass = flight.thrust = undefined;
+      if (usesPilotControls(ship)) flight.pass = flight.thrust = undefined;
       if (dist <= gate) return flyWing(ship, wing.leader, wing.station, sprint, target.pos, memberOf(wing.leader).flight);
       const response = Math.max(0.4, ship.maxSpeed / Math.max(1e-6, ship.acceleration));
       return { position: addScaled(wing.station, wing.leader.vel, response), speedFraction: 1, face: transitSight(ship, lead), sprint };
@@ -1083,7 +1083,8 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   if (command) {
     if (ship.role === 'fighter') {
       const flight = memberOf(ship).flight;
-      flight.pass = flight.turn = flight.force = flight.thrust = undefined;
+      flight.pass = undefined;
+      if (usesPilotControls(ship)) flight.turn = flight.force = flight.thrust = undefined;
     }
     if (command.kind === 'helm') {
       const ahead = add(ship.pos, scale(command.heading, HELM_REACH));

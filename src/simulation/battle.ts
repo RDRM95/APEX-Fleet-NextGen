@@ -39,7 +39,7 @@ import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { NormandyWatch } from './normandy';
 import { advanceMotion } from './motion';
-import { turnFighter } from './fighterFlight';
+import { turnFighter, usesPilotControls } from './fighterFlight';
 import { engagementMultiplier } from './engagementRange';
 import { massMissRadius } from './massSolution';
 import { ReaperDischarge, type ReaperStreamView } from './reaperStreams';
@@ -880,7 +880,7 @@ export class BattleSimulation implements AiContext {
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
     const engineFactor = 0.25 + 0.75 * ship.subsystems.engines;
     const maxSpeed = ship.maxSpeed * engineFactor;
-    const pilot = ship.role === 'fighter' && !ship.command ? fighterController(ship) : undefined;
+    const pilot = usesPilotControls(ship) && !ship.command ? fighterController(ship) : undefined;
     const before = ship.vel;
     advanceMotion(ship, goal, dt, pilot);
     const speed = length(ship.vel);

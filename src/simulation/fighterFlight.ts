@@ -11,6 +11,12 @@ export function mobileCapital(target: ShipState): boolean {
   return isCapitalShip(target) && !isFixedDefence(target.classId);
 }
 
+/** The autonomous Oculus slews straight to a sensor contact. The piloted
+ * flight model carries a bank and a pilot's forward sight through a pass. */
+export function usesPilotControls(ship: ShipState): boolean {
+  return ship.role === 'fighter' && ship.classId !== 'reaper_oculus';
+}
+
 /** Formation-wide roll plane, chosen once for each four-craft wing. */
 export interface Flight {
   lateral: number;
@@ -98,7 +104,8 @@ function sight(ship: ShipState, forward: Vec3, contact: Vec3): Vec3 | undefined 
   const projected = dot(forward, to);
   if (projected <= .1) return;
   const d = length(to);
-  const blend = .96 * smooth((projected / d - .72) / .27) * smooth((projected - .1) / .74);
+  const tracking = usesPilotControls(ship) ? .96 : .86;
+  const blend = tracking * smooth((projected / d - .72) / .27) * smooth((projected - .1) / .74);
   if (!blend) return;
   return addScaled(addScaled(ship.pos, forward, 1 - blend), to, blend / d);
 }
@@ -106,6 +113,7 @@ function sight(ship: ShipState, forward: Vec3, contact: Vec3): Vec3 | undefined 
 /** Respect the forward arc throughout rendezvous. A distant contact can
  * change while a wing is still closing on its new leader. */
 export function transitSight(ship: ShipState, lead: Vec3): Vec3 | undefined {
+  if (!usesPilotControls(ship)) return lead;
   const speed = length(ship.vel);
   return sight(ship, speed > ship.maxSpeed * .15 ? scale(ship.vel, 1 / speed) : ship.heading, lead);
 }
@@ -149,7 +157,7 @@ export function flyWing(ship: ShipState, leader: ShipState, station: Vec3, sprin
   const correction = addScaled(sub(station, ship.pos), sub(leader.vel, ship.vel), 2);
   const force = leaderFlight.thrust ? add(leaderFlight.thrust, correction) : correction;
   const position = addScaled(addScaled(ship.pos, ship.vel, response), force, response * response * .25);
-  const face = transitSight(ship, lead);
+  const face = usesPilotControls(ship) ? transitSight(ship, lead) : sight(ship, normalize(ship.vel), lead);
   return { position, speedFraction: 1, face, sprint };
 }
 
@@ -175,7 +183,8 @@ export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, dista
                            time: number, flight: Flight): MovementGoal {
   // Keep a safe outbound line when the contact is destroyed or the wing
   // retargets. Resetting the pass at that instant caused a hard reversal.
-  if (flight.pass?.exit && flight.pass.until > time && flight.pass.target !== target.id)
+  const piloted = usesPilotControls(ship);
+  if (piloted && flight.pass?.exit && flight.pass.until > time && flight.pass.target !== target.id)
     return steer(ship, flight.pass.exit, .67, flight.pass.offset, flight);
   const capital = mobileCapital(target);
   const dogfight = target.role === 'fighter';
@@ -204,7 +213,7 @@ export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, dista
     pass.exit = normalize(addScaled(forward, pass.offset, drift));
     // Wings clear the same contact at slightly different times without
     // consuming simulation RNG. Interceptors turn back first.
-    const duration = capital ? 2.7 : interceptor ? 1.8 : dogfight ? 2.2 : 2.5;
+    const duration = capital ? 2.7 : interceptor ? 1.8 : dogfight || !piloted ? 2.2 : 2.5;
     pass.until = time + duration + flight.vertical * .31;
     flight.runs++;
   }

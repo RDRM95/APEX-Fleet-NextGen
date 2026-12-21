@@ -84,14 +84,24 @@ describe('AI fighter flight continuity', () => {
     expect(pilot.force).toBeUndefined();
   });
 
-  it('limits changes in turn rate and path acceleration in a live mixed battle', () => {
+  it('lets the autonomous Oculus swivel to a contact astern without piloted bank lag', () => {
+    const sim = battle();
+    const drone = sim.ships.find(s => s.classId === 'reaper_oculus')!;
+    const lead = add(drone.pos, scale(drone.heading, -10));
+    expect(transitSight(drone, lead)).toEqual(lead);
+    for (let tick = 0; tick < 20; ++tick) sim.step();
+    expect(fighterController(drone).turn).toBeUndefined();
+    expect(fighterController(drone).force).toBeUndefined();
+  });
+
+  it('limits changes in piloted turn rate and path acceleration in a live mixed battle', () => {
     const sim = battle();
     const prev = new Map<string, { rate: Vec3; path: Vec3; delta?: Vec3 }>();
     let samples = 0, turns = 0, sharp = 0, max = 0;
     while (!sim.finished && sim.time < 18) {
       sim.step();
       for (const s of sim.ships) {
-        if (s.role !== 'fighter' || !s.alive || s.escaped) continue;
+        if (s.role !== 'fighter' || s.classId === 'reaper_oculus' || !s.alive || s.escaped) continue;
         const prior = prev.get(s.id);
         const rate = scale(cross(s.prevHeading, s.heading), 1 / (SIM_DT * s.turnRate));
         const path = sub(s.pos, s.prevPos);
