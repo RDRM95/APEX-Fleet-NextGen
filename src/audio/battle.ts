@@ -98,7 +98,9 @@ class StreamChannel {
       this.stop();
       return;
     }
-    this.voice?.sustain(w.beamRemaining / speed);
+    const seconds = w.beamRemaining / speed;
+    if (w.def.beamDuration) this.voice?.sustain(seconds, w.def.beamDuration, speed);
+    else this.voice?.sustain(seconds);
   }
 
   stop() {

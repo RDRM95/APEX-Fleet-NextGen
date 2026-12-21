@@ -757,23 +757,24 @@ export class AudioEngine {
     if (attack && ctx.currentTime - this.lastStream[kind] >= .26) {
       this.lastStream[kind] = ctx.currentTime;
       this.activity = activityAfter(this.activity, 0, .23 * level);
-      // The pressure front arrives before an inharmonic, descending horn.
-      // Both decay early. There is no pitched carrier for the sustained part.
-      this.sweep(bus, 152 * pitch, 35 * pitch, .017, .42, .49 * level, 'triangle');
-      this.sweep(bus, 74 * pitch, 26 * pitch, .032, .69, .36 * level);
-      this.noise(.28, 'lowpass', 690 * pitch, 1, .72 * level, bus);
+      // The initial knock is over in tens of milliseconds. Its lower
+      // modes ring across the first pressure crest. Aboard, keep only
+      // vibrations conducted by the structure and lose the airier crack.
+      this.sweep(bus, 103 * pitch, 42 * pitch, .007, .24, .63 * level, 'triangle');
+      this.sweep(bus, 64 * pitch, 37 * pitch, .027, .45, .46 * level);
+      this.noise(.24, 'lowpass', 910 * pitch, 2, 1.12 * level, bus);
+      this.sweep(bus, 133 * pitch, 106 * pitch, .045, .32, .17 * level, 'triangle', .011);
       if (!aboard) {
-        this.noise(.082, 'highpass', 2750, 1, .245 * level, bus);
-        this.noise(.26, 'bandpass', 1330 * pitch, 1.6, .35 * level, bus, .027);
+        this.noise(.061, 'highpass', 1950, 1, .315 * level, bus);
+        this.noise(.48, 'bandpass', 528 * pitch, 1.25, .72 * level, bus, .018);
       }
-      this.sweep(bus, 58 * pitch, 35 * pitch, .081, .81, .24 * level, aboard ? 'triangle' : 'sawtooth', .037);
-      this.sweep(bus, 116.8 * pitch, 81 * pitch, .105, .66, .109 * level, 'triangle', .042);
-      this.sweep(bus, 173 * pitch, 96 * pitch, .133, .48, .092 * level, 'triangle', .054);
     }
-    return new MetalStream(ctx, this.noiseBuffer, bus, pitch, level, aboard, count * 6417, () => {
-      // A short metallic recoil from the original side, never a second shot.
-      this.noise(.12, 'bandpass', (aboard ? 438 : 1130) * pitch, 1.2, .17 * level, bus);
-      this.tone('triangle', 108 * pitch, 43, .195, .125 * level, bus);
+    return new MetalStream(ctx, this.noiseBuffer, bus, pitch, level, aboard, count * 6417, pressure => {
+      // An interruption under pressure rings harder than a spent burst.
+      const ring = level * (.52 + .63 * pressure);
+      this.noise(.23, 'bandpass', (aboard ? 314 : 728) * pitch, 1.1, .31 * ring, bus);
+      this.sweep(bus, 114 * pitch, 109 * pitch, .018, .55, .093 * ring, 'triangle');
+      if (!aboard) this.sweep(bus, 286 * pitch, 272 * pitch, .031, .46, .038 * ring, 'sine', .008);
     });
   }
 
