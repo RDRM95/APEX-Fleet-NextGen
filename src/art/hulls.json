@@ -1,10 +1,13 @@
 {
   "cols": 8,
-  "rows": 14,
+  "rows": 15,
   "ids": [
     "alliance_fighter",
     "alliance_frigate",
     "alliance_normandy_sr1",
+    "normandy_sr2",
+    "normandy_sr3",
+    "utah_sr4",
     "alliance_frigate_thanix",
     "alliance_cruiser",
     "alliance_dreadnought",
