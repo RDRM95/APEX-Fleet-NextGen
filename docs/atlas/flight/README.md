@@ -85,6 +85,16 @@ Glance down and to either side from a fighter during a turn. The hollow marker i
 
 ## Sound check
 
+[Listen to the 24-second free camera comparison](https://raw.githubusercontent.com/RDRM95/APEX-Fleet-NextGen/feature/atlas-overhaul/docs/atlas/flight/free-camera-comparison.wav). Use stereo at a comfortable volume. The final volley is louder. The same procedural inputs play through both mixes in Chromium with music off.
+
+| Previous | Revised | Listen for |
+|---|---|---|
+| 0 s | 4 s | The camera moves out from 8 km to 3,000 km and back. Previously 11 of 28 barrier and hull cues were admitted. All 28 reach the revised mixer with distance falloff. |
+| 8 s | 12 s | Cross one sustained Reaper stream. The sound should move across the stereo field with the picture. |
+| 16 s | 20 s | In each 401-shot volley a distant source on the right reports first. The nearer one on the left should take priority. |
+
+Both versions have the same audition gain within each comparison. The first pair has 11 dB added, the second 6 dB and the last pair is unamplified. Each cut has a short fade at the end. These are controlled Web Audio renders, so the comparison excludes playback device and driver issues.
+
 Turn music down and leave effects on. Listen in **Free** as you cross a sustained Reaper discharge and back away from the line. The mix follows the camera and the nearer contacts should remain distinct during a volley. Switch to **Follow** and **Cockpit** to compare exterior and interior filtering. A vacuum setting intentionally suppresses exterior cues.
 
 For a new research pass, use the [Gemini research and model sheet brief](../GEMINI_APEX.md) with the [subject checklist](../MASS_EFFECT_REFERENCE_REQUESTS.csv). The generated studies belong in their own folder so they can never be mistaken for evidence.
