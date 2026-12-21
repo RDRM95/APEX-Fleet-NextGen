@@ -3,6 +3,7 @@ import { FTL_COMMAND_KM, FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS 
 import { fleetNumbers } from './fleetNumbers';
 import { klendagonDuel, KLENDAGON_BRIEFING } from '@/scenarios/klendagon';
 import { normandyFlight } from '@/scenarios/normandy';
+import { witnessFlight, WITNESS_SEED } from '@/scenarios/witness';
 import { isUniqueHull } from '@/simulation/uniqueHulls';
 import { battleSizes, deploymentSummary, uniqueAssignments, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
@@ -336,9 +337,10 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     ]),
     report,
   ]);
-  const loadDeployment = (setup: Setup) => {
+  const loadDeployment = (setup: Setup, lockPresetSeed = false) => {
     presetLoaded = true;
-    setup.seed = input.seed;
+    if (lockPresetSeed) seedLocked = true;
+    else setup.seed = input.seed;
     setup.ftlApproach ??= input.ftlApproach;
     input = setup;
     loadedFromBar = setup;
@@ -512,6 +514,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     refreshCounts.length = 0;
     const place = isLocation(input.location) && LOCATIONS[input.location].environment === input.environment
       ? input.location : input.environment;
+    const patrol = input.sideA.name === 'Rift patrol' && input.sideA.counts.cerberus_carrier;
     const positions = Array.from(body.querySelectorAll('.grid3 > *'), node => node.scrollTop);
     normaliseRoster();
     rangeSelect.value = input.engagementRange ?? 'standard';
@@ -532,9 +535,10 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
           el('div', { class: 'panel orange' }, [
             el('div', { class: 'panel-title' }, 'CONDITIONS'),
             el('section', { class: 'duel-note', hidden: !(input.sideA.counts.cerberus_klendagon && input.sideB.counts.sovereign) }, [
-              el('strong', {}, 'PROJECT KLENDAGON · AU'),
-              el('p', {}, KLENDAGON_BRIEFING),
-              el('small', {}, 'After launch, select the prototype and press 3 to follow it.'),
+              el('strong', {}, patrol ? 'RIFT PATROL · PRIME APEX' : 'PROJECT KLENDAGON · AU'),
+              el('p', {}, patrol ? 'The Centurion launches sixteen fighters behind Klendagon. Ride with a pilot as the prototype turns to face Sovereign.' : KLENDAGON_BRIEFING),
+              el('small', {}, patrol ? `Open Director Studio to film this fight. With seed ${WITNESS_SEED}, look for Golden Kestrel at 3 seconds.`
+                : 'After launch, select the prototype and press 3 to follow it.'),
             ]),
             el('section', { class: 'duel-note flight-note', hidden: !isNormandyFlight() }, [
               el('strong', {}, 'CHARON RELAY · BLACK FLEET'),
@@ -676,6 +680,11 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
           title: 'Load four Alliance ships against the Black Fleet at Charon Relay. Keeps your seed and replaces both fleets.',
           onclick: () => loadDeployment(normandyFlight(input.seed)),
         }, 'Normandy flight'),
+        el('button', {
+          class: 'btn small launch-flight', 'data-action': 'preset-witness',
+          title: `Load the carrier patrol over Earth and lock seed ${WITNESS_SEED}. Both fleets and the seed remain editable.`,
+          onclick: () => loadDeployment(witnessFlight(WITNESS_SEED), true),
+        }, 'Rift patrol'),
         el('button', {
           class: 'btn small launch-duel', 'data-action': 'preset-klendagon',
           title: 'Load a Prime APEX duel at 94 km. Keeps your seed and replaces both fleets.',
