@@ -65,6 +65,8 @@ const sections: Section[] = [
     ['Arrows', 'Look around the cockpit'],
   ] },
   { name: 'Fleet command', entries: [
+    ['M', 'Open formation control or return to the battle'],
+    ['1–9', 'Issue a pattern while formation control is open'],
     ['Click', 'Select a ship'],
     ['Double click', 'Focus the camera'],
     ['Shift click', 'Add or remove a ship'],

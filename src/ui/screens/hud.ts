@@ -11,6 +11,7 @@ import { FACTIONS } from '@/data/factions';
 import { getShipClass } from '@/data/ships';
 import type { BattleEvent, BattleResult, FormationSpacing, FormationType, OrderType, ShipState, TargetPriority } from '@/simulation/types';
 import { FORMATION_LABELS } from '@/simulation/types';
+import { createFormationBoard } from './liveFormation';
 import { FORMATION_GUIDE } from './formationPreview';
 import { assessReapers } from '@/simulation/reaperIntel';
 import { CAMERA_MODE_LABELS, type CameraMode } from '@/rendering/cameras';
@@ -36,6 +37,8 @@ export interface Hud {
   toggleShortcuts(): void;
   togglePanels(): void;
   toggleMenu(): void;
+  formationKey(e: KeyboardEvent): boolean;
+  closeFormation(): void;
   setComparison(report?: ComparisonReport, side?: 'a' | 'b'): void;
 }
 
@@ -264,11 +267,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     el('div', { class: 'panel red', style: { flex: '1', display: 'flex', flexDirection: 'column', minHeight: '0' } }, [el('div', { class: 'panel-title' }, title('hostile')), enemyList]),
   ]);
 
+  const root = el('div', { class: 'hud' });
+  const formationBoard = createFormationBoard(ctrl, root);
   const right = el('div', { class: 'hud-right' }, [
     approach?.panel,
     el('div', { class: 'panel target-card' }, [el('div', { class: 'panel-title' }, [title('target'), detailsBtn]), shipActions, targetPanel]),
     el('div', { class: 'panel orange' }, [
-      el('div', { class: 'panel-title' }, title('orders')),
+      el('div', { class: 'panel-title' }, [title('orders'), formationBoard.openButton]),
       el('div', { class: 'row', style: { marginBottom: '8px', gap: '5px' } }, [
         el('label', { class: 'field', style: { flex: '1' } }, ['Formation', formationSel]),
         el('label', { class: 'field', style: { flex: '1.25' } }, ['Priority', prioritySel]),
@@ -281,7 +286,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         el('div', { class: 'orders', style: { marginTop: '6px' } }, [holdPrimaryBtn, releasePrimaryBtn]),
         batteryReadiness,
         rules.special.hadesRounds ? el('div', { class: 'dim', 'data-action': 'hades-payload-note', style: { fontSize: '10px' } }, 'HADES penetrators carry internal nuclear warheads. Concentrated battery salvos create successive internal detonations after penetration.') : null,
-        el('div', { class: 'dim', style: { fontSize: '10px' } }, 'Scope applies to spinal fire only. Movement and other orders command all player fleets. Secondary weapons and point defence remain active.'),
+        el('div', { class: 'dim', style: { fontSize: '10px' } }, 'This scope applies to spinal fire only. Use Formations (M) to direct one fleet. Secondary weapons and point defence remain active.'),
       ]),
       el('button', { class: 'btn small command-help', 'aria-haspopup': 'dialog', onclick: () => ctrl.toggleShortcuts() }, 'Controls & shortcuts (?)'),
     ]),
@@ -293,7 +298,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     killScorePanel,
   ]);
 
-  const root = el('div', { class: 'hud' }, [header, left, right, bottom, subtitle, toastHost]);
+  root.append(header, left, right, bottom, subtitle, toastHost, formationBoard.board);
   showRail('orders');
   applyTheme(root, theme);
   const signal = ctrl.config.scenarioId === CONVERGENCE ? new ConvergenceSignal(ctrl.config, app.prefs.subtitles) : undefined;
@@ -378,6 +383,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   }
 
   function toggleMenu(): void {
+    formationBoard.close();
     menuOpen = !menuOpen;
     if (menuOpen) {
       resumeAfterMenu = !ctrl.paused;
@@ -798,6 +804,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       paceSample = { wall, battle: s.time, speed: ctrl.speed };
     }
     renderControls();
+    formationBoard.refresh();
     if (visible) {
       renderLists();
       // Release detached views when paging instead of retaining a DOM tree for every hull.
@@ -858,6 +865,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   };
 
   const showEnd = (result: BattleResult) => {
+    formationBoard.close();
     if (endShown) return;
     endShown = true;
     if (signal) signal.root.hidden = true;
@@ -884,6 +892,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     toast,
     showEnd,
     toggleMenu,
+    formationKey: formationBoard.key,
+    closeFormation: formationBoard.close,
     toggleShortcuts,
     togglePanels,
     get menuOpen() { return menuOpen; },

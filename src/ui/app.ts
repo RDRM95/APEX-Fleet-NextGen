@@ -1232,6 +1232,7 @@ export class BattleController {
       }
       return;
     }
+    if (!this.hud.menuOpen && !this.theatre.active && this.hud.formationKey(e)) return;
     if ((e.target as HTMLElement)?.matches?.('input, textarea, select, [contenteditable=true]')) return;
     if (k === '?') {
       e.preventDefault();
@@ -1409,6 +1410,7 @@ export class BattleController {
     window.removeEventListener('blur', this.clearKeys);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('resize', this.onResize);
+    this.hud.closeFormation();
     this.hud.root.remove();
     document.body.classList.remove('hud-none');
     this.gunneryOverlay.root.remove();
