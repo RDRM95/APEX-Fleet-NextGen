@@ -3,6 +3,7 @@ import { at, zCylinder } from '../geometry';
 import { assemble, newParts, type Parts } from './alliance';
 import { loft, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
+import { conversionPlates } from './cerberus';
 import { buildApexCapital } from './apexCapitals';
 
 /**
@@ -286,7 +287,7 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkP
   ]));
   add('windows', at(new THREE.BoxGeometry(0.03, 0.004, 0.003).rotateX(-0.38), 0, 0.043, 0.198));
   add('windows', at(new THREE.BoxGeometry(0.04, 0.004, 0.003), 0, 0.056, -0.3215));
-  add('hullDark', at(new THREE.BoxGeometry(0.003, 0.03, 0.004), 0, 0.068, -0.12));
+  if (!livery.cerberus) add('hullDark', at(new THREE.BoxGeometry(0.003, 0.03, 0.004), 0, 0.068, -0.12));
   for (const side of [-1, 1] as const) {
     // The mark's panel on the fore block's flank, and the fins on the tail block.
     add('accent', at(new THREE.BoxGeometry(0.0016, 0.014, 0.03), side * 0.0252, 0.04, 0.09));
@@ -334,7 +335,7 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkP
     b.ports(flank(-0.04, -0.008), flank(-0.34, -0.008), 10, 'flank');
   }
   if (livery.cerberus) for (const side of [-1, 1]) {
-    // Low swept strike vanes: a detached-looking dark channel bounded by an orange seam.
+    // Low swept strike vanes under the outer white armour.
     add('hullDark', slab([
       { z: 0.30, w: 0.006, top: 0.004, bottom: 0.006, x: side * 0.071, y: -0.01 },
       { z: 0.13, w: 0.019, top: 0.014, bottom: 0.018, x: side * 0.119, y: -0.015 },
@@ -342,12 +343,8 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkP
       { z: -0.31, w: 0.02, top: 0.008, bottom: 0.012, x: side * 0.158, y: -0.031 },
       { z: -0.43, w: 0.005, top: 0.004, bottom: 0.005, x: side * 0.175, y: -0.032 },
     ], 0.32));
-    add('accent', slab([
-      { z: 0.17, w: 0.003, top: 0.002, bottom: 0.002, x: side * 0.11, y: 0.000 },
-      { z: -0.08, w: 0.005, top: 0.002, bottom: 0.002, x: side * 0.154, y: -0.009 },
-      { z: -0.27, w: 0.003, top: 0.002, bottom: 0.002, x: side * 0.162, y: -0.022 },
-    ], 0.3));
   }
+  if (livery.cerberus) conversionPlates(add, false);
   // The drives, in the outboard housings.
   const nodes: THREE.Vector3[] = [];
   for (const side of [1, -1] as const) {
@@ -562,12 +559,6 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
       { z: -0.045, w: 0.025, top: 0.012, bottom: 0.005, x: side * 0.142, y: 0.009 },
       { z: -0.17, w: 0.007, top: 0.005, bottom: 0.004, x: side * 0.147, y: 0.006 },
     ], 0.3));
-    add('accent', slab([
-      { z: 0.319, w: 0.002, top: 0.001, bottom: 0.002, x: side * 0.09, y: 0.016 },
-      { z: 0.18, w: 0.006, top: 0.001, bottom: 0.002, x: side * 0.116, y: 0.0215 },
-      { z: -0.045, w: 0.006, top: 0.001, bottom: 0.002, x: side * 0.142, y: 0.0215 },
-      { z: -0.12, w: 0.003, top: 0.001, bottom: 0.002, x: side * 0.145, y: 0.0155 },
-    ], 0.3));
   }
   if (livery.cerberus) add('hullDark', slab([
     { z: 0.30, w: 0.013, top: 0.015, bottom: 0.019, y: -0.043 },
@@ -575,6 +566,7 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
     { z: -0.18, w: 0.034, top: 0.024, bottom: 0.045, y: -0.06 },
     { z: -0.32, w: 0.012, top: 0.014, bottom: 0.02, y: -0.045 },
   ], 0.32));
+  if (livery.cerberus) conversionPlates(add, true);
   fit.extra?.(b);
   const built = assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
   if (fit.name) built.group.name = fit.name;

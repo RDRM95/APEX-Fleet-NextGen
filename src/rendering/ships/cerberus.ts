@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { at, taperedBox, wedge, zCylinder } from '../geometry';
 import { assemble, engineBlock, newParts, type Parts } from './alliance';
 import { buildFighter, cornerSolid, finPanel, mirrorX, spindle, wingPanel, type FighterSpec } from './fighterKit';
+import type { Builder } from './humanLine';
+import { loft } from './loft';
 import type { BuiltShip } from './types';
 
 /**
@@ -13,6 +15,74 @@ import type { BuiltShip } from './types';
  */
 
 const GLOW = 0xffb060;
+
+/**
+ * The Cerberus conversion armour crosses the open join between the outer
+ * vane and the canted keel. REF-009/010/012 have an angular white knuckle
+ * around a black inset. The cruiser in REF-013 tucks back into its engines
+ * earlier. Dimensions in thousandths of hull length (fore, out, up, width,
+ * top, bottom). All of the parts use the existing five line materials.
+ */
+export function conversionPlates(add: Builder['add'], capital: boolean): void {
+  type Rib = [number, number, number, number, number, number];
+  for (const side of [-1, 1]) {
+    const plate = (layer: keyof Parts, ribs: Rib[]) => add(layer, loft(
+      ribs.map(([z, x, y, w, top, bottom]) =>
+        ({z: z/1000, x: side*x/1000, y: y/1000, w: w/1000, top: top/1000, bottom: bottom/1000})),
+      { section: 'chamfer', chamfer: .52 },
+    ));
+    if (capital) {
+      // Tie both raised shoulders into the engine blocks. The inner
+      // border steps down from the flight deck into the cooling throat.
+      plate('hull', [
+        [-367,102,-19,7,6,9], [-278,120,-16,17,12,11], [-128,147,-7,16,20,16],
+        [-64,149,-5,17,22,21], [146,124,-8,14,23,19], [374,76,-10,5,8,9],
+      ]);
+      plate('hullDark', [
+        [-344,104,-11,3,2,3], [-277,121,-5,9,4,4], [-117,144,14,10,8,9],
+        [-51,145,18,13,7,7], [128,127,17,9,6,7], [334,83,9,4,4,7],
+      ]);
+      plate('accent', [
+        [-299,116,-3,2,1,4], [-116,144,22,3,1,3], [-51,145,25,3,1,3],
+        [128,127,23,3,1,3], [293,92,15,1,1,4],
+      ]);
+      // An elevated spine turns down into the forward armour. Support
+      // the cantilever over the last thirty metres of the central deck.
+      plate('hull', [
+        [113,12,76,9,8,9], [183,14,83,13,13,14], [278,12,85,10,12,17],
+        [338,9,82,7,8,18], [414,4,83,2,4,7],
+      ]);
+      plate('hullDark', [
+        [131,10,81,4,6,5], [186,9,94,6,6,7], [276,6,95,5,6,7], [324,4,90,2,3,7],
+      ]);
+      // A real stem beneath the aft overhang. Keep both upper exhausts clear.
+      plate('hullDark', [
+        [-442,16,68,5,11,7], [-365,20,65,10,16,13], [-262,25,61,11,18,10],
+      ]);
+    } else {
+      // The raked mast has a continuous foot extending into the dorsal
+      // structure, with a swept collar each side of the cooling slot.
+      plate('hullDark', [
+        [-185,15,43,4,5,8], [-155,15,48,6,9,13], [-114,15,44,6,9,11], [-76,15,39,3,7,7],
+      ]);
+      plate('hull', [
+        [-167,16,50,2,32,6], [-154,16,49,3,32,5], [-128,16,49,4,7,7],
+      ]);
+      plate('hull', [
+        [-417,122,-24,4,7,8], [-296,132,-22,14,15,16], [-140,151,-19,22,11,16],
+        [-88,149,-17,18,12,18], [131,111,-10,13,15,14], [253,82,-8,4,6,8],
+      ]);
+      plate('hullDark', [
+        [-342,125,-12,2,4,4], [-295,133,-10,6,6,7], [-141,152,-10,12,6,8],
+        [-89,150,-8,10,6,6], [132,112,2,7,5,5], [229,88,-1,2,5,6],
+      ]);
+      plate('accent', [
+        [-292,134,-4,2,1,3], [-141,152,-4,3,1,3], [-89,150,-2,3,1,3],
+        [132,112,7,2,1,3], [203,95,5,1,1,3],
+      ]);
+    }
+  }
+}
 
 function stripes(parts: Parts, x: number, y: number, z: number, length: number, count = 2): void {
   for (let i = 0; i < count; i++) parts.accent.push(at(new THREE.BoxGeometry(0.08, 0.025, length), x + i * 0.14, y, z));
