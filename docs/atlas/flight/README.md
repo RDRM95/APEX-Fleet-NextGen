@@ -58,3 +58,33 @@ Compare Sovereign’s layered cheeks and recessed emitter to Harbinger’s four 
 | [Full roster](../roster.md) | Visible triangles and catalogue lengths for all 113 classes, measured against Convergence Build 8. |
 
 The images here are simulator renders. The artist checklist is in [Reference scout](../REFERENCE_SCOUT.md). It separates game frames, replicas, community interpretations and APEX originals.
+
+## Fleet control and the run to contact
+
+[Resize all four fleets](fleets.webp) or open the live **Formation control** panel with **M**. Point to a numbered pattern for a preview. Press **1–9** inside the panel to order it, or select a fleet first. **Esc** returns to the regular orders panel. The plot samples large fleets, while all ships get orders.
+
+![Live formation control in a battle over Earth](orders.webp)
+
+In the **Normandy flight** preset, change the environment to **Earth orbit** and push the distance past **140 km**. From the right orders panel choose **Wait & align** to let the ships form up. Select **Engage FTL** to charge or **Sublight** to fly under normal power. A jump takes six seconds to charge, followed by 1.6 seconds of motion. These test captures use the same roster in a longer 1,200 km test scene.
+
+| Follow | Bridge |
+|---|---|
+| ![SR-2 passing over Earth](transit.jpg) | ![SR-2 bridge in transit](corridor.jpg) |
+
+During a sublight approach, larger mobile capitals accelerate outside firing range and allow room to slow down. In a controlled 240 km trial with Prime APEX rules, seed 38 and a stationary Reaper opponent, the Titan fired after 108.75 simulation seconds, down from 228.9 with the previous movement logic. This is a comparison of approach time, independent of rendering frame rate.
+
+## From the pilot’s seat
+
+| Fighter | Warship |
+|---|---|
+| ![Trident canopy with clear reticle](fighter.webp) | ![Bridge panels clear of the rails](bridge.webp) |
+
+Glance down and to either side from a fighter during a turn. The hollow marker indicates the direction of travel. Cycle **H** for a clear view of the bridge. The [Asari, Salarian and Quarian gallery](council.webp) compares foils, sensor crowns, ring galleries and liveship domes.
+
+[Compare impacts with and without a through-shot](damage.webp). The exit scar needs a path across the centre and severe damage in one strike or sustained discharge. A glancing hit leaves the far side intact. Breakup pieces now have sealed cross-sections.
+
+## Sound check
+
+Turn music down and leave effects on. Listen in **Free** as you cross a sustained Reaper discharge and back away from the line. The mix follows the camera and the nearer contacts should remain distinct during a volley. Switch to **Follow** and **Cockpit** to compare exterior and interior filtering. A vacuum setting intentionally suppresses exterior cues.
+
+For a new research pass, use the [Gemini research and model sheet brief](../GEMINI_APEX.md) with the [subject checklist](../MASS_EFFECT_REFERENCE_REQUESTS.csv). The generated studies belong in their own folder so they can never be mistaken for evidence.
