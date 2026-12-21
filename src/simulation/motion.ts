@@ -1,5 +1,6 @@
 import { add, addScaled, dot, length, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import type { MovementGoal } from './ai';
+import type { Flight } from './fighterFlight';
 import type { ShipState } from './types';
 
 /** Acceleration-limited arrival, independent of gun facing (mass-effect thrusters).
@@ -7,12 +8,13 @@ import type { ShipState } from './types';
  * A critically damped controller brakes both components rather than orbiting a
  * waypoint. Catalogue acceleration/speed remain the authoritative class limits.
  */
-export function advanceMotion(ship: ShipState, goal: MovementGoal, dt: number): void {
+export function advanceMotion(ship: ShipState, goal: MovementGoal, dt: number, pilot?: Flight): void {
   if (dt <= 0) return;
   const health = Math.max(0,Math.min(1,ship.subsystems.engines));
   // No thrust means zero commanded acceleration — conserve inertial velocity.
   // Damaged but functional engines keep limited RCS capability.
   if (health <= 0.025 || ship.acceleration <= 0) {
+    if (pilot) pilot.force = undefined;
     ship.engineThrust = 0;
     ship.inertialCoast = length(ship.vel) > 0.0001;
     ship.pos = addScaled(ship.pos, ship.vel, dt);
@@ -44,6 +46,24 @@ export function advanceMotion(ship: ShipState, goal: MovementGoal, dt: number): 
   let force: Vec3 = sub(scale(error, omega * omega), scale(ship.vel, 2 * omega));
   const forceLength = length(force);
   if (forceLength > acceleration) force = scale(force, acceleration / forceLength);
+  if (pilot) {
+    // Slew normal thrust changes as the pilot rolls into a new pass.
+    // Collision avoidance still responds at once, with full authority.
+    const last = pilot.force;
+    if (last) {
+      const delta = sub(force, last);
+      const step = acceleration * dt * 4, change = length(delta);
+      if (change > step) force = addScaled(last, delta, step / change);
+    }
+    pilot.force = force;
+    // Yield to urgent avoidance instead of fighting it with the previous
+    // bank, which may now be carrying us straight into a crossing hull.
+    if (goal.avoidanceAcceleration && avoiding > .35 && !ship.rearming) {
+      const avoid = goal.avoidanceAcceleration;
+      const into = dot(force, avoid);
+      if (into < 0) force = addScaled(force, avoid, -into * Math.min(1, (avoiding - .35) / .65) / dot(avoid, avoid));
+    }
+  }
   if (goal.avoidanceAcceleration) {
     force = add(force, goal.avoidanceAcceleration);
     const combined = length(force);
@@ -95,6 +115,7 @@ export function advanceMotion(ship: ShipState, goal: MovementGoal, dt: number): 
       (!goal.avoidanceAcceleration || length(goal.avoidanceAcceleration) < acceleration * 0.01)) {
     ship.pos = { ...goal.position };
     ship.vel = v3();
+    if (pilot) pilot.force = undefined;
     ship.engineThrust = 0;
     ship.inertialCoast = false;
   } else {

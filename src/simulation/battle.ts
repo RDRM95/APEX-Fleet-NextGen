@@ -26,7 +26,7 @@ import type { FactionId } from '@/data/types';
 import { WEAPONS, getWeapon, isReaperStream } from '@/data/weapons';
 import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
-import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext, type MovementGoal } from './ai';
+import { CLOSING_SPRINT, fighterController, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext, type MovementGoal } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
 import { assignSlots, fleetSlotSeed, slotToWorld } from './formations';
@@ -39,6 +39,7 @@ import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { NormandyWatch } from './normandy';
 import { advanceMotion } from './motion';
+import { turnFighter } from './fighterFlight';
 import { engagementMultiplier } from './engagementRange';
 import { massMissRadius } from './massSolution';
 import { ReaperDischarge, type ReaperStreamView } from './reaperStreams';
@@ -879,8 +880,11 @@ export class BattleSimulation implements AiContext {
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
     const engineFactor = 0.25 + 0.75 * ship.subsystems.engines;
     const maxSpeed = ship.maxSpeed * engineFactor;
-    advanceMotion(ship, goal, dt);
+    const pilot = ship.role === 'fighter' && !ship.command ? fighterController(ship) : undefined;
+    const before = ship.vel;
+    advanceMotion(ship, goal, dt, pilot);
     const speed = length(ship.vel);
+    if (pilot) return turnFighter(ship, pilot, goal.face, before, speed, dt);
 
     // Heading.
     let faceDir: Vec3 | undefined;

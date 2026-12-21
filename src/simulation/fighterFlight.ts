@@ -18,6 +18,9 @@ export interface Flight {
   pass?: { target: string; axis: Vec3; offset: Vec3; exit?: Vec3; until: number };
   runs: number;
   thrust?: Vec3;
+  /** AI angular velocity and commanded thrust, carried across contacts. */
+  turn?: Vec3;
+  force?: Vec3;
 }
 
 export function flightFor(index: number): Flight {
@@ -28,6 +31,50 @@ export function flightFor(index: number): Flight {
   const vertical = .64 * Math.sin(angle);
   const lateral = Math.sign(Math.cos(angle)) * Math.sqrt(1 - vertical * vertical);
   return { lateral, vertical, runs: 0 };
+}
+
+/** Carry the pilot's turn through a merge. Tracking angular velocity in
+ * world space keeps a bank over a pole free of Euler-angle wrap. Aim along
+ * the next 170 ms of velocity change when flying by feel. A sight target
+ * was already computed relative to the position at the start of the tick. */
+export function turnFighter(ship: ShipState, flight: Flight, face: Vec3 | undefined,
+                            before: Vec3, speed: number, dt: number): void {
+  const h = ship.heading;
+  const turn = flight.turn ??= v3();
+  const limit = ship.turnRate * (.3 + .7 * ship.subsystems.engines);
+  let x = 0, y = 0, z = 0;
+  if (face || speed > ship.maxSpeed * .15) {
+    const aim = face ? sub(face, ship.prevPos) : addScaled(ship.vel, sub(ship.vel, before), .17 / dt);
+    const axis = cross(h, aim);
+    const sine = length(axis);
+    const behind = dot(h, aim) < 0;
+    if (behind && sine < 1e-6) {
+      // Directly astern, keep the existing turn or pick a stable wing side.
+      const normal = length(turn) > 1e-5 ? normalize(turn) : cross(h, across(flight, h));
+      x = normal.x * limit;
+      y = normal.y * limit;
+      z = normal.z * limit;
+    } else if (sine > 1e-9) {
+      // Proportional on final alignment, full rate for a hard break.
+      const gain = behind ? limit / sine : Math.min(limit / sine, 5 / length(aim));
+      x = axis.x * gain;
+      y = axis.y * gain;
+      z = axis.z * gain;
+    }
+  }
+  const dx = x - turn.x, dy = y - turn.y, dz = z - turn.z;
+  const change = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  // About four tenths of a second to wind up a full turn. Ease the last
+  // correction over several ticks, including when the craft slows to dock.
+  const blend = Math.min(dt / (.075 + dt), limit * 2.75 * dt / Math.max(1e-9, change));
+  turn.x += dx * blend;
+  turn.y += dy * blend;
+  turn.z += dz * blend;
+  const rate = length(turn);
+  if (rate < 1e-7) return;
+  // A damaged engine can reduce the available rate mid-turn.
+  const step = dt * Math.min(1, limit / rate);
+  ship.heading = normalize(addScaled(h, cross(turn, h), step));
 }
 
 /** A stable perpendicular even for a pass straight down onto the line. */
@@ -51,9 +98,16 @@ function sight(ship: ShipState, forward: Vec3, contact: Vec3): Vec3 | undefined 
   const projected = dot(forward, to);
   if (projected <= .1) return;
   const d = length(to);
-  const blend = .86 * smooth((projected / d - .72) / .27) * smooth((projected - .1) / .74);
+  const blend = .96 * smooth((projected / d - .72) / .27) * smooth((projected - .1) / .74);
   if (!blend) return;
   return addScaled(addScaled(ship.pos, forward, 1 - blend), to, blend / d);
+}
+
+/** Respect the forward arc throughout rendezvous. A distant contact can
+ * change while a wing is still closing on its new leader. */
+export function transitSight(ship: ShipState, lead: Vec3): Vec3 | undefined {
+  const speed = length(ship.vel);
+  return sight(ship, speed > ship.maxSpeed * .15 ? scale(ship.vel, 1 / speed) : ship.heading, lead);
 }
 
 /** A continuous flight command for the existing acceleration-limited motion
@@ -95,7 +149,7 @@ export function flyWing(ship: ShipState, leader: ShipState, station: Vec3, sprin
   const correction = addScaled(sub(station, ship.pos), sub(leader.vel, ship.vel), 2);
   const force = leaderFlight.thrust ? add(leaderFlight.thrust, correction) : correction;
   const position = addScaled(addScaled(ship.pos, ship.vel, response), force, response * response * .25);
-  const face = sight(ship, normalize(ship.vel), lead);
+  const face = transitSight(ship, lead);
   return { position, speedFraction: 1, face, sprint };
 }
 
@@ -119,6 +173,10 @@ export function screenSweep(ship: ShipState, station: Vec3, axis: Vec3, _time: n
  * uses a shorter break and actively follows the opposing pilot. */
 export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, distance: number,
                            time: number, flight: Flight): MovementGoal {
+  // Keep a safe outbound line when the contact is destroyed or the wing
+  // retargets. Resetting the pass at that instant caused a hard reversal.
+  if (flight.pass?.exit && flight.pass.until > time && flight.pass.target !== target.id)
+    return steer(ship, flight.pass.exit, .67, flight.pass.offset, flight);
   const capital = mobileCapital(target);
   const dogfight = target.role === 'fighter';
   const interceptor = dogfight && ship.weapons.every(w => w.def.antiSmall);
@@ -146,7 +204,7 @@ export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, dista
     pass.exit = normalize(addScaled(forward, pass.offset, drift));
     // Wings clear the same contact at slightly different times without
     // consuming simulation RNG. Interceptors turn back first.
-    const duration = capital ? 2.7 : interceptor ? 1.8 : 2.2;
+    const duration = capital ? 2.7 : interceptor ? 1.8 : dogfight ? 2.2 : 2.5;
     pass.until = time + duration + flight.vertical * .31;
     flight.runs++;
   }
