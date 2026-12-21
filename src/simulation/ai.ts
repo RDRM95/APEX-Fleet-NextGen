@@ -490,6 +490,12 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const locked = currentValid && ctx.time < (ship.targetLockUntil ?? 0);
   // Loop invariant, hoisted: it does not depend on the candidate.
   const unarmedAgainstFighters = ship.role === 'fighter' && !ship.weapons.some(w => w.def.antiSmall);
+  // An escort still closing on a distant target can cover an open flank
+  // after its five-second lock. Requiring the full 25% advantage here kept
+  // entire screens on three overloaded contacts through the approach.
+  // Keep the normal margin in reach, on command and outside the screen.
+  const screening = ship.role === 'frigate' || ship.role === 'cruiser';
+  const switchMargin = screening && !currentInReach && !commanded ? 1.08 : 1.25;
   let best = currentValid ? current : undefined;
   let bestScore = best ? scoreAt(ctx, ship, fleet, best, range, currentDistance) : -Infinity;
   let bestInReach = currentInReach;
@@ -548,7 +554,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
       if (bestInReach && !inReach && e.id !== commanded) continue;
       if (locked && !promotes) continue;
       const candidate = scoreAt(ctx, ship, fleet, e, range, separation);
-      const threshold = promotes ? -Infinity : currentValid && best?.id === current.id ? bestScore * 1.25 : bestScore;
+      const threshold = promotes ? -Infinity : currentValid && best?.id === current.id ? bestScore * switchMargin : bestScore;
       if (candidate > threshold) {
         best = e; bestScore = candidate; bestInReach = inReach;
         if (locked) break scan; // The first promotion consumes the only possible replacement.
