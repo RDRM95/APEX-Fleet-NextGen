@@ -23,7 +23,11 @@ export interface Flight {
 export function flightFor(index: number): Flight {
   // Golden-angle spacing avoids a procession of wings in one plane.
   const angle = 0.65 + index * Math.PI * (3 - Math.sqrt(5));
-  return { lateral: Math.cos(angle), vertical: Math.sin(angle), runs: 0 };
+  // Keep the same three-dimensional spread, but avoid turning most of an
+  // attack into a vertical loop when a wing drew a near-polar angle.
+  const vertical = .64 * Math.sin(angle);
+  const lateral = Math.sign(Math.cos(angle)) * Math.sqrt(1 - vertical * vertical);
+  return { lateral, vertical, runs: 0 };
 }
 
 /** A stable perpendicular even for a pass straight down onto the line. */
@@ -31,6 +35,25 @@ function across(flight: Flight, axis: Vec3): Vec3 {
   const right = Math.abs(axis.y) < 0.98 ? normalize(v3(axis.z, 0, -axis.x)) : v3(1, 0, 0);
   const rise = normalize(cross(axis, right));
   return addScaled(scale(right, flight.lateral), rise, flight.vertical);
+}
+
+function smooth(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
+
+/** Track a forward contact within a shallow cone. As the line of sight
+ * sweeps across the nose, progressively release it to the flight path.
+ * Snapping from aim to velocity at the merge used to throw the pilot's
+ * view across nearly sixty degrees, then immediately back again. */
+function sight(ship: ShipState, forward: Vec3, contact: Vec3): Vec3 | undefined {
+  const to = sub(contact, ship.pos);
+  const projected = dot(forward, to);
+  if (projected <= .1) return;
+  const d = length(to);
+  const blend = .86 * smooth((projected / d - .72) / .27) * smooth((projected - .1) / .74);
+  if (!blend) return;
+  return addScaled(addScaled(ship.pos, forward, 1 - blend), to, blend / d);
 }
 
 /** A continuous flight command for the existing acceleration-limited motion
@@ -58,7 +81,7 @@ function steer(ship: ShipState, aim: Vec3, cruise: number, bank: Vec3, flight: F
   const position = addScaled(addScaled(ship.pos, ship.vel, response), flight.thrust, response * response * .25);
   // Lay the nose towards an opponent only on the forward leg. Heading otherwise
   // follows the actual velocity via the usual turn-rate controller.
-  const face = contact && dot(forward, normalize(sub(contact, ship.pos))) > .53 ? contact : undefined;
+  const face = contact && sight(ship, forward, contact);
   return { position, speedFraction: 1, face };
 }
 
@@ -72,17 +95,22 @@ export function flyWing(ship: ShipState, leader: ShipState, station: Vec3, sprin
   const correction = addScaled(sub(station, ship.pos), sub(leader.vel, ship.vel), 2);
   const force = leaderFlight.thrust ? add(leaderFlight.thrust, correction) : correction;
   const position = addScaled(addScaled(ship.pos, ship.vel, response), force, response * response * .25);
-  const face = dot(normalize(ship.vel), normalize(sub(lead, ship.pos))) > .53 ? lead : undefined;
+  const face = sight(ship, normalize(ship.vel), lead);
   return { position, speedFraction: 1, face, sprint };
 }
 
 /** A spent wing returning to screen the line sweeps through its station
  * instead of parking in the sights of whichever capital it just passed. */
-export function screenSweep(ship: ShipState, station: Vec3, axis: Vec3, time: number, flight: Flight): MovementGoal {
+export function screenSweep(ship: ShipState, station: Vec3, axis: Vec3, _time: number, flight: Flight): MovementGoal {
   flight.pass = undefined;
   const crossing = across(flight, axis);
-  const a = time * .41 + flight.vertical * 3;
-  const point = addScaled(addScaled(station, crossing, 1.8 * Math.sin(a)), axis, 1.7 * Math.cos(a));
+  // A wide patrol circuit with enough room to coast along the fleet.
+  const delta = sub(ship.pos, station);
+  const x = dot(delta, crossing), z = dot(delta, axis);
+  // Look ahead on the ellipse from the craft's actual position. A late
+  // arrival should never reverse to meet a clock-driven moving point.
+  const a = Math.atan2(x / 4.3, z / 3.5) - .71;
+  const point = addScaled(addScaled(station, crossing, 4.3 * Math.sin(a)), axis, 3.5 * Math.cos(a));
   return steer(ship, sub(point, ship.pos), .56, crossing, flight);
 }
 
@@ -106,24 +134,33 @@ export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, dista
     pass = flight.pass = { target: target.id, axis, offset, until: time + 12 };
   }
   const radius = target.radiusKm * 1.4 + (dogfight ? .06 : capital ? .32 : .14);
+  // Fly through a merge even when the other fighter turns to match our
+  // speed. In a parallel chase neither nose ever crosses the old aim plane.
+  const merge = dogfight && distance < radius + speed * .31;
   const relative = dot(to, pass.axis);
   const overshot = distance < radius + (dogfight ? .35 : 1.9) && dot(to, ship.vel) < 0;
-  if (!pass.exit && (relative < radius * .55 || distance < radius * 1.1 || overshot)) {
+  if (!pass.exit && (relative < radius * .55 || distance < radius * 1.1 || overshot || merge)) {
     const forward = length(ship.vel) > .25 * speed ? normalize(ship.vel) : ship.heading;
-    pass.exit = normalize(addScaled(forward, pass.offset, .28));
-    pass.until = time + (capital ? 2.7 : interceptor ? .46 : dogfight ? .75 : 2.2);
+    // Separate toward open space when the other pilot flies parallel.
+    const drift = dogfight ? (dot(pass.offset, to) > 0 ? -.23 : .23) : .14;
+    pass.exit = normalize(addScaled(forward, pass.offset, drift));
+    // Wings clear the same contact at slightly different times without
+    // consuming simulation RNG. Interceptors turn back first.
+    const duration = capital ? 2.7 : interceptor ? 1.8 : 2.2;
+    pass.until = time + duration + flight.vertical * .31;
     flight.runs++;
   }
-  if (pass.exit) return steer(ship, pass.exit, capital ? .76 : interceptor ? .55 : .64, pass.offset, flight);
-  // A wing weaves into the pass on its chosen roll plane. A short extra
-  // jink on taking a hit never changes the simulation RNG or damage model.
+  if (pass.exit) return steer(ship, pass.exit, capital ? .76 : interceptor ? .69 : .67, pass.offset, flight);
+  // Keep a clear line on the chosen side. A hit can prompt one modest
+  // course correction outside the merge. No periodic slalom on approach.
   const evade = Math.max(0, 1 - (time - ship.lastHitAt) / 1.5);
-  const weave = Math.min(1, Math.max(0, (distance - radius - .5) / 3));
-  const side = cross(pass.axis, pass.offset);
-  const offset = addScaled(scale(pass.offset, radius), side,
-    weave * (.38 * Math.sin(relative * 1.12 + flight.runs) + evade * .74));
-  const toward = add(sub(lead, ship.pos), offset);
+  let toward = addScaled(sub(lead, ship.pos), pass.offset, radius);
+  if (evade > 0 && distance > radius + .5) {
+    const amount = .43 * evade * smooth((distance - radius - .5) / 3);
+    toward = addScaled(toward, cross(pass.axis, pass.offset), amount);
+  }
   const banking = dot(ship.vel, toward) < 0;
-  const cruise = banking ? .40 : interceptor ? .52 : dogfight ? .69 : capital ? .7 : .58;
+  const inbound = interceptor ? .61 : dogfight ? .68 : capital ? .7 : .58;
+  const cruise = banking ? (dogfight ? .57 : .51) : inbound;
   return steer(ship, toward, cruise, pass.offset, flight, target.pos);
 }
