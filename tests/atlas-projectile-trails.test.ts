@@ -38,6 +38,15 @@ describe('Mass accelerator tracks', () => {
     expect(batch.count).toBeGreaterThan(900);
     expect(batch.count).toBeLessThanOrEqual(1024);
     expect(batch.instanceMatrix.updateRanges).toEqual([{ start: 0, count: batch.count * 16 }]);
+    // An odd row is normally thinned away at stride two. A live camera
+    // must keep it visible without adding an extra batch or buffer.
+    const crowded=Array.from({length:2048},(_,id)=>({...shots[0],id}));
+    crowded[11]={...crowded[11],pos:new THREE.Vector3(4,2,3)};
+    fx.setTracers(crowded,1,dt,11);
+    expect(batch.count).toBe(1024);
+    batch.getMatrixAt(0,frame);
+    const pinned=new THREE.Vector3(0,0,.5).applyMatrix4(frame);
+    expect(pinned.x).toBeCloseTo(4*KM,4);
     fx.setTracers([], 0, dt);
     expect(batch.count).toBe(0);
     fx.dispose();

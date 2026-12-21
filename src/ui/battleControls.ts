@@ -49,7 +49,7 @@ const sections: Section[] = [
     ['2', 'Cinematic director'],
     ['3', 'Follow a ship'],
     ['4', 'Free flight'],
-    ['5', 'Track a projectile'],
+    ['5', 'Long shot · hold one long flight, then return to fleet coverage'],
     ['6', 'Reaper view'],
     ['7', 'Command view'],
     ['8', 'Gunnery view'],

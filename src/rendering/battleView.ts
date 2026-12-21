@@ -1,3 +1,4 @@
+import { LongShot } from './longShot';
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
 import { cinematicWing, planShot, type ShotKind } from './director';
@@ -162,7 +163,7 @@ export class ActiveBeamIndex {
       if (!ship.alive) continue;
       for (const mount of ship.weapons) {
         if (!(mount.beamRemaining > 0)) continue;
-        // The projectile camera can follow the emitter before the endpoints exist.
+        // The emitter can be active one sample before the endpoints exist.
         if (!this.firstReaper && mount.def.kind === 'reaper_beam') this.firstReaper = ship;
         if (!mount.beamStart || !mount.beamEnd) continue;
         this.ships[n] = ship;
@@ -223,7 +224,9 @@ export class BattleView {
   /** Shots shown so far; each new one has the next number, which is how the camera knows to cut. */
   private shotNumber = 0;
   private cineShot = 0;
-  private projectileTrack?: { id: number };
+  private longShot?: LongShot;
+  private readonly missileVisible = (id:number) => this.effects.torpedoes.hasTrack(id);
+  get flightLabel() { return this.longShot?.label ?? 'Waiting for long flight'; }
   private readonly activeBeams = new ActiveBeamIndex();
   private readonly beamDraw: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; miss?: boolean }[] = [];
   private nextBeamShieldAt = new Map<string, number>();
@@ -785,7 +788,7 @@ export class BattleView {
     this.farPoints.visible = far > 0;
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
-    this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
+    this.effects.setTracers(sim.projectiles, alpha, SIM_DT, this.longShot?.tracerId);
     const beams = this.beamDraw;
     let used = 0;
     for (let i = 0; i < this.activeBeams.mounts.length; i++) {
@@ -1429,7 +1432,6 @@ export class BattleView {
             this.effects.lanceDischarge(pose.position, pose.direction, muzzleFlashSize(w.def.damage, pov), tracerColour(w.def));
             this.rig.addShake(pov ? 0.22 : 0.07);
           }
-          if (big && this.rig.mode === 'projectile') this.projectileTrack = { id: this.sim.projectiles[this.sim.projectiles.length - 1]?.id ?? 0 };
           break;
         }
         case 'projectile_impact': {
@@ -1688,6 +1690,7 @@ export class BattleView {
   }
 
   private updateCamera(dt: number): void {
+    if (this.rig.mode!=='projectile') this.longShot=undefined;
     const sim = this.sim;
     const request = this.filmFrame;
     if (request && request.view !== 'auto' && filmMode(request.view) === this.rig.mode) {
@@ -1747,8 +1750,11 @@ export class BattleView {
         }
       }
     }
+    const projectile=this.rig.mode==='projectile'
+      ? (this.longShot??=new LongShot()).update(sim,this.alpha,dt,this.timeScale,this.missileVisible)
+      : undefined;
     let cinematic: CinematicFrame | undefined;
-    if (this.rig.mode === 'cinematic') {
+    if (this.rig.mode === 'cinematic' || (this.rig.mode==='projectile' && !projectile)) {
       if (this.cine.arrivalAt === undefined) this.cine.hold -= dt;
       const from = this.cine.fromId ? sim.getShip(this.cine.fromId) : undefined;
       if (this.cine.hold <= 0 || !from || (!from.alive && !this.cine.wreck)) this.pickCinematicShot();
@@ -1787,28 +1793,6 @@ export class BattleView {
         }
       }
     }
-    let projectile: CameraSubject | undefined;
-    if (this.rig.mode === 'projectile') {
-      let p = this.projectileTrack ? sim.projectiles.find((x) => x.id === this.projectileTrack!.id) : undefined;
-      if (!p) {
-        for (const shot of sim.projectiles) if (!p || shot.weapon.damage > p.weapon.damage) p = shot;
-        if (p) this.projectileTrack = { id: p.id };
-      }
-      if (p) {
-        projectile = {
-          position: new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z).multiplyScalar(KM),
-          velocity: new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z).multiplyScalar(KM),
-          heading: new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z).normalize(),
-          size: 2,
-        };
-      } else {
-        // Between shots: hover near the first active Reaper beam or the fleet.
-        subject = this.subjectFor(this.activeBeams.firstReaper);
-        if (subject) {
-          projectile = { position: subject.position.clone().addScaledVector(subject.heading, subject.size * 0.6), velocity: subject.heading.clone().multiplyScalar(50), heading: subject.heading, size: 2 };
-        }
-      }
-    }
     if (this.rig.mode === 'free') {
       // How far the free camera is from the nearest hull: its speed follows from it (CameraRig.freeReach).
       const at = this.rig.freePos;
@@ -1824,7 +1808,7 @@ export class BattleView {
     // CameraRig consults fleetCentre only when its subject disappears. Avoid
     // walking a second fleet of thousands on every frame of an intact shot.
     const mode = this.rig.mode;
-    const fallback = mode === 'cinematic' ? !cinematic : mode === 'projectile' ? !projectile :
+    const fallback = mode === 'cinematic' ? !cinematic : mode === 'projectile' ? !projectile && !cinematic :
       mode === 'gunnery' ? !gunnery :
       (mode === 'cockpit' || mode === 'chase' || mode === 'follow' || mode === 'reaper') && !subject;
     const fleetCentre = fallback ? this.sideCentre(sim.config.perspectiveSide) : this.rig.focus;

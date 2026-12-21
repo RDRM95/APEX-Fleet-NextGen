@@ -472,6 +472,7 @@ export class BattleController {
     const side = hostile ? own === 'A' ? 'B' : 'A' : own;
     const ship = cycleSubject(this.sim.ships, this.view.followId, side, fighter, step);
     if (!ship) return this.hud.toast(`NO ${hostile ? 'HOSTILE' : 'ALLIED'} ${fighter ? 'FIGHTERS IN FLIGHT' : 'WARSHIPS'}`);
+    this.studio?.stop(false);
     this.view.followId = ship.id;
     this.view.rig.flagshipId = undefined;
     // A second press of the Chase button cycles the angle. Changing the
@@ -634,6 +635,7 @@ export class BattleController {
     const ship = ships.length === 1 ? ships[0] : ships.find((s) => s.id === this.view.followId);
     if (!ship) { this.hud.toast('HELM: SELECT ONE OF YOUR SHIPS'); return; }
     const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z);
+    this.studio?.stop(false);
     this.helm = takeHelm(ship.id, ship.heading, ship.maxSpeed > 0 ? speed / ship.maxSpeed : 0);
     this.view.selectedIds.clear();
     this.view.selectedIds.add(ship.id);

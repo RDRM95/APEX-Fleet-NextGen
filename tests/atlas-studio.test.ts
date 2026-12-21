@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCustomBattle } from '@/scenarios';
 import { witnessFlight, WITNESS_SEED } from '@/scenarios/witness';
+import { SimMirror, SnapshotEncoder } from '@/simulation/snapshot';
 import { BattleSimulation } from '@/simulation/battle';
 import type { BattleEvent } from '@/simulation/types';
 import { FILM_PRESETS } from '@/director/brief';
@@ -35,6 +36,24 @@ describe('Live director', () => {
     expect(sim.events).toEqual(control.events);
     expect(sim.ships.map(s=>[s.pos,s.hull,s.heading])).toEqual(control.ships.map(s=>[s.pos,s.hull,s.heading]));
   });
+  it('holds the same pilot when several simulation ticks share a worker message',()=>{
+    const sim=patrol(), encoder=new SnapshotEncoder(sim), mirror=new SimMirror(sim.config);
+    const events:BattleEvent[]=[];
+    mirror.onEvent=e=>events.push(e);
+    mirror.apply(structuredClone(encoder.encode()));
+    const film=new LiveDirector(FILM_PRESETS[1],mirror);
+    for(let i=0;i<64;i++){
+      film.update(mirror,events);
+      events.length=0;
+      for(let step=0;step<4;step++) sim.step();
+      mirror.apply(structuredClone(encoder.encode()));
+    }
+    const planned=film.cuts.filter(c=>c.cue!==undefined);
+    expect(planned.map(c=>c.beat)).toEqual(['open','charge','rift','impact']);
+    expect(planned[1].id).toBe(planned[2].id);
+    expect(mirror.getShip(planned[1].id)?.role).toBe('fighter');
+  });
+
   it('holds a selected pilot, transfers on loss and covers an empty flight deck',()=>{
     const sim=patrol();
     const boarding=new LiveDirector(FILM_PRESETS[0],sim);

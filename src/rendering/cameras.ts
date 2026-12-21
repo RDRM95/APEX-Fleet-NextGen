@@ -1,3 +1,4 @@
+import type { FlightFrame } from './longShot';
 import * as THREE from 'three';
 import type { ShipRole } from '@/data/types';
 import { FilmCamera, filmMode, type FilmShot } from './filmCamera';
@@ -43,7 +44,7 @@ export const CAMERA_MODE_LABELS: Record<CameraMode, string> = {
   cinematic: 'Cinematic',
   follow: 'Ship follow',
   free: 'Free',
-  projectile: 'Projectile',
+  projectile: 'Long shot',
   reaper: 'Reaper',
   command: 'Command',
   gunnery: 'First-person gunnery',
@@ -379,7 +380,7 @@ export class CameraRig {
    * modes; `cinematic` supplies a framing pair; `projectile` is the tracked
    * round. Any may be undefined, in which case the rig falls back to tactical.
    */
-  update(dt: number, opts: { subject?: CameraSubject; film?: FilmShot; cinematic?: CinematicFrame; projectile?: CameraSubject; gunnery?: { position: THREE.Vector3; aim: THREE.Vector3; signalLost?: boolean }; fleetCentre: THREE.Vector3 }): void {
+  update(dt: number, opts: { subject?: CameraSubject; film?: FilmShot; cinematic?: CinematicFrame; projectile?: FlightFrame; gunnery?: { position: THREE.Vector3; aim: THREE.Vector3; signalLost?: boolean }; fleetCentre: THREE.Vector3 }): void {
     const cam = this.camera;
     if (opts.film && opts.subject && opts.film.frame.view !== 'auto' && filmMode(opts.film.frame.view) === this.mode) {
       const shot = this.film;
@@ -404,7 +405,7 @@ export class CameraRig {
       cam.up.copy(UP);
     }
     let instant = false;
-    switch (this.mode) {
+    switch (this.mode==='projectile' && !opts.projectile ? 'cinematic' : this.mode) {
       case 'tactical': {
         this.desiredLook.copy(this.focus);
         const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.distance);
@@ -532,14 +533,16 @@ export class CameraRig {
       case 'projectile': {
         const p = opts.projectile;
         if (!p) return this.fallback(dt, opts.fleetCentre);
-        const dir = p.velocity.clone().normalize();
-        const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
-        this.desiredPos.copy(p.position).addScaledVector(dir, -40).addScaledVector(side, 14).add(new THREE.Vector3(0, 8, 0));
-        this.desiredLook.copy(p.position).addScaledVector(dir, 60);
-        instant = true;
-        break;
+        this.transition=this.shake=0;
+        this.standing=false;
+        this.lastShot=undefined;
+        this.desiredPos.copy(p.eye);
+        this.desiredLook.copy(p.look);
+        this.camera.up.copy(p.up);
+        return this.apply(dt,true);
       }
       case 'cinematic': {
+        cam.up.copy(UP);
         const c = opts.cinematic;
         if (!c) return this.fallback(dt, opts.fleetCentre);
         // Set when the shot has a hull in its foreground: the point a camera move turns about.

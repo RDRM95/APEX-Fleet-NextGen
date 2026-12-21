@@ -297,6 +297,7 @@ export class Torpedoes {
   private readonly nearest: Track[] = [];
   private serial = 0;
   private clock = -Infinity;
+  hasTrack(id:number) { return this.slots.has(id); }
   update(items: readonly Round[], alpha: number, dt: number, eye: THREE.Vector3 | undefined,
          time: number, reduced = false) {
     if (time < this.clock) this.clear();

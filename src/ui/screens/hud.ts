@@ -678,6 +678,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   speedRow.append(pauseBtn, ...speedBtns);
   const cameraBtns = (Object.keys(CAMERA_MODE_LABELS) as CameraMode[]).map((m, i) => el('button', { class: 'btn small', 'data-camera': m, 'data-key': (i + 1) % 10, 'aria-label': CAMERA_MODE_LABELS[m],
     title: m === 'cockpit' ? 'Key 9. From the seat of the followed ship (a warship: its bridge), or of a fighter in flight; again for the next fighter. Arrow keys look around'
+      : m === 'projectile' ? 'Key 5. Film long flights with at least 1.4 seconds to watch. Show the fleet in between.'
       : m === 'chase' ? 'Key 0. A fixed place behind the followed ship; again for the next position' : `Key ${i + 1}`, onclick: () => ctrl.setCamera(m) }, m === 'gunnery' ? 'Gunnery' : m === 'follow' ? 'Follow' : CAMERA_MODE_LABELS[m]));
   cameraRow.append(...cameraBtns);
 
@@ -713,7 +714,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       follow: `${ship} · J/K ships`,
       cinematic: 'N fighter · J/K ships · T theatre',
       gunnery: `${ship} · 1 tactical`,
-      projectile: 'Projectile tracking · 1 tactical',
+      projectile: ctrl.view.flightLabel+' · 1 tactical',
       reaper: 'Reaper view · 1 tactical',
     };
     cameraCue.textContent = cameraCue.title = hints[rig.mode];

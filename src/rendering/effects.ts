@@ -514,13 +514,17 @@ export class EffectsSystem {
   // --------------------------------------------------------- per-frame sync
 
   /** Update tracers from simulation projectiles (positions in km). */
-  setTracers(items: readonly { id?: number; prevPos?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number): void {
+  setTracers(items: readonly { id?: number; prevPos?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number, pinnedId?:number): void {
     let n = 0;
     const dir = this.tracerAxis, right = this.tracerRight, up = this.tracerUp;
     let lastTint = -1;
     const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
-    for(let i=0;i<items.length;i+=stride){
-      const it=items[i];
+    // Keep the tracked round in the same batch even when a heavy battle
+    // thins ordinary tracers. Never draw a second copy or exceed capacity.
+    const pinned = pinnedId===undefined || stride===1 ? -1 : items.findIndex(item=>item.id===pinnedId);
+    for(let i=pinned<0 ? 0 : -stride;i<items.length;i+=stride){
+      if(i===pinned && i>=0) continue;
+      const it=items[i<0?pinned:i];
       const calibre=it.weapon?.damage??(it.big?900:50);
       const big=calibre>=600;
       if (n >= this.tracerMax) break;
