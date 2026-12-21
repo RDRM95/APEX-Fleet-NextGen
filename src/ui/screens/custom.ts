@@ -2,6 +2,7 @@ import { freshSeed } from '@/core/rng';
 import { FTL_MIN_EXIT_KM, FTL_MIN_OPENING_KM, FTL_SPOOL_SECONDS } from '@/simulation/constants';
 import { portrait } from '../portraits';
 import { klendagonDuel, KLENDAGON_BRIEFING } from '@/scenarios/klendagon';
+import { normandyFlight } from '@/scenarios/normandy';
 import { isUniqueHull } from '@/simulation/uniqueHulls';
 import { battleSizes, deploymentSummary, uniqueAssignments, fleetPreset, fourFleetPreset, type FleetPresetRules, type FleetSetup as Setup } from './fleetSize';
 import './fleetSize.css';
@@ -343,6 +344,9 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     body.scrollTop = 0;
     render();
   };
+  const isNormandyFlight = () => input.rulesId === 'prime_apex' && input.environment === 'relay' &&
+    input.sideB.counts.cerberus_omaha && input.sideA.counts.alliance_normandy_sr1 &&
+    input.sideA.counts.normandy_sr2 && input.sideA.counts.normandy_sr3 && input.sideA.counts.utah_sr4;
   const updateReport = () => {
     const { starting, later, total, classes } = deploymentSummary(input);
     const heavy = total >= HEAVY_BATTLE;
@@ -353,7 +357,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       ? `${immediate.length} FLEET${immediate.length === 1 ? '' : 'S'} AT LAUNCH · ${formatCount(fighters)} FIGHTER${fighters === 1 ? '' : 'S'} DEPLOYED`
       : input.sideA.counts.cerberus_klendagon && input.sideB.counts.sovereign
         ? 'CERBERUS · DESTROY · ' + (input.rulesId === 'prime_apex' ? 'PRIME APEX' : currentRules().name.toUpperCase())
-        : 'SCENARIO BUILDER · UNITED FLEETS';
+        : isNormandyFlight() ? 'NORMANDY FLIGHT · PRIME APEX' : 'SCENARIO BUILDER · UNITED FLEETS';
     // Later launches from hangars are intentionally absent from the starting count.
     const summary = formatCount(starting) + ' at launch' + (later ? ' + ' + formatCount(later) + ' scheduled' : '');
     report.replaceChildren(
@@ -495,6 +499,11 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
               el('p', {}, KLENDAGON_BRIEFING),
               el('small', {}, 'After launch, select the prototype and press 3 to follow it.'),
             ]) : null,
+            isNormandyFlight() ? el('section', { class: 'duel-note flight-note' }, [
+              el('strong', {}, 'CHARON RELAY · BLACK FLEET'),
+              el('p', {}, 'Break Omaha’s blockade. Keep at least one ally alive so Joker can steer Normandy SR-2 clear of a fatal hit.'),
+              el('small', {}, 'Press J or K to follow each allied ship. Hold Shift to cycle through Cerberus instead.'),
+            ]) : null,
             el('label', { class: 'field' }, ['Faction roster', el('select', { 'data-action': 'roster-mode', onchange: (e: Event) => {
               input.rosterMode = (e.target as HTMLSelectElement).value as 'mass_effect' | 'multiverse';
               if (input.rosterMode === 'multiverse' && (currentRules().category === 'canon' || currentRules().strictLore)) input.rulesId = 'multiverse_crossover';
@@ -627,11 +636,18 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   return el('div', { class: 'screen' }, [
     el('div', { class: 'screen-header custom-heading' }, [
       el('h1', {}, 'CUSTOM BATTLE'), subheading,
-      el('button', {
-        class: 'btn small launch-duel', 'data-action': 'preset-klendagon',
-        title: 'Load a Prime APEX duel at 94 km. Keeps your seed and replaces both fleets.',
-        onclick: () => loadDeployment(klendagonDuel(input.seed)),
-      }, 'Klendagon vs Sovereign · AU'),
+      el('div', { class: 'encounter-buttons' }, [
+        el('button', {
+          class: 'btn small launch-flight', 'data-action': 'preset-normandy',
+          title: 'Load four Alliance ships against the Black Fleet at Charon Relay. Keeps your seed and replaces both fleets.',
+          onclick: () => loadDeployment(normandyFlight(input.seed)),
+        }, 'Normandy flight'),
+        el('button', {
+          class: 'btn small launch-duel', 'data-action': 'preset-klendagon',
+          title: 'Load a Prime APEX duel at 94 km. Keeps your seed and replaces both fleets.',
+          onclick: () => loadDeployment(klendagonDuel(input.seed)),
+        }, 'Klendagon vs Sovereign · AU'),
+      ]),
     ]),
     presets,
     body,
