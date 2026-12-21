@@ -17,6 +17,12 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 **Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
 
+## Film a battle
+
+Choose **Director studio → Play** on the main menu to watch a carrier pilot witness Klendagon firing over Earth. For continuous cockpit footage load **Fighter patrol**. In any battle press **I** to plan shots or **Shift + I** to start and finish a local recording. **5** follows long flights and returns to fleet coverage between them.
+
+[See the fighter view, recording controls, sample instructions and shot timing](docs/atlas/director/README.md)
+
 ## Normandy flight
 
 Choose **Fleet builder → Normandy flight** to fly four generations of Alliance ships at Charon. Try **Pincer wings**, **Carrier shell** or **Stepped echelon** and switch the formation sketch between plan and aft views. Enter a fleet total and choose **Resize** to scale the current mix.
@@ -137,6 +143,8 @@ Open **Shipyard**, pick a faction or search for a name, then choose **Expand**. 
 | Space / [ / ] | Pause / slower / faster |
 | H / O | Cycle HUD visibility / toggle tactical overlay |
 | T | Theatre mode |
+| I / Shift + I | Director studio / start or finish a recording |
+| 5 | Long shot camera |
 | ? | Search controls |
 | Y / P | Toggle Watch / side panels |
 | J / K / N | Cycle warships / chase a fighter. Hold Shift for opponents |

@@ -83,9 +83,19 @@ Each mobile fleet gets one completed opening jump. A fleet containing fixed inst
 
 **Reinforcements** use their scheduled arrival and visual effect independently of this setting. To see the effect without a long approach, add a second fleet, give it a delay and use Director view. Only mobile hulls leave wakes. [Alliance arrival](atlas/arrival-alliance.png) · [Reaper arrival](atlas/arrival-reaper.png)
 
+## Director studio
+
+From Operations choose **Director studio → Play** to watch the Rift patrol demonstration. To set up your own version, use **Fleet builder → Rift patrol → Direct**. Keep seed **2186** for the original flight. Select **Fighter patrol** to stay in a cockpit throughout a battle.
+
+**I** opens the editor. Write a line like “When the Reapers fire, cut to a fighter cockpit for 6s at half speed” and choose **Apply to shot list**. Check the shots before playback. Save the fleet setup and camera plan separately. **Record & play** captures the game canvas with game sound where available. Press **Shift + I** to start or finish a take, and **T** to leave theatre. Files download locally in MP4 or WebM format. A take ends after five minutes, at 512 MB or when the tab is hidden.
+
+[Illustrated filming guide and shot timing](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/feature/atlas-overhaul/docs/atlas/director)
+
 ## Fleet command and cameras
 
 Click a fleet name to select the group. **Show ships** lets you find individuals. Click **Flagship** to ride with either fleet and press **1** to return. The number beside **Simulation** shows the actual pace. Reduce the battle size if it consistently falls below your requested speed.
+
+Press **5** for Long shot. It waits for a readable flight and holds one track through the action. Press **1** for Tactical. **Auto** overlay detail adapts as you zoom. **Radio log** shows the last 48 transmissions and lets you choose All, Allied or Off for live captions.
 
 Follow a fighter and press **9** for the cockpit. Use **Panels** to restore the fleet controls, or **H** to cycle display modes.
 
