@@ -56,7 +56,8 @@ export function coalitionWing(ships: readonly ShipState[]) {
 
 /** Snapshot the wake, not a reference to the ship. A ship turning after emergence leaves the wake behind. */
 function mark(ship: ShipState, t: number, phase: number, travel?: THREE.Vector3): Mark {
-  const origin = new THREE.Vector3().copy(ship.prevPos).multiplyScalar(KM);
+  // The penultimate transit tick can be several ship lengths behind the exit.
+  const origin = new THREE.Vector3().copy(travel ? ship.pos : ship.prevPos).multiplyScalar(KM);
   const axis = travel ?? new THREE.Vector3().copy(ship.prevHeading).normalize();
   if (!axis.lengthSq()) axis.z = 1;
   const size = Math.max(0.6, ship.lengthKm * KM);
@@ -227,12 +228,12 @@ export class ConvergenceArrival {
       (b.pointValue === a.pointValue && b.lengthKm > a.lengthKm) ? b : a);
     const front = mark(leader, event.t, 0, travel);
     const centre = new THREE.Vector3();
-    for (const s of arrivals) centre.add(s.prevPos);
+    for (const s of arrivals) centre.add(jump ? s.pos : s.prevPos);
     centre.multiplyScalar(KM / arrivals.length);
     let radius = front.size * 1.2;
     const offset = new THREE.Vector3();
     for (const s of arrivals) {
-      offset.copy(s.prevPos).multiplyScalar(KM).sub(centre);
+      offset.copy(jump ? s.pos : s.prevPos).multiplyScalar(KM).sub(centre);
       offset.addScaledVector(front.axis, -offset.dot(front.axis));
       radius = Math.max(radius, offset.length() + s.lengthKm * KM * .6);
     }

@@ -4,6 +4,8 @@ import type { BattleLike } from '@/simulation/battleLike';
 import type { ShipState } from '@/simulation/types';
 import type { CameraRig } from './cameras';
 import { KM } from './geometry';
+import { attitudeOffset, hullAttitude, turnBank } from './attitude';
+import { getShipTemplate } from './ships';
 import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
 
 // The ME1/ME2 field plates (MEIMG-005/018) show a clear vista through
@@ -34,7 +36,9 @@ const EXTERIOR_VERTEX = /* glsl */ `
   varying float vTime;
   void main(){
     float u = position.x;
-    float size = aHull.w;
+    // Negative widths denote real engine anchors, already at the stern.
+    bool nozzle = aHull.w < 0.;
+    float size = abs(aHull.w);
     vTime = aEntry.w;
     vUV = position;
     vec4 eye = modelViewMatrix * vec4(position.z < .5 ? aHull.xyz : aEntry.xyz, 1.);
@@ -44,11 +48,11 @@ const EXTERIOR_VERTEX = /* glsl */ `
       vec3 across = cross(axis, eye.xyz);
       across *= inversesqrt(max(dot(across, across), .000001));
       float width = clamp(size * .57, scale * .009, scale * .093);
-      eye.xyz -= axis * (.44 * size + u * aAxis.w);
+      eye.xyz -= axis * ((nozzle ? 0. : .44 * size) + u * aAxis.w);
       eye.xyz += across * width * position.y * (1. - .75*u);
     } else {
       // A fixed departure glint, left at the actual point of entry.
-      float radius = clamp(size * 1.12, scale*.028, scale*.14);
+      float radius = nozzle ? 0. : clamp(size * 1.12, scale*.028, scale*.14);
       eye.xy += vec2((u*2.-1.) * 2.1, position.y) * radius;
     }
     gl_Position = projectionMatrix * eye;
@@ -106,7 +110,7 @@ const CORRIDOR_VERTEX = /* glsl */ `
     vec3 radial = cos(a)*right + sin(a)*up;
     vec3 tangent = sin(a)*right - cos(a)*up;
     float broad = step(.91, aLane.w);
-    float width = mix(.008 + aLane.w*.027, .19, broad);
+    float width = mix(.008 + aLane.w*.027, .27, broad);
     vec3 path = radial * (.76 + aLane.z*.74) + tangent * position.y * width + uAxis * along;
     vec3 relative = mat3(viewMatrix) * (path * uRadius);
     vUV = position.xy;
@@ -169,6 +173,7 @@ export class FtlTransit {
   private readonly point = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
   private readonly previous = new THREE.Vector3();
+  private readonly orientation = new THREE.Quaternion();
   private carried?: ShipState;
 
   constructor(quality: keyof typeof LIMITS, hdr: boolean) {
@@ -227,6 +232,30 @@ export class FtlTransit {
     }
   }
 
+  /** Resolve only the camera ship down to its individual exhaust ports.
+   * These reuse the exterior batch. Distant hulls retain a single wake. */
+  private drives(ride: ShipState, axis: THREE.Vector3, alpha: number, time: number, t: number): number {
+    if (ride.faction === 'reaper') return 0;
+    const hull = getShipTemplate(ride.classId);
+    const g = this.wakes.geometry;
+    const count = Math.min(6, hull.engineNodes.length, this.capacity - g.instanceCount);
+    if (count === 0) return 0;
+    const h = this.offset.copy(ride.prevHeading).lerp(ride.heading, alpha).normalize();
+    const q = hullAttitude(h, this.orientation);
+    const trim = attitudeOffset(ride, time, turnBank(ride, h.x, h.z, time, alpha));
+    if (trim) q.multiply(trim);
+    const p = interpolated(this.point, ride, alpha);
+    for (let i = 0; i < count; i++) {
+      const node = this.offset.copy(hull.engineNodes[i]).applyQuaternion(q).add(p);
+      const k = g.instanceCount++;
+      const size = hull.lengthUnits * .14 * (hull.glowScales?.[i] ?? 1);
+      g.getAttribute('aHull').setXYZW(k, node.x, node.y, node.z, -size);
+      g.getAttribute('aEntry').setXYZW(k, node.x, node.y, node.z, t);
+      g.getAttribute('aAxis').setXYZW(k, axis.x, axis.y, axis.z, hull.lengthUnits * 12 * THREE.MathUtils.smoothstep(t, 0, .12));
+    }
+    return count;
+  }
+
   update(sim: BattleLike, rig: CameraRig, alpha: number, trackedId: string | undefined, flash: number): void {
     const clock = sim.time - (1 - alpha) * SIM_DT;
     for (const [id, fleet] of sim.fleets) {
@@ -259,6 +288,7 @@ export class FtlTransit {
     for (const [id, flight] of this.flights) {
       const { axis, tracks, start, until } = flight;
       const t = Math.max(0, (clock - start) / (until - start));
+      let drives = 0;
       if (ride?.fleetId === id && ride.alive && !ride.escaped) {
         const u = this.corridor.material.uniforms;
         u.uAxis.value.copy(axis);
@@ -266,6 +296,7 @@ export class FtlTransit {
         u.uTime.value = t;
         u.uFlash.value = flash;
         this.corridor.visible = true;
+        if (rig.mode === 'follow' || rig.mode === 'chase') drives = this.drives(ride, axis, alpha, sim.time, t);
       }
       const count = Math.min(quota, tracks.length);
       for (let i = 0; i < count && g.instanceCount < this.capacity; i++) {
@@ -273,7 +304,8 @@ export class FtlTransit {
         if (!ship.alive || ship.escaped) continue;
         const p = interpolated(this.point, ship, alpha);
         const size = Math.max(.48, ship.lengthKm * KM);
-        const reach = Math.min(this.offset.subVectors(p, entry).length(), Math.max(20, size * 18));
+        const reach = ship === ride && drives ? 0 :
+          Math.min(this.offset.subVectors(p, entry).length(), Math.max(20, size * 18));
         const k = g.instanceCount++;
         g.getAttribute('aHull').setXYZW(k, p.x, p.y, p.z, size);
         g.getAttribute('aEntry').setXYZW(k, entry.x, entry.y, entry.z, t);
