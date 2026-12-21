@@ -1,3 +1,4 @@
+import { combatCourse, newTraversal, type Traversal } from './combatCourse';
 import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
 import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, type Flight } from './fighterFlight';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
@@ -669,10 +670,22 @@ export const CLOSING_SPRINT = 2;
 /** The sprint is full when the target is this many gun ranges away, and nothing at one range. */
 export const SPRINT_FULL_AT = 1.5;
 
+/** A heavy task force can use sustained cruise thrust on the run in.
+ * Budget the distance needed to shed speed under ordinary thrust, with
+ * half the free space reserved for an enemy closing from the other side.
+ * This never applies inside main battery range, to helm or to retreats. */
+export function approachBoost(ship: ShipState, gap: number, range: number): number {
+  if (ship.faction === 'reaper' || ship.lengthKm < 1.75 || ship.maxSpeed <= 0 || gap <= range) return 1;
+  const distance = gap - range;
+  const speed = ship.maxSpeed;
+  const braking = Math.sqrt(1 + distance * ship.acceleration / (speed*speed));
+  return Math.min(braking, 2 + Math.min(4, (ship.lengthKm-1.75)*1.2));
+}
+
 /** Sprint multiplier for a hull at `gap` from a target it can engage at `range`. */
 export function closingSprint(ship: ShipState, gap: number, range: number): number {
   if (ship.faction === 'reaper' || gap <= range) return 1;
-  return 1 + (CLOSING_SPRINT - 1) * Math.min(1, (gap / range - 1) / (SPRINT_FULL_AT - 1));
+  return Math.max(approachBoost(ship,gap,range), 1 + (CLOSING_SPRINT - 1) * Math.min(1, (gap / range - 1) / (SPRINT_FULL_AT - 1)));
 }
 
 /** The classes that form a fleet's line, in the order `formationCore` falls back through them. */
@@ -790,8 +803,12 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
       if (fleet.engagementMode === 'hold' && !fleet.opened) { fleet.opened = true; fleet.openedAt = ctx.time; }
       // A fleet coming on as one formation sprints as one: every hull's sprint, by how far the line is beyond its
       // guns. A hull used to sprint by itself for its own range, which is how a screen came to be 40 km ahead.
-      if (fleet.engagementMode === 'approach' && holdsFormation(fleet))
-        fleet.approachSprint = 1 + (CLOSING_SPRINT - 1) * Math.min(1, Math.max(0, dist / range - 1) / (SPRINT_FULL_AT - 1));
+      if (fleet.engagementMode === 'approach' && holdsFormation(fleet)) {
+        let drive = 1 + (CLOSING_SPRINT - 1) * Math.min(1, Math.max(0, dist / range - 1) / (SPRINT_FULL_AT - 1));
+        // The largest mobile hull sets cruise for escorts on the same run.
+        for (const hull of core) if (hull.lengthKm > 1.75) drive = Math.max(drive, approachBoost(hull,dist,range));
+        fleet.approachSprint = drive;
+      }
       if (fleet.engagementMode === 'approach') {
         // Canon-style fleet closure: the whole line follows a gentle, stable
         // lateral approach lane, rather than converging on one central point.
@@ -874,6 +891,7 @@ interface Station {
   reference: Vec3;
   bearing?: AttackBearing;
   leg?: ScreenLeg;
+  travel?: Traversal;
 }
 interface RoleStations {
   formation: FleetState['orders']['formation'];
@@ -910,7 +928,12 @@ function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
       byRole.set(member.role, list);
     }
     // Attack bearings come from the same deployment geometry, so they are as stable as the stations.
-    for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) byShip.get(id)!.bearing = bearing;
+    // Geth translate their line as one instead of fanning out on independent
+    // attack bearings. The formation itself still sets elevation and spacing.
+    if (fleet.spec.faction !== 'geth') {
+      for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list))
+        byShip.get(id)!.bearing = bearing;
+    }
     cached = { formation: fleet.orders.formation, spacing: fleet.orders.spacing, shipCount: ctx.ships.length, byShip };
     roleStations.set(fleet, cached);
   }
@@ -1225,9 +1248,19 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     }
   }
   const onStation = dist <= range && isMassEffectFaction(ship.faction);
-  if (onStation && ship.role === 'frigate' && station && bearing) {
+  if (onStation && ship.role === 'frigate' && ship.faction !== 'geth' && station && bearing) {
     const leg = station.leg ??= { target: '', side: 1 };
     position = crossScreen(ship, target, position, bearing, leg, dist, range, ctx.time);
+  }
+  // Once shots are landing, move through the firing line. Keep a stable
+  // solution in an uncontested standoff. A hold, recall, withdrawal, guard
+  // or helm order has already taken precedence above.
+  const threatened = ctx.time - Math.max(ship.lastHitAt,target.lastHitAt) < 22;
+  if (station && threatened && dist < range && ship.role !== 'fighter' &&
+      (ship.role !== 'frigate' || !onStation || ship.faction === 'geth') &&
+      !(noRetreat && harvestAuxiliary(ship))) {
+    const travel = station.travel ??= newTraversal(ship,ctx.time);
+    combatCourse(ship,target,position,travel,ctx.time,range,dist,fleet.openedAt ?? 0);
   }
   ship.firingOffset = sub(position, slotPos);
   if (noRetreat) {
