@@ -75,15 +75,25 @@ interface Options {
 export function fleetNumbers({ key, classes, read, write, reserved, description }: Options) {
   const undoStack: Counts[] = [];
   const message = el('small', { role: 'status', class: 'number-notice' });
+  let shown: number | undefined;
   const target = el('input', {
     type: 'text', inputMode: 'numeric', 'data-size-target': key, 'aria-label': 'Target fleet size',
     title: 'Enter the total number of ships for this fleet. Unique ships stay assigned.',
     onfocus: () => target.select(),
+    oninput: () => {
+      message.textContent = '';
+      target.classList.toggle('pending', parseFleetCount(target.value) !== shown);
+    },
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === 'Enter') { e.preventDefault(); resize(); }
-      if (e.key === 'Escape') { target.value = format(total(read())); message.textContent = ''; }
+      if (e.key === 'Escape') { showTotal(); message.textContent = ''; }
     },
   });
+  function showTotal() {
+    shown = total(read());
+    target.value = format(shown);
+    target.classList.remove('pending');
+  }
   function commit(next: Counts, remember = true) {
     const previous = read();
     if (!Object.keys(next).some(id => (previous[id] ?? 0) !== next[id])) { refresh(); return; }
@@ -105,7 +115,7 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
     }
     const dropped = Object.entries(read()).filter(([id, n]) => n && !next[id]).length;
     commit(next);
-    target.value = format(total(read()));
+    showTotal();
     if (dropped) message.textContent = `${dropped} ${dropped === 1 ? 'class' : 'classes'} reduced to zero. Undo to restore.`;
   }
   const apply = el('button', {
@@ -130,7 +140,11 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   }, 'Undo');
   let onlyActive = false;
   const search = el('input', {
-    type: 'search', 'aria-label': 'Filter ship classes', placeholder: 'Find class', oninput: () => filter(),
+    type: 'search', 'aria-label': 'Filter ship classes', placeholder: 'Class or role',
+    oninput: () => filter(),
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === 'Enter') rows.find(item => !item.row.hidden && !item.field.disabled)?.field.focus();
+    },
   });
   const active = el('button', {
     class: 'btn', 'data-size-active': key, 'aria-pressed': 'false',
@@ -164,25 +178,36 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
     const field = el('input', {
       type: 'number', inputMode: 'numeric', min: 0, max: unique ? 1 : undefined,
       'data-count': key + ':' + c.id, 'aria-label': c.name + ' count',
+      title: unique ? 'One per battle' : 'Page Up or Page Down adjusts by the selected step. Hold Shift for ten steps.',
       onfocus: () => { field.select(); typing = false; },
       oninput: () => {
-        const next = field.valueAsNumber;
         if (field.validity.badInput) return;
+        const next = field.value === '' ? 0 : parseFleetCount(field.value);
+        if (next === undefined) {
+          field.value = String(amount());
+          message.textContent = 'Enter a whole number of ships.';
+          return;
+        }
         const previous = amount();
-        change(Number.isFinite(next) ? next : 0, !typing);
+        change(next, !typing);
         if (amount() !== previous) typing = true;
       },
       onblur: () => { typing = false; field.value = String(amount()); filter(); },
       onkeydown: (e: KeyboardEvent) => {
-        if (e.key === 'PageUp' || e.key === 'PageDown') {
+        if (['e', 'E', '-', '+', '.', ','].includes(e.key) && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+        } else if (e.key === 'PageUp' || e.key === 'PageDown') {
           e.preventDefault();
           increment(e.key === 'PageUp' ? 1 : -1, e.shiftKey);
         } else if (e.key === 'Enter') { e.preventDefault(); field.blur(); }
       },
       onpaste: (e: ClipboardEvent) => {
         const value = parseFleetCount(e.clipboardData?.getData('text') ?? '');
-        if (value === undefined) return;
         e.preventDefault();
+        if (value === undefined) {
+          message.textContent = 'Paste a whole number such as 2,048.';
+          return;
+        }
         change(value);
         field.value = String(amount());
       },
@@ -219,7 +244,8 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   }
   function refresh() {
     const n = total(read());
-    target.value = format(n);
+    // A different fleet or a seed edit should not erase a pending target.
+    if (n !== shown) showTotal();
     clear.disabled = !n;
     undo.disabled = !undoStack.length;
     for (const item of rows) item.update();
@@ -227,7 +253,10 @@ export function fleetNumbers({ key, classes, read, write, reserved, description 
   }
   refresh();
   return {
-    node: el('div', { class: 'fleet-numbers', 'data-numbers': key }, [
+    node: el('div', {
+      class: 'fleet-numbers', 'data-numbers': key, role: 'group',
+      'aria-label': key === 'reinforcements' ? 'Reinforcement counts' : 'Ship counts for fleet ' + key.replace('side', ''),
+    }, [
       el('div', { class: 'number-tools' }, [
         el('div', { class: 'number-resize' }, [el('label', {}, ['Ships', target]), apply, clear, undo]),
         el('div', { class: 'number-filter' }, [search, active, step]), message, empty,

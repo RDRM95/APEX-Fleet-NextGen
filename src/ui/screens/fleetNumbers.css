@@ -126,8 +126,10 @@
   outline-offset: 1px;
   z-index: 1;
 }
-@container numbers (max-width: 315px) {
+@container numbers (max-width: 288px) {
   .number-id .hull-portrait { display: none; }
+}
+@container numbers (max-width: 315px) {
   .screen .number-tools :is(input,select,.btn) { padding-inline: .35em; }
 }
 @container numbers (max-width: 248px) {
@@ -140,4 +142,33 @@
 @container (max-width: 540px) {
   .screen .fleet-scale .deployment-buttons small { display: none; }
   .screen .fleet-scale .deployment-buttons .btn { padding-block: .3em; }
+}
+
+.screen .number-tools [data-size-target].pending {
+  color: #ffd399;
+  border-color: #cc935b;
+}
+@media (min-height: 680px) {
+  /* Keep the selected increment and total in reach on long class lists. */
+  .number-tools {
+    position: sticky;
+    /* The scrollport is the padded .screen-body on small layouts. */
+    top: clamp(-36px,-2.25cqh,-12px);
+    z-index: 2;
+    background: #0a1727;
+    padding-top: 6px;
+  }
+  .number-step :is(button,input) { scroll-margin-top: 116px; }
+  @container (min-width: 1060px) and (min-height: 530px) {
+    /* Desktop columns scroll inside a padded fleet panel instead. */
+    [data-fleet-card] .number-tools { top: -14px; }
+    [data-numbers='reinforcements'] .number-tools { top: 0; }
+  }
+}
+@media (pointer: coarse) {
+  .number-step {
+    grid-template-columns: 36px 4.4em 36px;
+    min-height: 40px;
+  }
+  .screen .number-tools :is(input,select,.btn) { min-height: 36px; }
 }
