@@ -71,7 +71,7 @@ export function applyDamage(target: ShipState, raw: number, weapon: EffectiveWea
   let hullDamage = throughArmour(amount, armourReduction(target.armour, weapon));
   // A close shave still spends the actual barrier and leaves a real scar.
   // Clamp before ablation, scoring and death. Never heal an almost-lost ship.
-  if (covered && target.classId === 'normandy_sr2') {
+  if (covered && target.isNormandy) {
     const limit = Math.max(0, Math.min(target.maxHull * .065, target.hull * .14, target.hull - 1));
     if (hullDamage > limit) { hullDamage = limit; out.heroGraze = true; }
   }
@@ -111,7 +111,7 @@ export function applyProjectileDamage(target: ShipState, raw: number, weapon: Ef
   kinetic.payloadDamage = raw * fraction;
   if (kinetic.hullDamage <= 0) return kinetic;
   // A glancing strike cannot seed a second detonation inside the ship.
-  if (covered && target.classId === 'normandy_sr2') { kinetic.heroGraze = true; return kinetic; }
+  if (covered && target.isNormandy) { kinetic.heroGraze = true; return kinetic; }
   const internal = applyDamage(target, kinetic.payloadDamage, { ...weapon, damageType: 'warhead', armourBypass: 1, barrierEfficiencyMultiplier: 0 }, rng, now);
   return {
     hullDamage: kinetic.hullDamage + internal.hullDamage,

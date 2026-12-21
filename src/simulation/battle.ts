@@ -353,6 +353,8 @@ export class BattleSimulation implements AiContext {
     const lengthKm = cls.lengthM.value / 1000;
     const ship: ShipState = {
       id,
+      isNormandy: classId === 'normandy_sr2' && n === 1,
+      travel: false,
       name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: deploymentName(classId, n, name),
         reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
@@ -877,7 +879,7 @@ export class BattleSimulation implements AiContext {
       ? { position: slotToWorld(fleet.anchor, fleet.heading, ship.openingSlot ?? ship.slot), speedFraction: 1 }
       : movementGoal(this, ship, fleet);
     goal.avoidanceAcceleration = this.separationField?.acceleration(ship);
-    if (ship.classId === 'normandy_sr2') this.watch.steer(ship, goal, this.time);
+    if (ship.isNormandy) this.watch.steer(ship, goal, this.time);
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
     const engineFactor = 0.25 + 0.75 * ship.subsystems.engines;
     const maxSpeed = ship.maxSpeed * engineFactor;
@@ -1027,7 +1029,7 @@ export class BattleSimulation implements AiContext {
                                  pos = w.beamEnd, from = w.beamStart) => {
     const impact = hardcoreReaperBeamDamage(this.rules, ship, target, w.def, dmg);
     const out = applyDamage(target, impact, w.def, this.rng, this.time, this.watch.protected(target));
-    if (target.classId === 'normandy_sr2') this.watch.evade(target, from ?? ship.pos, this.time, !!out.heroGraze);
+    if (target.isNormandy) this.watch.evade(target, from ?? ship.pos, this.time, !!out.heroGraze);
     this.struck(target);
     ship.stats.damageDealt += out.hullDamage + out.barrierDamage;
     // A stream can end before the next displayed frame. Keep only its
@@ -1388,7 +1390,7 @@ export class BattleSimulation implements AiContext {
 
   private applyHit(shooter: ShipState, target: ShipState, weapon: EffectiveWeapon, damage: number, pos: Vec3, glancing = false, through?: number): void {
     const out = applyProjectileDamage(target, damage, weapon, this.rng, this.time, this.watch.protected(target));
-    if (target.classId === 'normandy_sr2') {
+    if (target.isNormandy) {
       this.watch.evade(target, shooter.pos, this.time, !!out.heroGraze);
       glancing ||= !!out.heroGraze;
     }
@@ -1447,7 +1449,7 @@ export class BattleSimulation implements AiContext {
       const reach = (1 - gap / blast.radius) ** 2 * share;
       ship.armour = Math.max(0, ship.armour * (1 - blast.armourShred * reach));
       const out = applyDamage(ship, blast.damage * reach, weapon, this.rng, this.time, this.watch.protected(ship));
-      if (ship.classId === 'normandy_sr2') this.watch.evade(ship, pos, this.time, !!out.heroGraze);
+      if (ship.isNormandy) this.watch.evade(ship, pos, this.time, !!out.heroGraze);
       shooter.stats.damageDealt += out.hullDamage + out.barrierDamage;
       if (out.barriersCollapsed) {
         const surface = addScaled(ship.pos, normalize(sub(pos, ship.pos)), ship.radiusKm);

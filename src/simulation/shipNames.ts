@@ -198,7 +198,8 @@ export class ShipNameGenerator {
         const cycle = Math.floor(pair / (first.length * last.length));
         if (cycle > 0) label += ` of ${wordQualifier(cycle, profile.qualifiers)}`;
       }
-      const candidate = join(fighter ? profile.fighterPrefix : profile.prefix, label);
+      const candidate = join(fighter ? profile.fighterPrefix : profile.prefix,
+        request.classId === 'normandy_sr2' ? label + ' SR-2' : label);
       if (this.used.has(key(candidate))) continue;
       this.next.set(counter, ordinal);
       this.used.add(key(candidate));

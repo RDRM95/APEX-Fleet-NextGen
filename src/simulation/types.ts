@@ -188,6 +188,10 @@ export interface ShipStats {
 }
 
 export interface ShipState {
+  /** Only the first deployed SR-2 carries Shepard and Joker. Immutable even after loss. */
+  readonly isNormandy?: boolean;
+  /** Diverting barrier power to the drive during a sublight approach. */
+  travel?: boolean;
   id: string;
   name: string;
   classId: string;

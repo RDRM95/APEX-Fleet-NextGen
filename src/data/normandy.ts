@@ -6,8 +6,8 @@ const wing = (weaponId: string, count: number, span: number): HardpointDef[] => 
   weaponId, offset: [side * span, 0, 0], facing: side * 90, count,
 }));
 
-// Each is a single commissioned ship. The repeatable Thanix frigate remains
-// a separate class in saved rosters and in large formations.
+// Multiple ships can use the same design. The first deployed SR-2 alone
+// carries the Normandy crew. The Thanix frigate remains a separate class.
 export const NORMANDY_SHIPS: Record<string, ShipClassDef> = {
   normandy_sr2: {
     id: 'normandy_sr2', name: 'SSV Normandy SR-2', shortName: 'Normandy', faction: 'alliance', role: 'frigate',
@@ -21,7 +21,7 @@ export const NORMANDY_SHIPS: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0,8,0], facing: 0, count: 2 },
     ],
     pointValue: 32,
-    description: 'Commander Shepard’s Normandy. Joker can turn a fatal hit into a glancing blow while a friendly ship of another class is in the fight. Fighters and fixed defences count. Other SR-2s cannot provide cover.',
+    description: 'The first SR-2 to deploy is Shepard’s Normandy. Joker can turn a fatal hit into a glancing blow while another friendly ship is in the fight. Additional SR-2s have regular crews and count as escorts, as do fighters and fixed defences.',
   },
   normandy_sr3: {
     id: 'normandy_sr3', name: 'SSV Normandy SR-3 — APEX', shortName: 'Normandy SR-3', faction: 'alliance', role: 'cruiser',
