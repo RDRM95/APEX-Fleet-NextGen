@@ -3,71 +3,61 @@ import type { MovementGoal } from './ai';
 import type { ShipState } from './types';
 
 type Radio = (ship: ShipState, message: string) => void;
-type Evasion = { until: number; breakSide: number; vector: Vec3 };
 type Calibration = { target?: string; lockAt: number; reported: boolean };
 
-const sideWatch = () => ({ escort: 0, covered: undefined as boolean | undefined, notice: -20, called: -Infinity });
-
-/** Each copy has its own helm and target lock. Only escort availability and
- * radio callouts are shared within a side. No random numbers are drawn. */
+/** Shepard's crew belongs to the first deployed SR-2 for the entire battle.
+ * Every other SR-2 is a regular ship. Utah calibrations remain per hull. */
 export class NormandyWatch {
-  private readonly sides = { A: sideWatch(), B: sideWatch() };
-  private readonly evasions = new WeakMap<ShipState, Evasion>();
+  private escort = 0;
+  private covered?: boolean;
+  private until = -1;
+  private notice = -20;
+  private breakSide = 1;
+  private vector = v3();
+  private readonly called = { A: -Infinity, B: -Infinity };
   private readonly locks = new WeakMap<ShipState, Calibration>();
   constructor(private readonly roster: readonly ShipState[], private readonly radio: Radio) {}
 
   protected(ship: ShipState): boolean {
-    if (ship.classId !== 'normandy_sr2') return false;
+    if (!ship.isNormandy || !ship.alive || ship.escaped) return false;
     // The roster only grows. Dead or escaped ships never rejoin it. Resume
     // at the last escort, checking for losses even within the same tick.
-    // SR-2s cannot cover one another and trap both sides in a stalemate.
-    const side = this.sides[ship.side];
-    while (side.escort < this.roster.length) {
-      const other = this.roster[side.escort];
-      if (other.side === ship.side && other.classId !== 'normandy_sr2' && other.alive && !other.escaped) return true;
-      side.escort++;
+    while (this.escort < this.roster.length) {
+      const other = this.roster[this.escort];
+      if (other.side === ship.side && other !== ship && other.alive && !other.escaped) return true;
+      this.escort++;
     }
     return false;
   }
 
   evade(ship: ShipState, from: Vec3, now: number, graze: boolean): void {
-    let turn = this.evasions.get(ship);
-    if ((turn && now < turn.until) || !this.protected(ship)) return;
-    if (!turn) {
-      turn = { until: -1, breakSide: 1, vector: v3() };
-      this.evasions.set(ship, turn);
-    }
+    if (now < this.until || !this.protected(ship)) return;
     const line = normalize(sub(ship.pos, from));
     let right = cross(line, v3(0,1,0));
     if (lengthSq(right) < .001) right = v3(1,0,0);
     right = normalize(right);
-    turn.vector = scale(normalize(addScaled(right,cross(right,line), turn.breakSide * .62)), turn.breakSide);
-    turn.breakSide *= -1;
-    turn.until = now + 1.6;
-    const side = this.sides[ship.side];
-    if (now - side.notice >= 10) {
-      side.notice = now;
+    this.vector = scale(normalize(addScaled(right,cross(right,line), this.breakSide * .62)), this.breakSide);
+    this.breakSide *= -1;
+    this.until = now + 1.6;
+    if (now - this.notice >= 10) {
+      this.notice = now;
       this.radio(ship, graze ? 'Joker · Just a scrape, Commander. Bringing her around.' : 'Joker · Breaking clear. Hold on, Commander.');
     }
   }
 
   steer(ship: ShipState, goal: MovementGoal, now: number): void {
+    if (!ship.isNormandy || !ship.alive || ship.escaped) return;
     const covered = this.protected(ship);
-    const side = this.sides[ship.side];
-    if (side.covered !== covered) {
-      const squadron = !covered && this.roster.some(other => other !== ship && other.side === ship.side && other.alive && !other.escaped);
-      this.radio(ship, covered ? 'Normandy · Shepard aboard. Joker has the helm.' :
-        squadron ? 'Joker · Escorts are gone. We’re on our own.' : 'Joker · We’re the last ship standing. No more cover.');
-      side.covered = covered;
+    if (this.covered !== covered) {
+      this.radio(ship, covered ? 'Normandy · Shepard aboard. Joker has the helm.' : 'Joker · We’re the last ship standing. No more cover.');
+      this.covered = covered;
     }
-    const turn = this.evasions.get(ship);
-    if (!turn) return;
-    if (!covered) { turn.until = -1; return; }
+    if (!covered) { this.until = -1; return; }
     // Manual flight keeps the helm. AI jinks use the normal acceleration,
     // turn limits and collision avoidance, without changing position instantly.
-    if (turn.until <= now || ship.command?.kind === 'helm') return;
-    const lift = Math.sin(Math.PI * (turn.until - now) / 1.6);
-    goal.avoidanceAcceleration = addScaled(goal.avoidanceAcceleration ?? v3(), turn.vector, ship.acceleration * 1.65 * lift);
+    if (this.until <= now || ship.command?.kind === 'helm') return;
+    const lift = Math.sin(Math.PI * (this.until - now) / 1.6);
+    goal.avoidanceAcceleration = addScaled(goal.avoidanceAcceleration ?? v3(), this.vector, ship.acceleration * 1.65 * lift);
   }
 
   trackTarget(ship: ShipState, now: number): void {
@@ -76,9 +66,8 @@ export class NormandyWatch {
       lock = { target: ship.targetId, lockAt: now, reported: false };
       this.locks.set(ship, lock);
     }
-    const side = this.sides[ship.side];
-    if (lock.target && !lock.reported && now - lock.lockAt >= 6 && now - side.called >= 30) {
-      side.called = now;
+    if (lock.target && !lock.reported && now - lock.lockAt >= 6 && now - this.called[ship.side] >= 30) {
+      this.called[ship.side] = now;
       lock.reported = true;
       this.radio(ship, 'Utah · Garrus here. Calibrations complete. Hold that target.');
     }
