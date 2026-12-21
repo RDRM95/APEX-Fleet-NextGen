@@ -1,4 +1,4 @@
-import { el } from '../dom';
+import { el, fmtTime } from '../dom';
 import type { CameraMode } from '@/rendering/cameras';
 
 /**
@@ -17,6 +17,7 @@ export interface TheatreHost {
   setSpeed(index: number): void;
   setCamera(mode: CameraMode): void;
   leaveTheatre(): void;
+  readonly studio?: { readonly recording:boolean; readonly elapsed:number; readonly supported:boolean; open():void; toggleRecording():void };
 }
 
 /** The cameras offered in the theatre, in the order shown. */
@@ -43,6 +44,8 @@ export class Theatre {
   private readonly speed: HTMLSpanElement;
   private readonly barsButton: HTMLButtonElement;
   private readonly cameras: HTMLButtonElement[];
+  private stamp = '';
+  private readonly record = el('button',{class:'btn small','data-theatre':'record',title:'Record clean video or finish and save (Shift + I)',onclick:()=>this.host.studio?.toggleRecording()}, 'Record');
   private readonly hint: HTMLDivElement;
   private lastX = -1;
   private lastY = -1;
@@ -68,6 +71,8 @@ export class Theatre {
       ...this.cameras,
       el('span', { class: 'theatre-gap' }),
       this.barsButton,
+      host.studio && el('button',{class:'btn small','data-theatre':'studio',title:'Edit shots (I)',onclick:()=>host.studio?.open()},'Studio'),
+      host.studio?.supported && this.record,
       el('button', { class: 'btn small', 'data-theatre': 'leave', title: 'Leave theatre mode (T or Esc)', onclick: () => host.leaveTheatre() }, 'Leave'),
     ]);
     this.hint = el('div', { class: 'theatre-hint' }, 'THEATRE MODE · move the mouse for controls · T or Esc to leave');
@@ -106,6 +111,14 @@ export class Theatre {
 
   /** Called every frame. */
   tick(): void {
+    if (this.active && this.host.studio) {
+      const studio=this.host.studio;
+      const text=studio.recording ? 'Stop · '+fmtTime(studio.elapsed) : 'Record';
+      if (this.stamp!==text) {
+        this.record.textContent=this.stamp=text;
+        this.record.classList.toggle('saving',studio.recording);
+      }
+    }
     if (!this.active || performance.now() - this.movedAt < THEATRE_IDLE_SECONDS * 1000) return;
     // Not while the pointer is on the strip: a button must not vanish from under it.
     if (!this.strip.matches(':hover')) document.body.classList.add('theatre-idle');

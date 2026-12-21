@@ -671,6 +671,17 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
   };
   render();
 
+  function launch(direct:boolean) {
+    normaliseRoster();
+    if (sideHulls('A') === 0 || sideHulls('B') === 0) return app.toast('BOTH SIDES NEED AT LEAST ONE SHIP');
+    void saveSetup();
+    app.selectTimeline(input.rulesId);
+    const config = buildCustomBattle({ ...input, ftlTransit: true }, app.getTimeline(input.rulesId));
+    if (isLocation(input.location)) config.worldState = { ...config.worldState, orbitalLocation: input.location };
+    app.startBattle(config);
+    if (direct) app.battle?.studio.open();
+  }
+
   return el('div', { class: 'screen' }, [
     el('div', { class: 'screen-header custom-heading' }, [
       el('h1', {}, 'CUSTOM BATTLE'), subheading,
@@ -705,15 +716,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         void saveSetup();
         app.toast('CUSTOM BATTLE SAVED');
       } }, 'Save setup'),
-      el('button', { class: 'btn primary', 'data-action': 'launch-custom', onclick: () => {
-        normaliseRoster();
-        if (sideHulls('A') === 0 || sideHulls('B') === 0) return app.toast('BOTH SIDES NEED AT LEAST ONE SHIP');
-        void saveSetup();
-        app.selectTimeline(input.rulesId);
-        const config = buildCustomBattle({ ...input, ftlTransit: true }, app.getTimeline(input.rulesId));
-        if (isLocation(input.location)) config.worldState = { ...config.worldState, orbitalLocation: input.location };
-        app.startBattle(config);
-      } }, 'Launch →'),
+      el('button', { class: 'btn', 'data-action':'direct-custom', title:'Start paused in Director studio', onclick:()=>launch(true) },'Direct'),
+      el('button', { class: 'btn primary', 'data-action': 'launch-custom', onclick: () => launch(false) }, 'Launch →'),
     ]),
   ]);
 }

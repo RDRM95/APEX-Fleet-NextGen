@@ -59,6 +59,7 @@ import { CockpitOverlay } from './screens/cockpitOverlay';
 import { gunCamStep, type GunCamState } from './gunCam';
 import { CHASE_VIEWS } from '@/rendering/cockpit';
 import { detonationTier } from '@/rendering/nuclear';
+import { DirectorStudio } from './director/studio';
 import { Theatre } from './screens/theatre';
 import { primaryGunneryMount,isMainGunShot } from '@/rendering/gunnery';
 
@@ -106,6 +107,7 @@ export class BattleController {
   private gunCam: GunCamState = {};
   private gunCamFired = false;
   readonly theatre: Theatre;
+  readonly studio: DirectorStudio;
   private lastGunTarget?:string;
   private lastGunReady=false;
   private lastCritical=false;
@@ -216,6 +218,7 @@ export class BattleController {
     this.cockpitOverlay = new CockpitOverlay(app.ui);
     this.sensorWash = el('div', { class: 'sensor-interference', 'aria-hidden': 'true' });
     app.ui.appendChild(this.sensorWash);
+    this.studio = new DirectorStudio(this, canvas);
     this.theatre = new Theatre(app.ui, this);
     this.areaBox.className = 'select-box';
     this.areaBox.style.display = 'none';
@@ -316,7 +319,8 @@ export class BattleController {
     rig.distance = 365;
   }
 
-  setCamera(mode: CameraMode): void {
+  setCamera(mode: CameraMode, scripted=false): void {
+    if (!scripted) this.studio?.stop(false);
     if (mode === 'tactical' && this.mapBeforeFlagship) {
       const { followed, yaw, pitch, distance, x, y, z } = this.mapBeforeFlagship;
       if (this.view.followId === this.view.rig.flagshipId) this.view.followId = followed;
@@ -325,7 +329,7 @@ export class BattleController {
       rig.focus.set(x, y, z);
       this.mapBeforeFlagship = undefined;
     }
-    if (mode === 'cockpit') {
+    if (!scripted && mode === 'cockpit') {
       // The seat is the followed ship's. With no ship followed it is a fighter's, if one is flying; asking for the
       // cockpit again while in it moves to the next fighter.
       const current = this.view.followId ? this.sim.getShip(this.view.followId) : undefined;
@@ -335,8 +339,8 @@ export class BattleController {
         this.view.followId = fighters[(i + 1) % fighters.length].id;
       } else if (!current?.alive && fighters.length) this.view.followId = fighters[0].id;
     }
-    if (mode === 'chase' && this.view.rig.mode === 'chase') this.hud.toast(`CHASE: ${this.view.rig.nextChaseView().toUpperCase()}`);
-    else if (mode === 'chase') this.hud.toast(`CHASE: ${CHASE_VIEWS[this.view.rig.chaseIndex % CHASE_VIEWS.length].name.toUpperCase()} · AGAIN FOR THE NEXT`);
+    if (!scripted && mode === 'chase' && this.view.rig.mode === 'chase') this.hud.toast(`CHASE: ${this.view.rig.nextChaseView().toUpperCase()}`);
+    else if (!scripted && mode === 'chase') this.hud.toast(`CHASE: ${CHASE_VIEWS[this.view.rig.chaseIndex % CHASE_VIEWS.length].name.toUpperCase()} · AGAIN FOR THE NEXT`);
     if(mode==='gunnery'){
       const current=this.view.followId?this.sim.getShip(this.view.followId):undefined;
       if(!current?.alive||!primaryGunneryMount(current)){
@@ -401,6 +405,7 @@ export class BattleController {
    * pause or speed.
    */
   setTheatre(on: boolean): void {
+    if (!on) this.studio?.leave();
     if (on === this.theatre.active) return;
     if (on) {
       const camera = this.view.rig.mode;
@@ -903,7 +908,7 @@ export class BattleController {
     const frameMs = now - this.lastFrame;
     const dtReal = Math.min(0.1, frameMs / 1000);
     this.lastFrame = now;
-    this.handleKeys(dtReal);
+    if (!this.studio.isOpen) this.handleKeys(dtReal);
     if (this.hoverAt && !this.dragging) {
       const at = this.hoverAt;
       const hit = this.view.pick(at.x, at.y, at.width, at.height);
@@ -957,6 +962,7 @@ export class BattleController {
     }
     const alpha = this.paused ? 1 : Math.min(1, this.accumulator / SIM_DT);
     if (probe) { simMs = lap() + this.pulseCost; this.pulseCost = 0; }
+    if (this.studio.active) this.studio.update(this.pendingEvents);
     this.view.timeScale = this.paused ? 0 : this.speed;
     this.view.update(dtReal, alpha);
     this.acoustics.flush(this.paused ? 0 : this.speed,
@@ -969,6 +975,7 @@ export class BattleController {
     }
     if (probe) updateMs = lap();
     this.view.render();
+    this.studio.composite();
     if (probe) renderMs = lap();
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.root.dataset.interior = this.view.interiorActive ? 'modelled' : 'flat';
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.clearOf(this.hudLevel === 'full' ? this.hud.root.style.getPropertyValue('--hud-notice-top') : '');
@@ -1215,6 +1222,7 @@ export class BattleController {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
+    if (this.studio?.isOpen) return;
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (this.hud.shortcutsOpen) {
@@ -1232,6 +1240,11 @@ export class BattleController {
       return;
     }
     if (this.hud.menuOpen && k !== 'escape') return;
+    if (k==='i') {
+      e.preventDefault();
+      if (!e.repeat) { this.keys.clear(); if (e.shiftKey) this.studio.toggleRecording(); else this.studio.open(); }
+      return;
+    }
     this.keys.add(k);
     // The arrow keys turn the head in a seat: they must not also scroll a panel.
     if (k.startsWith('arrow') && this.view.rig.mode === 'cockpit') e.preventDefault();
@@ -1409,6 +1422,7 @@ export class BattleController {
     this.cockpitOverlay.root.remove();
     this.sensorWash.remove();
     this.app.overlayCanvas.style.clipPath = '';
+    this.studio.dispose();
     this.theatre.dispose();
     this.areaBox.remove();
     this.helmBox.remove();

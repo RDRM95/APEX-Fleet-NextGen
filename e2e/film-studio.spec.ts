@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { App } from '../src/ui/app';
 
-test('Director studio follows a live Rift patrol and gives the battle controls back', async ({ page }) => {
+test('Director studio follows a live Rift patrol and gives the battle controls back', async ({ page }, info) => {
+  const capture = async (id:string) => {
+    if(process.env.FILM_QA) await page.screenshot({path:info.outputPath(id+'.png')});
+  };
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -22,6 +25,7 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
     app.prefs.graphics.quality = 'low';
     app.prefs.graphics.bloom = false;
   });
+  await capture('menu');
   await launch.click();
   await expect(editor).toBeVisible({ timeout: 60_000 });
   await expect(shots).toHaveCount(4);
@@ -41,6 +45,7 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
       gl: b.view.renderer.getContext().getError(),
     };
   });
+  await capture('studio');
   const before = await state();
   expect(before).toMatchObject({ seed: 2186, paused: true, theatre: false, gl: 0 });
 
@@ -61,6 +66,7 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
     cuts: ['open'], view: 'wide', hull: 'cerberus_klendagon', camera: 'cinematic',
   });
 
+  await capture('opening');
   // Only advance the fixed-step battle. Its normal event queue, director and
   // render loop must discover each cue, pick a seat and move the camera.
   const advance = async (seconds: number) => {
@@ -74,6 +80,7 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
       }
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, seconds);
+    await capture('take-'+seconds);
     return state();
   };
   const cockpit = {
@@ -94,6 +101,7 @@ test('Director studio follows a live Rift patrol and gives the battle controls b
     camera: before.camera, speed: before.speed, gl: 0,
   };
   expect(await state()).toMatchObject(restored);
+  await capture('restored');
   await page.keyboard.press('i');
   await expect(editor).toBeVisible();
   await editor.locator('[data-film="brief"]').fill([
