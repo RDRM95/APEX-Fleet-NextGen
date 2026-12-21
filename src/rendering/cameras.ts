@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ShipRole } from '@/data/types';
+import { FilmCamera, filmMode, type FilmShot } from './filmCamera';
 import { CHASE_VIEWS, COCKPIT_FOV, type Seat } from './cockpit';
 
 /**
@@ -237,6 +238,7 @@ export class CameraRig {
   readonly seatUp = new THREE.Vector3(0, 1, 0);
   private seatedIn: string | undefined;
   private seated = false;
+  private readonly film = new FilmCamera();
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(50, aspect, 1, 600_000);
@@ -270,6 +272,7 @@ export class CameraRig {
       this.distance = 320;
     }
     this.mode = mode;
+    this.film.reset();
     if (mode !== 'gunnery') {
       this.gunneryZoomed = false;
       this.camera.fov = mode === 'cockpit' ? COCKPIT_FOV : 50;
@@ -376,8 +379,30 @@ export class CameraRig {
    * modes; `cinematic` supplies a framing pair; `projectile` is the tracked
    * round. Any may be undefined, in which case the rig falls back to tactical.
    */
-  update(dt: number, opts: { subject?: CameraSubject; cinematic?: CinematicFrame; projectile?: CameraSubject; gunnery?: { position: THREE.Vector3; aim: THREE.Vector3; signalLost?: boolean }; fleetCentre: THREE.Vector3 }): void {
+  update(dt: number, opts: { subject?: CameraSubject; film?: FilmShot; cinematic?: CinematicFrame; projectile?: CameraSubject; gunnery?: { position: THREE.Vector3; aim: THREE.Vector3; signalLost?: boolean }; fleetCentre: THREE.Vector3 }): void {
     const cam = this.camera;
+    if (opts.film && opts.subject && opts.film.frame.view !== 'auto' && filmMode(opts.film.frame.view) === this.mode) {
+      const shot = this.film;
+      shot.compose(dt, cam.aspect, opts.subject, opts.film);
+      this.desiredPos.copy(shot.position);
+      this.desiredLook.copy(shot.look);
+      cam.up.copy(shot.up);
+      // The separately drawn bridge and its HUD must see exactly the same
+      // head movement as the world through the glass.
+      this.seatUp.copy(shot.up);
+      this.glanceYaw = shot.yaw;
+      this.glancePitch = shot.pitch;
+      // Authored cuts are immediate. Apply only the shot's inertial motion,
+      // never the ordinary random camera knock on top of the pilot's head.
+      this.transition = this.shake = 0;
+      return this.apply(dt, true, opts.subject, true);
+    }
+    if (this.film.active) {
+      this.film.reset();
+      this.seated = this.riding = false;
+      this.lastShot = undefined;
+      cam.up.copy(UP);
+    }
     let instant = false;
     switch (this.mode) {
       case 'tactical': {
@@ -687,7 +712,7 @@ export class CameraRig {
     const d = cam.position.distanceTo(this.currentLook);
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
-    const closeFighter = ride?.role === 'fighter' && (this.mode === 'chase' || this.mode === 'follow');
+    const closeFighter = ride?.role === 'fighter' && (this.mode === 'chase' || this.mode === 'follow' || this.film.active);
     // A fixed .02 plane could remove almost seven percent of a short
     // fighter, exposing the inner faces of its fairing on a glance down.
     cam.near = this.mode === 'cockpit' && ride?.role === 'fighter'

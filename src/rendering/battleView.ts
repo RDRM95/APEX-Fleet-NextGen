@@ -9,6 +9,8 @@ import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
+import type { FilmFrame } from '@/director/types';
+import { filmMode, FilmSubjects } from './filmCamera';
 import { CONVERGENCE, EARTH_REPLY_DELAY, EARTH_REPLY_DURATION, LAST_RELIEF } from '@/scenarios/convergence';
 import { KlendagonEffect } from './klendagonEffect';
 import { coalitionWing, ConvergenceArrival } from './convergenceArrival';
@@ -201,6 +203,10 @@ export class BattleView {
   alpha = 0;
   selectedIds = new Set<string>();
   followId?: string;
+  /** Optional authored shot. Ordinary manual controls and automatic
+   * cinematography stay on their own path when it is absent. */
+  filmFrame?: FilmFrame;
+  private filmSubjects?: FilmSubjects;
   /** A gunnery camera can never jump to another hull after locking. */
   gunneryLockedShipId?: string;
   gunneryShot?: {t:number;shipId:string;targetId:string;weaponIndex:number;kind:string};
@@ -387,6 +393,8 @@ export class BattleView {
 
     this.selectedIds.clear();
     this.followId = undefined;
+    this.filmFrame = undefined;
+    this.filmSubjects = undefined;
     this.cine = { age: 0, hold: 0, shot: 0 };
     this.earthReplyAt = undefined;
     this.shotNumber = 0;
@@ -624,6 +632,7 @@ export class BattleView {
     let nearVisuals = 0;
     this.lodCounts.full = this.lodCounts.reduced = this.lodCounts.point = 0;
     this.fleetRangeCount = 0;
+    const filmTarget = this.filmFrame?.lookId;
     const inspect = inspectSelection(this.selectedIds.size);
     const lead = !inspect && this.selectedIds.size ? this.selectedIds.values().next().value : undefined;
     const cutoff = fleetThreshold(sim.ships.length, this.settings.quality, lodOn);
@@ -662,6 +671,7 @@ export class BattleView {
       const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z;
       const distanceSquared = dx * dx + dy * dy + dz * dz;
       const priority = this.followId === ship.id || this.gunneryLockedShipId === ship.id ||
+        filmTarget === ship.id ||
         (inspect ? this.selectedIds.has(ship.id) : lead === ship.id) ||
         this.cine.fromId === ship.id || this.cine.toId === ship.id ||
         (this.cine.members?.includes(ship.id) ?? false);
@@ -1679,6 +1689,21 @@ export class BattleView {
 
   private updateCamera(dt: number): void {
     const sim = this.sim;
+    const request = this.filmFrame;
+    if (request && request.view !== 'auto' && filmMode(request.view) === this.rig.mode) {
+      const lead = sim.getShip(request.subjectId);
+      if (lead && !lead.escaped && (lead.alive || this.rig.mode === 'cinematic')) {
+        const subject = this.subjectFor(lead);
+        // Spread the authored move over the same fixed-step interval as the
+        // hulls. The director timestamps the current tick in playing seconds.
+        const lag = this.timeScale > 0 ? (1 - this.alpha) * SIM_DT / this.timeScale : 0;
+        const frame = { ...request, elapsed: Math.max(0, request.elapsed - lag) };
+        const film = (this.filmSubjects ??= new FilmSubjects()).resolve(sim, lead, frame, this.alpha);
+        this.rig.update(this.timeScale > 0 ? dt : 0, { subject, film, fleetCentre: this.rig.focus });
+        this.syncInterior(dt, subject);
+        return;
+      }
+    } else if (this.filmSubjects) this.filmSubjects = undefined;
     let subject: CameraSubject | undefined;
     if (this.rig.mode === 'follow' || this.rig.mode === 'cockpit' || this.rig.mode === 'chase') {
       const id = this.followId ?? this.selectedIds.values().next().value;
