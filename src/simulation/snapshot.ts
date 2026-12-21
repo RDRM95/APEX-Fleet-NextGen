@@ -55,6 +55,7 @@ export interface SimSnapshot {
 export const SHIP_STRIDE = 22;
 const MODE = 3, DRIFT_SET = 4, DRIFT = 8, HOT = 16, DEAD = 32, LEAVING = 64, GONE = 128;
 const HEALTH = 256, STATS = 512, LOCK = 1024, AIM = 2048, OVERRIDE = 4096, REARM = 8192, HANGAR = 16384, TRAVEL = 32768, BRAKING = 65536;
+const BARRIER = 131072;
 const MAX_DETAILS = 8 + 6 + 2 + 4 + 2 + 3 + 2;
 export const WEAPON_STRIDE = 2;
 const HIT = 1, AMMO = 2, BURST = 4, CONTACT = 8, TURN = 16, BEAM = 32;
@@ -85,9 +86,11 @@ const flag = (value: number): boolean | undefined => Number.isNaN(value) ? undef
 function shipBlocks(s: ShipState): number {
   const stats = s.stats;
   let blocks = 0;
-  if (s.hull !== s.maxHull || s.armour !== s.maxArmour || s.barriers !== s.maxBarriers ||
+  if (s.hull !== s.maxHull || s.armour !== s.maxArmour ||
       s.lastHitAt !== -100 || s.destroyedAt !== undefined ||
       s.subsystems.engines !== 1 || s.subsystems.weapons !== 1 || s.subsystems.sensors !== 1) blocks |= HEALTH;
+  // Intact ships powering the travel drive or recharging need just one value.
+  else if (s.barriers !== s.maxBarriers) blocks |= BARRIER;
   if (s.firstShotAt !== undefined || !Object.is(stats.damageDealt, 0) || !Object.is(stats.damageTaken, 0) ||
       !Object.is(stats.shotsFired, 0) || !Object.is(stats.hits, 0) || !Object.is(stats.kills, 0)) blocks |= STATS;
   if (s.targetId !== undefined || s.targetLockUntil !== undefined) blocks |= LOCK;
@@ -181,11 +184,13 @@ export class SnapshotEncoder {
         grown.set(details);
         details = grown;
       }
+      // A transition can set both flags. HEALTH already carries the barrier
+      // and must also reset the other fields on the first intact tick.
       if (send & HEALTH) {
         details[d++] = s.hull; details[d++] = s.armour; details[d++] = s.barriers;
         details[d++] = s.subsystems.engines; details[d++] = s.subsystems.weapons; details[d++] = s.subsystems.sensors;
         details[d++] = s.lastHitAt; details[d++] = optional(s.destroyedAt);
-      }
+      } else if (send & BARRIER) details[d++] = s.barriers;
       if (send & STATS) {
         details[d++] = stats.damageDealt; details[d++] = stats.damageTaken; details[d++] = stats.shotsFired;
         details[d++] = stats.hits; details[d++] = stats.kills; details[d++] = optional(s.firstShotAt);
@@ -347,7 +352,7 @@ export class SimMirror {
         s.hull = details[d++]; s.armour = details[d++]; s.barriers = details[d++];
         s.subsystems.engines = details[d++]; s.subsystems.weapons = details[d++]; s.subsystems.sensors = details[d++];
         s.lastHitAt = details[d++]; s.destroyedAt = number(details[d++]);
-      }
+      } else if (row & BARRIER) s.barriers = details[d++];
       if (row & STATS) {
         const stats = s.stats;
         stats.damageDealt = details[d++]; stats.damageTaken = details[d++]; stats.shotsFired = details[d++];
