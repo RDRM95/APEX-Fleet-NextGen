@@ -811,32 +811,24 @@ export class BattleController {
       if(e.type==='battle_end')this.ended=true;
       return;
     }
-    // Audio hooks with camera distance attenuation.
-    const cam = this.view.rig.camera.position;
-    const dist = (p: { x: number; y: number; z: number }) => Math.hypot(p.x * 10 - cam.x, p.y * 10 - cam.y, p.z * 10 - cam.z) / 10;
-    // Where it is heard from: how far to the camera's right it is, of how far away it is.
-    const right = this.view.rig.camera.matrixWorld.elements;
-    const side = (p: { x: number; y: number; z: number }): number => {
-      const dx = p.x * 10 - cam.x, dy = p.y * 10 - cam.y, dz = p.z * 10 - cam.z;
-      return panOf(dx * right[0] + dy * right[1] + dz * right[2], Math.hypot(dx, dy, dz));
-    };
+    // The simulation can deliver a whole fleet volley between frames.
+    // Select the clearest source of each kind before rate-limiting voices.
     switch (e.type) {
       case 'weapon_fired': {
         if (e.weaponId === 'klendagon_rift') break; // The charged release has its own spatial mix.
         const s = this.sim.getShip(e.shipId);
         if (!s) break;
-        const d = dist(s.pos), pan = side(s.pos);
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
-          if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
-          else if (w && w.def.damage >= 600) audio.play('ma_large', d, 1, pan);
-          else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6, pan);
+          if (w?.def.pierce) this.acoustics.emit('rail_fire', s.pos, 1);
+          else if (w && w.def.damage >= 600) this.acoustics.emit('ma_large', s.pos, 1);
+          else this.acoustics.emit('ma_small', s.pos, s.role === 'fighter' ? 0.14 : 0.6);
         } else if (s.faction === 'reaper' && isReaperStream(e.weaponId)) this.acoustics.reaperStream(s, e.weaponIndex, false);
-        else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
-        else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6, pan);
-        else if (e.kind === 'thanix') audio.play('thanix', d, 1, pan);
-        else if (e.kind === 'gardian') audio.play('gardian', d, 0.4, pan);
-        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5, pan);
+        else if (e.weaponId === 'oculus_beam') this.acoustics.emit('oculus_pulse', s.pos, 0.42);
+        else if (e.kind === 'reaper_beam') this.acoustics.emit('reaper_beam', s.pos, s.role === 'reaper_capital' ? 1 : 0.6);
+        else if (e.kind === 'thanix') this.acoustics.emit('thanix', s.pos, 1);
+        else if (e.kind === 'gardian') this.acoustics.emit('gardian', s.pos, 0.4);
+        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') this.acoustics.emit('torpedo', s.pos, 0.5);
         break;
       }
       case 'barriers_down': {
@@ -846,23 +838,22 @@ export class BattleController {
       }
       case 'fighters_launched': {
         const s = this.sim.getShip(e.carrierId);
-        if (s) audio.play('fighter_launch', dist(s.pos), 0.8, side(s.pos));
+        if (s) this.acoustics.emit('fighter_launch', s.pos, 0.8);
         break;
       }
       case 'hades_detonation':
         // An escort's round is the short knock it always was; from a dreadnought's up, the warhead is heard as one
         // when it goes off (the view tells us when: a beat after the strike). See onDetonation below.
-        if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)), side(e.pos));
+        if (detonationTier(e.payloadDamage) < 2) this.acoustics.emit('hades_internal', e.pos, Math.min(1, Math.sqrt(e.payloadDamage / 1000)));
         break;
       case 'projectile_impact': {
         this.acoustics.projectile(e, this.listeningAboard(e.targetId));
         break;
       }
       case 'ship_destroyed': {
-        const d = dist(e.pos);
         // A staged death (a Reaper) is heard dying now; its explosion follows at the breakup (see onBreakup).
         const cue = deathSounds(e.role);
-        audio.play(cue.atKill, d, cue.intensity, side(e.pos));
+        this.acoustics.emit(cue.atKill, e.pos, cue.intensity);
         break;
       }
       case 'battle_end':
@@ -968,7 +959,8 @@ export class BattleController {
     if (probe) { simMs = lap() + this.pulseCost; this.pulseCost = 0; }
     this.view.timeScale = this.paused ? 0 : this.speed;
     this.view.update(dtReal, alpha);
-    this.acoustics.flush(this.paused ? 0 : this.speed);
+    this.acoustics.flush(this.paused ? 0 : this.speed,
+      this.view.rig.mode === 'gunnery' ? this.view.gunneryLockedShipId ?? this.view.followId ?? null : null);
     if (!this.paused && this.speed <= 2 && this.view.rig.mode !== 'gunnery' &&
         audio.ready && !audio.settings.vacuum && !audio.settings.muted && audio.settings.sfx > 0) {
       const mode = this.view.rig.mode;
@@ -1454,11 +1446,19 @@ export class App {
     this.ui = document.getElementById('ui')!;
     this.canvas = document.getElementById('battle-canvas') as HTMLCanvasElement;
     this.overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
+    // Acquire a context only on a gesture. A device interruption, background
+    // tab or restored page can later suspend that same context while the
+    // simulation is still running. Retry on return and on the next gesture.
     const unlock = () => {
-      audio.init();
+      if (audio.ready) { audio.resumeIfInterrupted(); return; }
       audio.settings = { ...this.prefs.audio };
+      audio.init();
       audio.applySettings();
     };
+    const recover = () => { if (!document.hidden) audio.resumeIfInterrupted(); };
+    document.addEventListener('visibilitychange', recover);
+    window.addEventListener('pageshow', recover);
+    window.addEventListener('focus', recover);
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
     this.ui.addEventListener('change', (event: Event) => {
@@ -1491,6 +1491,7 @@ export class App {
     const pendingConfig = await storage.get<BattleConfig | undefined>('civilizationBattle', undefined);
     if (pendingConfig && typeof pendingConfig === 'object' && pendingConfig.id === this.civilization?.pendingBattle?.id && Array.isArray(pendingConfig.fleets)) this.civilizationBattleConfig = pendingConfig;
     audio.settings = { ...this.prefs.audio };
+    audio.applySettings();
     this.show('menu');
     installShipReferenceInspector();
     // ?benchmark=standard, large or armada starts the corresponding benchmark immediately.
@@ -1538,9 +1539,9 @@ export class App {
 
   async savePrefs(): Promise<void> {
     applyUiScale(this.ui, this.prefs.uiScale);
-    await storage.set('preferences', this.prefs);
     audio.settings = { ...this.prefs.audio };
     audio.applySettings();
+    await storage.set('preferences', this.prefs);
   }
 
   playUi(id: SoundId): void {
