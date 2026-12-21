@@ -1,3 +1,4 @@
+import { migrantRefit } from './migrant';
 import { Box3, Mesh, type Group, Vector3 } from 'three';
 import { getShipTemplate } from '../ships';
 import { SHIP_CLASSES } from '@/data/ships';
@@ -27,6 +28,7 @@ export function createRefit(id: string): Group {
       const tailored = allianceRefit(id, ship, k) || alienRefit(id, ship, k) || reaperRefit(id, ship, k);
       const drawingSurface = navalFinish(id, ship, k);
       if (!tailored && cls.faction !== 'reaper') serviceRuns(id, drawingSurface, k, cls.role === 'fighter');
+      migrantRefit(id, ship, k);
       driveRefit(id, ship, k);
     }
     entry = k.build();
