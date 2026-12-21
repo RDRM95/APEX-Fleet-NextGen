@@ -184,6 +184,23 @@ export class AudioEngine {
     return !!this.ctx;
   }
 
+  /** A separate output from the same final mix. Disconnect only this tap
+   * on stop so a film never reroutes speakers or requests input devices. */
+  captureMix(): { stream: MediaStream; release: () => void } | undefined {
+    this.init();
+    const master = this.master;
+    if (!master || !this.ctx?.createMediaStreamDestination) return;
+    const output = this.ctx.createMediaStreamDestination();
+    master.connect(output);
+    return {
+      stream: output.stream,
+      release() {
+        master.disconnect(output);
+        for (const track of output.stream.getTracks()) track.stop();
+      },
+    };
+  }
+
   /** Focus and visibility events can race autoplay restrictions. Leave a
    * rejected context available for the next actual input gesture. */
   resumeIfInterrupted(): void {
