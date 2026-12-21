@@ -1,8 +1,8 @@
 {
   "format": 1,
   "channel": "atlas-live",
-  "source": "d3b1bc2e229b29a218f593b4776bb434bc60014c",
-  "sequence": 18,
+  "source": "48f254383546c0c44fd0884b154ced5a785225ea",
+  "sequence": 20,
   "files": [
     {
       "path": "assets/barlow-condensed-latin-500-normal-BZhxI-S8.woff2",
@@ -85,14 +85,19 @@
       "sha256": "5368e00dac307803acf47dd3850dda4897058cbc864c35f589653bb637e9c49f"
     },
     {
+      "path": "assets/formationPlanWorker-bhyzBFrP.js",
+      "bytes": 136328,
+      "sha256": "6c3424ba8cb3ca9e79546f7aa7d66d8045bd9e88ac4065bd4bab50412c92a3fc"
+    },
+    {
       "path": "assets/horizon-Cbfyd5f4.webp",
       "bytes": 596656,
       "sha256": "5d5c80174db5a098958b20e65507ae443ca53541e1ff7d4123884f04811e2cce"
     },
     {
-      "path": "assets/hulls-COjMLo3h.webp",
-      "bytes": 1633834,
-      "sha256": "98fb0148ee394e92ac913073f8fb3ba4db2e85740ad72d095898996a0531f46f"
+      "path": "assets/hulls-D7dmffje.webp",
+      "bytes": 783542,
+      "sha256": "71a15feb0564b32b3321286372e241bd0167569ce9cb7ed6ac1b515259523545"
     },
     {
       "path": "assets/ibm-plex-mono-latin-500-normal-C_OblDzq.woff2",
@@ -105,14 +110,14 @@
       "sha256": "58dbd3853a49adb7dcb441c4b8f5550deea3db10da11f6be92808f84a196c4b4"
     },
     {
-      "path": "assets/index-DFuANhPa.js",
-      "bytes": 1555525,
-      "sha256": "48795c2bfad01d71edfaf39f7b86da7c901ef9d74fdccdfe316c0354ff5fc798"
+      "path": "assets/index-C30g9xim.js",
+      "bytes": 1681776,
+      "sha256": "80bd1231d9a0fe94df5dc12da093dbce887af36bcafd6b060fbfc6b459bd8fc2"
     },
     {
-      "path": "assets/index-Dk2mwTzI.css",
-      "bytes": 102359,
-      "sha256": "a33a3fd8d7f6af0d94785770f8bf87c0e0a7d7b8c759a5ff7fd675a14985eba2"
+      "path": "assets/index-CroeRFUy.css",
+      "bytes": 113191,
+      "sha256": "0016334e3f8bf0cdc0a5033f97f33689ea46698f65202c3dfdac2abd8cb51885"
     },
     {
       "path": "assets/luna-CsTbepP9.js",
@@ -140,9 +145,9 @@
       "sha256": "e505684ef0c4db9bbca727e8e15b5af9a43e88bf2649919763645255072fadb7"
     },
     {
-      "path": "assets/simWorker-3Q590Mv8.js",
-      "bytes": 301052,
-      "sha256": "10e38a2e558ef3e7d0df0b3ae45fb3ebffd74917858215dadd5038ca7b8663e9"
+      "path": "assets/simWorker-CwuV2swe.js",
+      "bytes": 315884,
+      "sha256": "091f26adb279d69f2860bfb1949a9410e85f275027e8d366606dbd55ec7df950"
     },
     {
       "path": "assets/surkesh-BP1oaJCj.webp",
@@ -160,14 +165,14 @@
       "sha256": "45858956b4ad138aace42fb9a9f89aff5ffd66427d9b664b386cfbe2062606d7"
     },
     {
-      "path": "assets/three-C7vtMIqh.js",
-      "bytes": 583447,
-      "sha256": "da9b65ce46516feaf5a274cf687152c48123b2c4f84961186c7be6c431075e65"
+      "path": "assets/three-_l0uHSw1.js",
+      "bytes": 586255,
+      "sha256": "cafb56c634a02f602d4fdc0f90b3ff072414b178b7742c5b4db68c592ab6f38d"
     },
     {
       "path": "index.html",
       "bytes": 1490,
-      "sha256": "413577ae88f5b4dcbe2fa7b78797457b3e8577e9c73076d548acaad2bd9181a7"
+      "sha256": "56650745635a21ba28c40f4c6cd77eba9615a8643052d6989d8414b78cc0444c"
     }
   ]
 }

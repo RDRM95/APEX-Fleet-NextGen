@@ -33,6 +33,22 @@ For a custom engagement, open **Fleet builder → Convergence AU · vs Reapers**
 
 ## Custom battles
 
+### Normandy flight
+
+Choose **Normandy flight** and set the seed to **52** for an eleven-ship interception at Charon. Search **Shipyard** for **SR-2**, **SR-3** or **Utah** to inspect each unique ship. [See the ships and hear the new Reaper discharge](atlas/flight/README.md).
+
+### Size and arrange a fleet
+
+Enter a total in the fleet card and press **Enter** or **Resize**. You can paste **5,694**. Resizing keeps assigned unique ships and scales the repeatable classes already present. Use **Undo** to reverse a count edit. Search by name or role, choose **In fleet** to show assigned classes and set a step of **1**, **10**, **100** or **1,000**. **Shift** multiplies the step by ten. Unique ships remain limited to one.
+
+Select **Pincer wings** for two flanks, **Carrier shell** for escorts at two heights or **Stepped echelon** for a sloping line. Click the preview to switch between **Plan** and **Aft view**. Set **Close**, **Standard** or **Wide** spacing. Formation and spacing also appear in live orders. The preview shows the ordered layout before opening manoeuvres and collision clearance.
+
+### Change formation in flight
+
+Press **M** to open **Formation control** without pausing the battle or changing camera. Choose a fleet or all friendly fleets. Point to a formation to preview it. Press **1–9** while the panel is open to apply the matching pattern. Try **7** for Pincer wings, change the spacing, then compare **Hold formation** and **Attack**. **Esc** closes the panel. The chart samples large fleets above 1,800 ships. Every ship still receives a station.
+
+**Follow** projects the names and markers at the same instant as the moving hull. In **Cockpit**, look for the hollow velocity marker on crewed fighters. It shows where the fighter is moving, which can differ from its heading. **H** cycles the interface. On a short display, press it twice from the full HUD to see the top of the bridge.
+
 ### Try the new ships
 
 Choose **Klendagon vs Sovereign · AU**, set seed **52** and launch to see the 94 km encounter. The prototype has three charges and a 90 second recharge. It takes at least eight seconds to release the first shot. In Shipyard, search **Sovereign** for the unique ship or **reaper_capital** for the standard capital.
@@ -59,11 +75,11 @@ Fixed gun platforms, batteries and orbital stations deploy ahead of the fleet, i
 
 ### Cross a long opening
 
-1. Choose **Set 300 km for FTL approach**, or drag **Starting distance** to 300–600 km. Shorter starts use sublight.
-2. **Auto** charges eligible fleets on both sides. **Manual** lets you press **Engage FTL** while the AI charges its own fleets. **Off** disables opening jumps for both sides.
-3. Watch the six-second countdown in the orders panel. **Abort FTL** cancels the charge. Starting again takes the full six seconds. A fleet gets one completed jump, preserving its formation and fighters. Both sides drop out at least 80 km apart and close under normal power.
+1. In **Fleet builder**, drag **Starting distance** to **140 km** or more. Launch and look for the approach controls in the orders panel. **Wait & align** keeps the fleet centre in place while ships get into position. The opponent keeps moving. **Sublight** starts or resumes a normal approach.
+2. **Engage FTL** begins a six-second charge. Use **Abort FTL** to cancel before departure. Switch to **Follow** or **Cockpit** for the 1.6-second passage. Watch a planet pass outside the window. Formation members travel together and leave at least 80 km to the enemy screen.
+3. For simultaneous automatic jumps, use **Set 300 km for automatic FTL options**. At 300 km and up, **Manual** leaves the choice to you while the AI charges. **Choose in battle** keeps the AI at sublight. **Off** disables opening jumps.
 
-A fleet with fixed installations or only fighters cannot jump. Put a mobile wing in a separate allied fleet if you want it to jump away from the line after **Advance past defences**. Holding position, guarding, individual ship orders, engine damage or combat can block the jump. A short remaining gap below 180 km also ends the opportunity. Opposing fleets share the corridor on simultaneous jumps. An obstructed exit can shorten or cancel the approach.
+Each mobile fleet gets one completed opening jump. A fleet containing fixed installations or consisting only of fighters cannot jump. Holding, guarding, engine damage, individual orders or incoming fire may prevent departure. The fleet needs clearance at both ends. A remaining gap under 102 km closes the opportunity in the new approach mode. Older saved configurations retain their previous opening rules.
 
 **Reinforcements** use their scheduled arrival and visual effect independently of this setting. To see the effect without a long approach, add a second fleet, give it a delay and use Director view. Only mobile hulls leave wakes. [Alliance arrival](atlas/arrival-alliance.png) · [Reaper arrival](atlas/arrival-reaper.png)
 
