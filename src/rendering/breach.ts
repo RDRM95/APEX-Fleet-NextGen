@@ -7,8 +7,8 @@ type Strike = Extract<BattleEvent, { type: 'projectile_impact' }>;
 type Internal = Extract<BattleEvent, { type: 'hades_detonation' }>;
 type Vessel = Pick<ShipState, 'pos' | 'vel' | 'lengthKm'>;
 const LIMIT = 40;
-const HELD = 0, TORN = 1, PLATING = 2, VENT = 3, EXIT = 4;
-const DURATION = [.35, .63, .67, .86, .57];
+const HELD = 0, TORN = 1, PLATING = 2, VENT = 3, EXIT = 4, SHEAR = 5;
+const DURATION = [.35, .63, .67, .86, .57, .44];
 
 /**
  * The spark pool owns the impact flash and debris. NuclearDetonations owns
@@ -72,6 +72,18 @@ void main() {
     width = pairId < 1. ? .139 : .054;
     intensity = pairId < 1. ? 1.05 : .77;
     vTint = mix(vec3(.38,.08,1.55),vec3(.035,.77,1.48),seed);
+  } else if (kind > 4.5) {
+    // A disruptor shears across the contact. The two broken arcs
+    // counter-rotate, lift clear of the plating and fold back together.
+    float arc = roll + pairId*.898 + hand*(time*2.3 + .35) + u*1.46;
+    vec3 radial = a*cos(arc) + b*sin(arc);
+    direction = cross(n,radial);
+    float rise = sin(3.14159*time);
+    float ring = (.25 + .77*rise) * (.89 + .12*hand + .045*noise);
+    p = radial*ring + n*(.075 + (.16 + .21*seed)*rise + .04*noise);
+    width = .058 + .059*seed;
+    intensity = 1.21;
+    vTint = hand < 0. ? vec3(.03,.76,2.25) : vec3(.53,.065,2.35);
   } else if (kind > 3.5) {
     // A compact, delayed plume of ejecta travels along the shot line.
     // Dense, fast strands lead a cooler, splayed fan of torn material.
@@ -256,6 +268,12 @@ export class BreachEffects {
       s.normalLocal.copy(s.normal).applyQuaternion(this.inverse);
       s.acrossLocal.copy(s.across).applyQuaternion(this.inverse);
     }
+  }
+
+  /** Only a confirmed disruptor hit produces field shear. Interceptions
+   * and crossover missiles still use the ordinary spark pool. */
+  disruptor(point: THREE.Vector3, from: THREE.Vector3 | undefined, ship: Vessel, damage: number, frame?: THREE.Object3D) {
+    if (damage > 0) this.start(SHEAR,point,from,ship,frame,damage,0);
   }
 
   impact(e: Strike, point: THREE.Vector3, field: THREE.Vector3 | undefined, from: THREE.Vector3 | undefined,

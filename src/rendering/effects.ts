@@ -1,6 +1,8 @@
 import { spallMaterial, tornFragments } from './spall';
 import { RAIL_STREAK, explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
 import * as THREE from 'three';
+import { Torpedoes } from './torpedoes';
+export { missileScale } from './torpedoes';
 import { projectileBatch } from './projectileTrails';
 import { Rng } from '@/core/rng';
 import { KM } from './geometry';
@@ -85,13 +87,6 @@ export function boltGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** A missile's point of light: its radius in render units, its scale at a distance, and the widest it is drawn as an angle (radians). */
-const MISSILE_RADIUS = 0.12, MISSILE_SCALE = 2.2, MISSILE_ANGLE = 0.006;
-/** The scale a missile is drawn at from `distance` away (render units): never wider than MISSILE_ANGLE. */
-export function missileScale(distance: number): number {
-  return Math.min(MISSILE_SCALE, Math.max(0.02, (distance * MISSILE_ANGLE) / MISSILE_RADIUS));
-}
-
 /** Local +Z points at the far end. A miss only loses its radius and
  * light in the second half. The same clear end is used by core and halo. */
 function beamTube(miss: boolean): THREE.CylinderGeometry {
@@ -149,7 +144,6 @@ export class EffectsSystem {
   private readonly tracerMax = 1024;
   private readonly tracerMesh: THREE.InstancedMesh;
   private readonly tracerColour = new THREE.Color();
-  private readonly tracerDummy = new THREE.Object3D();
   private readonly tracerAxis = new THREE.Vector3();
   private readonly tracerRight = new THREE.Vector3();
   private readonly tracerUp = new THREE.Vector3();
@@ -174,8 +168,7 @@ export class EffectsSystem {
   private readonly pdColors = new Float32Array(512 * 6);
   private readonly pdLines: THREE.LineSegments;
 
-  // Missiles (instanced points).
-  private readonly missileMesh: THREE.InstancedMesh;
+  readonly torpedoes = new Torpedoes();
 
   private readonly debrisGeo = tornFragments();
   private readonly debrisTint = new THREE.Color();
@@ -201,14 +194,7 @@ export class EffectsSystem {
     this.pdGeometry.setDrawRange(0, 0);
     this.group.add(this.pdLines);
 
-    const mGeo = new THREE.SphereGeometry(MISSILE_RADIUS, 10, 6);
-    const mMat = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.missileMesh = new THREE.InstancedMesh(mGeo, mMat, 512);
-    this.missileMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.missileMesh.frustumCulled = false;
-    this.missileMesh.count = 0;
-    this.group.add(this.missileMesh);
-
+    this.group.add(this.torpedoes.casings, this.torpedoes.trails);
     this.group.add(this.flashLight, this.barriers.group, this.nuclear.group, this.wrecks.group);
     this.nuclear.onDetonation = (moment) => this.detonated(moment);
     for (const batch of this.sparkBatches) this.group.add(batch.mesh);
@@ -586,26 +572,8 @@ export class EffectsSystem {
     }
   }
 
-  /**
-   * A missile is drawn as a point of light. From a seat on the ship that launched it, it was a ball a few dozen
-   * metres across leaving the bow, and filled the picture: `eye` is where the camera is, and a missile is drawn no
-   * larger than a few pixels' worth of the way to it.
-   */
-  setMissiles(items: readonly { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive?: boolean }[], alpha: number, dt: number, eye?: THREE.Vector3): void {
-    let n = 0;
-    const stride=Math.max(1,Math.ceil(items.length/512));
-    for(let i=0;i<items.length;i+=stride){
-      const it=items[i];
-      if(it.alive===false)continue;
-      if (n >= 512) break;
-      this.tracerDummy.position.set((it.pos.x + it.vel.x * alpha * dt) * KM, (it.pos.y + it.vel.y * alpha * dt) * KM, (it.pos.z + it.vel.z * alpha * dt) * KM);
-      this.tracerDummy.rotation.set(0, 0, 0);
-      this.tracerDummy.scale.setScalar(eye ? missileScale(this.tracerDummy.position.distanceTo(eye)) : MISSILE_SCALE);
-      this.tracerDummy.updateMatrix();
-      this.missileMesh.setMatrixAt(n++, this.tracerDummy.matrix);
-    }
-    this.missileMesh.count = n;
-    this.missileMesh.instanceMatrix.needsUpdate = true;
+  setMissiles(items: Parameters<Torpedoes['update']>[0], alpha: number, dt: number, eye?: THREE.Vector3, time = 0, reduced = false): void {
+    this.torpedoes.update(items, alpha, dt, eye, time, reduced);
   }
 
   /** Active beams: reuse geometry, meshes and impact sprites instead of
@@ -765,6 +733,7 @@ export class EffectsSystem {
   dispose(): void {
     this.clear();
     this.barriers.dispose();
+    this.torpedoes.casings.dispose();
     const geometries = new Set<THREE.BufferGeometry>([this.beamGeometry, this.missedBeamGeometry]);
     const materials = new Set<THREE.Material>();
     this.group.traverse(object => {
@@ -796,7 +765,7 @@ export class EffectsSystem {
     this.setBeams([]);
     this.setPointDefence([]);
     this.tracerMesh.count = 0;
-    this.missileMesh.count = 0;
+    this.torpedoes.clear();
     this.flashLight.intensity = 0;
   }
 }

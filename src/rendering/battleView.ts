@@ -853,7 +853,7 @@ export class BattleView {
 
     // A cut can put the eye directly behind a newly launched torpedo. Size
     // its light against this frame's eye or it can cover the entire canopy.
-    this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
+    this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position, sim.time, !!this.settings.reducedFlash);
     // From a seat the ship's own hull is seen along its length, and at that angle it mirrors the surroundings'
     // lamps: a white glare where its deck should be. The surroundings are turned down for a seat.
     this.scene.environmentIntensity = this.rig.mode === 'cockpit' ? SEAT_ENVIRONMENT : ENVIRONMENT;
@@ -1432,7 +1432,8 @@ export class BattleView {
           if (t && e.hullDamage > 0 && e.barrierDamage === 0 && e.barriersAfter === 0)
             this.effects.barriers.exposed(t.id);
           const field = t && e.barrierDamage > 0 ? this.fieldSource(t, v) : undefined;
-          if (t && shooter?.weapons.some((w) => w.def.id === e.weaponId && w.def.warhead === 'nuclear')) {
+          const ordnance = shooter?.weapons.find((w) => w.def.id === e.weaponId)?.def;
+          if (t && shooter && ordnance?.warhead === 'nuclear') {
             const centre = this.tmpB.set(t.pos.x * KM, t.pos.y * KM, t.pos.z * KM);
             const outward = pos.clone().sub(centre);
             if (outward.lengthSq() < 1e-6) outward.set(shooter.pos.x * KM, shooter.pos.y * KM, shooter.pos.z * KM).sub(centre);
@@ -1470,7 +1471,9 @@ export class BattleView {
             this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
           }
           if (e.weaponId === 'klendagon_rift') this.klendagon?.impact(pos, e.t, e.shipId);
-          if (t) this.breaches.impact(e, pos, barrierContact, incoming, t, v?.built.group ?? field);
+          if (t && ordnance?.kind === 'disruptor_torpedo' && !e.glancing) {
+            this.breaches.disruptor(pos, incoming, t, e.barrierDamage + e.hullDamage, v?.built.group ?? field);
+          } else if (t) this.breaches.impact(e, pos, barrierContact, incoming, t, v?.built.group ?? field);
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;
         }
