@@ -29,7 +29,8 @@ import { assertLoreCompatible } from '@/timelines/lore';
 import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
-import { assignSlots } from './formations';
+import { assignSlots, fleetSlotSeed, slotToWorld } from './formations';
+import { hullRadius, SlotClearance } from './slotClearance';
 import { ApproachControl } from './approach';
 import { canonHarvest } from './reaperDoctrine';
 import { guardLine } from './guard';
@@ -83,18 +84,6 @@ import type {
 export const SIM_DT = 0.05;
 /** The most Oculus one ship can be given by its fleet's orders, and the most a fleet so ordered puts in the air. */
 export const OCULUS_SHIP_LIMIT = 24, OCULUS_FLEET_LIMIT = 160;
-
-/** Stable per-fleet layout identity. Do not consume combat RNG or hash user
- * account data: only the battle seed and authored anonymous fleet ID. */
-function fleetSlotSeed(seed: number, fleetId: string): number {
-  let h = (seed | 0) ^ 0x811c9dc5;
-  for (let i = 0; i < fleetId.length; i++)
-    h = Math.imul(h ^ fleetId.charCodeAt(i), 16777619);
-  return h | 0;
-}
-
-/** A deploying hull keeps this many hull-radius sums from any hull of another fleet. */
-const DEPLOYMENT_CLEARANCE = 1.1;
 
 const DEFAULT_ORDERS: FleetOrders = {
   order: 'attack',
@@ -222,13 +211,14 @@ export class BattleSimulation implements AiContext {
       created.map((s) => ({ id: s.id, classId: s.classId, role: s.role, lengthKm: s.lengthKm })),
       fleet.orders.formation,
       fleetSlotSeed(this.config.seed, fleet.spec.id),
+      fleet.orders.spacing,
     );
     for (const s of created) s.slot = slots.get(s.id) ?? v3();
     this.clearOfOtherFleets(fleet, created);
     // A conventional fleet deploys as it will advance: its screen close to its gun line.
     this.assignOpeningStations(fleet, created);
     for (const s of created) {
-      const world = this.slotWorld(fleet, s.openingSlot ?? s.slot);
+      const world = slotToWorld(fleet.anchor, fleet.heading, s.openingSlot ?? s.slot);
       s.pos = world;
       s.prevPos = clone(world);
       s.heading = clone(fleet.heading);
@@ -248,87 +238,50 @@ export class BattleSimulation implements AiContext {
     if (this.time > 0) this.emit({ t: this.time, type: 'reinforcement_arrival', fleetId: spec.id, side: spec.side });
   }
 
-  /**
-   * A fleet's own slots are clear of each other, but fleets are laid out one at a time: allied fleets stationed side
-   * by side, or a reinforcement arriving where a battle is going on, could place a hull inside one already there.
-   * Any hull of the new fleet that would stand within clearance of a hull from another fleet takes the nearest free
-   * station beside its slot instead. Runs once per deployment; largest hulls keep their slots first.
-   */
-  private clearOfOtherFleets(fleet: FleetState, created: ShipState[]): void {
-    const others = this.ships.filter(s => s.alive && !s.escaped);
-    if (!others.length) return;
-    const placed: { pos: Vec3; radius: number }[] = others.map(s => ({ pos: s.pos, radius: s.radiusKm }));
-    const blocked = (pos: Vec3, radius: number, to: number): boolean => {
-      for (let i = 0; i < to; i++) {
-        const other = placed[i], reach = (radius + other.radius) * DEPLOYMENT_CLEARANCE;
-        const dx = pos.x - other.pos.x, dy = pos.y - other.pos.y, dz = pos.z - other.pos.z;
-        if (dx * dx + dy * dy + dz * dz < reach * reach) return true;
-      }
-      return false;
-    };
-    const order = created.map((ship, index) => ({ ship, index })).sort((a, b) => b.ship.radiusKm - a.ship.radiusKm || a.index - b.index);
-    for (const { ship } of order) {
-      const origin = ship.slot;
-      let world = this.slotWorld(fleet, origin);
-      // A hull is only moved for a hull of another fleet; once moved it must also clear its own fleet's hulls.
-      if (blocked(world, ship.radiusKm, others.length)) {
-        const step = Math.max(0.08, ship.lengthKm * 1.1);
-        for (let attempt = 1; ; attempt++) {
-          const angle = attempt * 2.399963229728653, reach = Math.sqrt(attempt) * step;
-          ship.slot = v3(origin.x + Math.cos(angle) * reach, origin.y + Math.sin(attempt * 1.7) * step * 0.35, origin.z + Math.sin(angle) * reach);
-          world = this.slotWorld(fleet, ship.slot);
-          if (!blocked(world, ship.radiusKm, placed.length)) break;
-        }
-      }
-      placed.push({ pos: world, radius: ship.radiusKm });
-    }
+  /** Keep live ships outside this assignment in the grid. Already deployed
+   * installations are obstacles even when they belong to the same fleet. */
+  private deploymentGrid(mine: ShipState[]): SlotClearance {
+    const own = new Set(mine);
+    let radius = 0;
+    for (const s of mine) radius = Math.max(radius, s.radiusKm);
+    for (const s of this.ships) if (s.alive && !s.escaped) radius = Math.max(radius, s.radiusKm);
+    const grid = new SlotClearance(radius);
+    for (const s of this.ships)
+      if (s.alive && !s.escaped && !own.has(s)) grid.reserve(s.pos, s.radiusKm);
+    return grid;
   }
 
-  /**
-   * The places a conventional fleet's hulls keep until it has joined the battle: the screen drawn in to its gun
-   * line (ai.ts, `openingSlot`). Drawing ranks together can put one hull in another's place, so each hull that is
-   * moved takes the nearest station to its drawn-in place that is clear of every hull already placed, its own
-   * fleet's and any other's, largest hulls first: the same rule, and the same clearance, as `clearOfOtherFleets`.
-   */
+  /** A reinforcement can arrive inside an occupied lane. Every displaced
+   * hull reserves its new station before the next one is considered, so it
+   * cannot steal an unblocked member's slot without that member yielding. */
+  private clearOfOtherFleets(fleet: FleetState, mine: ShipState[]): void {
+    if (!this.ships.length) return;
+    const grid = this.deploymentGrid(mine);
+    const world = (slot: Vec3) => slotToWorld(fleet.anchor, fleet.heading, slot);
+    for (const ship of [...mine].sort((a, b) => b.radiusKm - a.radiusKm))
+      ship.slot = grid.place(ship.slot, ship.radiusKm, world);
+  }
+
+  /** A conventional screen draws in towards its gun line during the opening
+   * approach. Reserve all unchanged stations first, including fighter
+   * flights. Drawn-in escorts then take the nearest clear place by size. */
   private assignOpeningStations(fleet: FleetState, mine: ShipState[]): void {
     for (const s of mine) s.openingSlot = undefined;
     if (!holdsFormation(fleet)) return;
-    const hulls = mine.filter(s => s.role !== 'fighter');
-    const lineZ = formationLineZ(hulls), own = new Set(mine);
-    const placed: { pos: Vec3; radius: number }[] = this.ships.filter(s => s.alive && !s.escaped && !own.has(s)).map(s => ({ pos: s.pos, radius: s.radiusKm }));
-    const moved: { ship: ShipState; index: number; to: Vec3 }[] = [];
-    hulls.forEach((ship, index) => {
+    const lineZ = formationLineZ(mine);
+    const moved: { ship: ShipState; to: Vec3 }[] = [];
+    for (const ship of mine) {
+      if (ship.role === 'fighter') continue;
       const to = openingSlot(ship.slot, lineZ);
-      if (to === ship.slot) placed.push({ pos: this.slotWorld(fleet, ship.slot), radius: ship.radiusKm });
-      else moved.push({ ship, index, to });
-    });
-    const blocked = (pos: Vec3, radius: number): boolean => {
-      for (const other of placed) {
-        const reach = (radius + other.radius) * DEPLOYMENT_CLEARANCE;
-        const dx = pos.x - other.pos.x, dy = pos.y - other.pos.y, dz = pos.z - other.pos.z;
-        if (dx * dx + dy * dy + dz * dz < reach * reach) return true;
-      }
-      return false;
-    };
-    moved.sort((a, b) => b.ship.radiusKm - a.ship.radiusKm || a.index - b.index);
-    for (const { ship, to } of moved) {
-      let slot = to, world = this.slotWorld(fleet, slot);
-      const step = Math.max(0.08, ship.lengthKm * 1.1);
-      for (let attempt = 1; blocked(world, ship.radiusKm); attempt++) {
-        const angle = attempt * 2.399963229728653, reach = Math.sqrt(attempt) * step;
-        slot = v3(to.x + Math.cos(angle) * reach, to.y + Math.sin(attempt * 1.7) * step * 0.35, to.z + Math.sin(angle) * reach);
-        world = this.slotWorld(fleet, slot);
-      }
-      ship.openingSlot = slot;
-      placed.push({ pos: world, radius: ship.radiusKm });
+      if (to !== ship.slot) moved.push({ ship, to });
     }
-  }
-
-  private slotWorld(fleet: FleetState, slot: Vec3): Vec3 {
-    const h = fleet.heading;
-    const rx = h.z;
-    const rz = -h.x;
-    return v3(fleet.anchor.x + rx * slot.x + h.x * slot.z, fleet.anchor.y + slot.y, fleet.anchor.z + rz * slot.x + h.z * slot.z);
+    if (!moved.length) return;
+    const grid = this.deploymentGrid(mine);
+    const world = (slot: Vec3) => slotToWorld(fleet.anchor, fleet.heading, slot);
+    const moving = new Set(moved.map(m => m.ship));
+    for (const ship of mine) if (!moving.has(ship)) grid.reserve(world(ship.slot), ship.radiusKm);
+    moved.sort((a, b) => b.ship.radiusKm - a.ship.radiusKm);
+    for (const { ship, to } of moved) ship.openingSlot = grid.place(to, ship.radiusKm, world);
   }
 
   private rulesFor(spec: FleetSpec): RuleSet {
@@ -411,7 +364,7 @@ export class BattleSimulation implements AiContext {
       heading: v3(0, 0, 1),
       prevHeading: v3(0, 0, 1),
       lengthKm,
-      radiusKm: Math.max(0.02, lengthKm * 0.5),
+      radiusKm: hullRadius(lengthKm),
       signature: cls.signature * (cls.id === 'reaper_destroyer' && codexDestroyers(rules) ? CODEX_DESTROYER.signature : 1),
       hull: stats.hull,
       maxHull: stats.hull,
@@ -581,7 +534,7 @@ export class BattleSimulation implements AiContext {
       if (patch.order === 'retreat' || patch.order === 'withdraw') patch = { ...patch, order: 'attack' };
       if (patch.primaryFire === 'hold') patch = { ...patch, primaryFire: 'free' };
     }
-    const prevFormation = fleet.orders.formation;
+    const prevFormation = fleet.orders.formation, prevSpacing = fleet.orders.spacing ?? 'standard';
     const prevOrder=fleet.orders.order;
     if (patch.order && patch.order !== 'attack' && fleet.guarding) fleet.guarding = false;
     fleet.orders = { ...fleet.orders, ...patch, ...(patch.position ? { position: scale(patch.position, S) } : {}) };
@@ -592,7 +545,7 @@ export class BattleSimulation implements AiContext {
       for(const ship of this.ships)if(ship.fleetId===fleetId)
         this.retreatOrigins.delete(ship.id);
     }
-    if (patch.formation && patch.formation !== prevFormation) this.reassignSlots(fleet);
+    if (fleet.orders.formation !== prevFormation || (fleet.orders.spacing ?? 'standard') !== prevSpacing) this.reassignSlots(fleet);
     if (patch.order === 'attack_target' && patch.targetId) {
       fleet.focusTargetId = patch.targetId;
       for (const s of this.ships) if (s.fleetId === fleetId && s.alive && s.role !== 'fighter') {
@@ -770,13 +723,17 @@ export class BattleSimulation implements AiContext {
   }
 
   private reassignSlots(fleet: FleetState): void {
-    const mine = this.ships.filter((s) => s.fleetId === fleet.spec.id && s.alive && !s.escaped);
+    // A command changes destinations, never live positions, flight commands
+    // or the station of an immobile gun platform.
+    const mine = this.ships.filter(s => s.fleetId === fleet.spec.id && s.alive && !s.escaped && s.maxSpeed > 0);
     const slots = assignSlots(
       mine.map((s) => ({ id: s.id, classId: s.classId, role: s.role, lengthKm: s.lengthKm })),
       fleet.orders.formation,
       fleetSlotSeed(this.config.seed, fleet.spec.id),
+      fleet.orders.spacing,
     );
-    for (const s of mine) if (s.maxSpeed > 0) s.slot = slots.get(s.id) ?? s.slot;
+    for (const s of mine) s.slot = slots.get(s.id) ?? s.slot;
+    this.clearOfOtherFleets(fleet, mine);
     this.assignOpeningStations(fleet, mine);
   }
 

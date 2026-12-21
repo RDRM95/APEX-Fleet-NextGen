@@ -1,6 +1,7 @@
 import { v3, type Vec3 } from '@/core/vec3';
 import type { ShipRole } from '@/data/types';
-import type { FormationType } from './types';
+import { FORMATION_SPACING, type FormationType, type FormationSpacing } from './types';
+import { SlotClearance, hullRadius, HULL_CLEARANCE } from './slotClearance';
 import { BATTLESPACE_SCALE } from './constants';
 import { DEFENCE_GAP_KM, isFixedDefence } from './defence';
 
@@ -43,24 +44,29 @@ function spreadIndex(i: number): number {
 
 const CHUNK_LIMITS = [8, 12, 16, 24];
 const SLOT_SCALE = Math.max(BATTLESPACE_SCALE, 0.55);
-// Original catalogue bounds for the four nominal layout tiers. Keeping this
-// guard preserves established small ME layouts while bigger crossover/future
-// hulls receive the same physical clearance used by large formations.
-const NOMINAL_TIER_MAX_KM = [2.4, 0.56, 0.216, 0.018];
+/** Stable per-fleet layout identity. Do not consume combat RNG or hash user
+ * account data: only the battle seed and authored anonymous fleet ID. */
+export function fleetSlotSeed(seed: number, fleetId: string): number {
+  let h = (seed | 0) ^ 0x811c9dc5;
+  for (let i = 0; i < fleetId.length; i++)
+    h = Math.imul(h ^ fleetId.charCodeAt(i), 16777619);
+  return h | 0;
+}
+
 /** Half-height of a large fleet's altitude bands as a share of its frontage. */
 export const ALTITUDE_BAND_SHARE = 0.07;
 /** The most a battle group stands above or below its fleet's level, in slot units after scaling. */
 export const ALTITUDE_BAND_LIMIT = 6;
 
-export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 0): Map<string, Vec3> {
+export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 0, spacing: FormationSpacing = 'standard'): Map<string, Vec3> {
   const fixed = ships.filter(s => s.classId && isFixedDefence(s.classId));
-  if (!fixed.length) return mobileSlots(ships, formation, seed);
+  if (!fixed.length) return mobileSlots(ships, formation, seed, spacing);
 
   // A station can carry fighters, but it cannot follow a carrier into the rear
   // ranks. Form the mobile fleet independently, then screen its foremost hull.
   const mobile = ships.filter(s => !s.classId || !isFixedDefence(s.classId));
-  const slots = mobileSlots(mobile, formation, seed);
-  const deployedRadius = (ship: SlotShip) => Math.max(0.02, ship.lengthKm / 2) * 1.1;
+  const slots = mobileSlots(mobile, formation, seed, spacing);
+  const deployedRadius = (ship: SlotShip) => hullRadius(ship.lengthKm) * HULL_CLEARANCE;
   let leadingEdge = 0;
   for (const s of mobile) leadingEdge = Math.max(leadingEdge, slots.get(s.id)!.z + deployedRadius(s));
   fixed.sort((a, b) => b.lengthKm - a.lengthKm);
@@ -77,64 +83,22 @@ export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 
   return slots;
 }
 
-function mobileSlots(ships: SlotShip[], formation: FormationType, seed: number): Map<string, Vec3> {
+function mobileSlots(ships: SlotShip[], formation: FormationType, seed: number, spacing: FormationSpacing): Map<string, Vec3> {
   const counts = [0, 0, 0, 0];
   for (const ship of ships) counts[tier(ship.role)]++;
   const large = counts.some((count, i) => count > CHUNK_LIMITS[i]);
-  const raw = large ? assignBattleGroups(ships, formation, seed) : assignSlotsNominal(ships, formation);
-  // Spacing between ships compresses with the battlespace, but never below
-  // what keeps hulls from overlapping.
+  const raw = large ? assignBattleGroups(ships, formation, seed) : assignSlotsNominal(ships, formation, true);
+  // Physical clearance still applies to small and tightly drawn fleets.
+  // Never alter the stable role order of the output map during the search.
+  const scale = SLOT_SCALE * (FORMATION_SPACING[spacing] ?? 1);
   const slots = new Map<string, Vec3>();
-  for (const [id, v] of raw) slots.set(id, v3(v.x * SLOT_SCALE, v.y * SLOT_SCALE, v.z * SLOT_SCALE));
-  const oversized = ships.some(ship => ship.lengthKm > NOMINAL_TIER_MAX_KM[tier(ship.role)]);
-  if (large || oversized) separateFormationHulls(ships, slots);
+  for (const [id, v] of raw) slots.set(id, v3(v.x * scale, v.y * scale, v.z * scale));
+  // Small squadrons can slide sideways without leaving their authored
+  // altitude lane. Crowded battlegroups have some vertical room to adjust.
+  const grid = new SlotClearance(ships.reduce((r, ship) => Math.max(r, hullRadius(ship.lengthKm)), 0), large ? .35 : 0);
+  const ordered = [...ships].sort((a, b) => tier(a.role) - tier(b.role) || b.lengthKm - a.lengthKm);
+  for (const ship of ordered) slots.set(ship.id, grid.place(slots.get(ship.id)!, hullRadius(ship.lengthKm)));
   return slots;
-}
-
-/** Keep mixed tiers clear without moving established small-fleet layouts. */
-function separateFormationHulls(ships: SlotShip[], slots: Map<string, Vec3>): void {
-  const cellSize = Math.max(0.1, ...ships.map((ship) => ship.lengthKm * 1.1));
-  const cells = new Map<string, { pos: Vec3; radius: number }[]>();
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-  // Place the largest tiers first so escort clearance cannot displace a capital.
-  const ordered = ships.map((ship, index) => ({ ship, index })).sort((a, b) => tier(a.ship.role) - tier(b.ship.role) || a.index - b.index);
-  for (const { ship } of ordered) {
-    const pos = slots.get(ship.id)!;
-    const origin = { ...pos };
-    const radius = Math.max(0.01, ship.lengthKm * 0.55);
-    const step = Math.max(0.08, ship.lengthKm * 1.1);
-    let attempt = 0;
-    for (;;) {
-      const cx = Math.floor(pos.x / cellSize), cy = Math.floor(pos.y / cellSize), cz = Math.floor(pos.z / cellSize);
-      let overlaps = false;
-      for (let x = cx - 1; x <= cx + 1 && !overlaps; x++) {
-        for (let y = cy - 1; y <= cy + 1 && !overlaps; y++) {
-          for (let z = cz - 1; z <= cz + 1 && !overlaps; z++) {
-            for (const other of cells.get(key(x, y, z)) ?? []) {
-              if (Math.hypot(pos.x - other.pos.x, pos.y - other.pos.y, pos.z - other.pos.z) < radius + other.radius) {
-                overlaps = true;
-                break;
-              }
-            }
-          }
-        }
-      }
-      if (!overlaps) {
-        const k = key(cx, cy, cz);
-        const cell = cells.get(k) ?? [];
-        cell.push({ pos, radius });
-        cells.set(k, cell);
-        break;
-      }
-      // Search nearby lateral stations instead of stacking displaced escorts
-      // into a vertical tower. This runs only on assignment, never per frame.
-      const angle = ++attempt * 2.399963229728653;
-      const searchRadius = Math.sqrt(attempt) * step;
-      pos.x = origin.x + Math.cos(angle) * searchRadius;
-      pos.z = origin.z + Math.sin(angle) * searchRadius;
-      pos.y = origin.y + Math.sin(attempt * 1.7) * step * 0.35;
-    }
-  }
 }
 
 /** Stable, independent layout noise. Never use the combat RNG: layouts must be
@@ -160,6 +124,7 @@ function localFormation(formation: FormationType, seed: number, index: number): 
     case 'defensive_screen': return roll < 0.61 ? 'defensive_screen' : roll < 0.85 ? 'line_abreast' : 'fighter_screen';
     case 'fighter_screen': return roll < 0.60 ? 'fighter_screen' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
     case 'capital_column': return roll < 0.82 ? 'capital_column' : 'line_abreast';
+    case 'pincer': case 'carrier_shell': case 'echelon': return formation;
     case 'dispersed': return roll < 0.6 ? 'dispersed' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
   }
 }
@@ -167,7 +132,7 @@ function localFormation(formation: FormationType, seed: number, index: number): 
 /** Organics should not resolve into identical rows of cloned battle groups.
  * Uneven task-group strengths, distinct local formations and broad strategic
  * salients create a different overview silhouette for each scenario seed.
- * Individual tactical clearance is maintained by separateFormationHulls().
+ * Individual tactical clearance is maintained by SlotClearance.
  * The layout costs O(N + G log G) on assignment; nothing runs per render frame.
  * Reaper-only formations deliberately keep their ordered pressure-wave look. */
 function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: number): Map<string, Vec3> {
@@ -237,6 +202,14 @@ function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: n
       : ((rank + wave) % 2 === 0 ? 1 : -1) * (0.45 + 0.55 * Math.min(1, Math.abs(wing) / Math.max(1, (wings - 1) / 2)));
     let y = band * bandHeight;
     switch (formation) {
+      // Bend the two flanks forward, with both tips on the original line.
+      case 'pincer': z -= Math.max(0, (waveCount - 1) / 2 - Math.abs(wing)) * lateralStride * 0.42; break;
+      case 'carrier_shell': z -= (column % 2) * rearStride * 0.24; break;
+      case 'echelon':
+        // A diagonal rank split across the high and low approaches.
+        z -= (wing + (waveCount - 1) / 2) * lateralStride * 0.23;
+        y = bandHeight * (wing / Math.max(1, (waveCount - 1) / 2));
+        break;
       case 'strike_wedge': z -= Math.abs(x) * 0.32; break;
       case 'defensive_screen': z -= wing * wing * lateralStride * 0.09; break;
       case 'fighter_screen': z -= Math.abs(x) * 0.12; break;
@@ -309,7 +282,7 @@ function assignBattleGroups(ships: SlotShip[], formation: FormationType, seed: n
   return slots;
 }
 
-function assignSlotsNominal(ships: SlotShip[], formation: FormationType): Map<string, Vec3> {
+function assignSlotsNominal(ships: SlotShip[], formation: FormationType, squadron = false): Map<string, Vec3> {
   const slots = new Map<string, Vec3>();
   const byTier: SlotShip[][] = [[], [], [], []];
   for (const s of ships) byTier[tier(s.role)].push(s);
@@ -320,6 +293,50 @@ function assignSlotsNominal(ships: SlotShip[], formation: FormationType): Map<st
   const friSpacing = 1.6;
 
   switch (formation) {
+    case 'pincer': {
+      // The middle stays back as two paired attack wings push ahead.
+      for (const [rank, list] of byTier.entries()) {
+        const pitch = [capSpacing, cruSpacing * 1.28, friSpacing * 1.45, 1.12][rank];
+        list.forEach((s, i) => {
+          const flank = i % 2 ? 1 : -1;
+          const lane = (Math.floor(i / 2) + 0.5) * pitch;
+          const x = list.length === 1 ? 0 : flank * (lane + rank * 1.35);
+          slots.set(s.id, v3(x, rank ? flank * (rank % 2 ? 1.5 : -1.5) : 0, rank * 3 + lane * 0.55 - pitch * 0.5));
+        });
+      }
+      break;
+    }
+    case 'carrier_shell': {
+      // Carriers and the principal hulls keep the centre. Two elliptical
+      // guard rings wrap them in all three axes. Fighters picket the bow.
+      const core = [...caps].sort((a, b) => Number(b.role === 'carrier') - Number(a.role === 'carrier'));
+      core.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * capSpacing, 0, 0)));
+      const radius = Math.max(4, Math.floor(core.length / 2) * capSpacing);
+      for (const [j, ring] of [cruisers, frigates].entries()) {
+        ring.forEach((s, i) => {
+          const a = (i + j * 0.5) * Math.PI * 2 / ring.length;
+          slots.set(s.id, v3(Math.sin(a) * (radius + 3 + 3 * j), Math.cos(a * 2) * (j ? -3.6 : 2.2), Math.cos(a) * (4 + j * 3)));
+        });
+      }
+      fighters.forEach((s, i) => {
+        const a = (i + 0.5) * Math.PI * 2 / fighters.length;
+        slots.set(s.id, v3(Math.sin(a) * (radius + 4), Math.cos(a) * 4.5, 10));
+      });
+      break;
+    }
+    case 'echelon': {
+      // Every tier climbs across the same oblique line. Escorts occupy
+      // the upper approach and fighter flights cross the lower one.
+      byTier.forEach((list, rank) => {
+        const pitch = [capSpacing, cruSpacing * 1.3, friSpacing * 1.5, 1.1][rank];
+        list.forEach((s, i) => {
+          const step = spreadIndex(i) - (list.length % 2 ? 0 : 0.5);
+          const climb = step / Math.max(1, (list.length - 1) / 2);
+          slots.set(s.id, v3(step * pitch, climb * 2.4 + [0, -2, 2, -3][rank], rank * 3.2 - step * pitch * 0.52));
+        });
+      });
+      break;
+    }
     case 'line_abreast': {
       caps.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * capSpacing, 0, 0)));
       cruisers.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * cruSpacing * 1.3, (i % 2 ? 1 : -1) * 1.2, 4)));
@@ -343,7 +360,11 @@ function assignSlotsNominal(ships: SlotShip[], formation: FormationType): Map<st
     case 'strike_wedge': {
       caps.forEach((s, i) => {
         const k = Math.ceil(i / 2);
-        slots.set(s.id, v3(spreadIndex(i) * capSpacing * 0.8, 0, -k * capSpacing * 0.7));
+        // Independent Reaper squadrons weave a high and low capital
+        // wing through the opposite destroyer lanes. Larger forces already
+        // have alternating altitude bands at the battle-group level.
+        const y = squadron && s.role === 'reaper_capital' && i ? (i % 2 ? -1.3 : 1.3) : 0;
+        slots.set(s.id, v3(spreadIndex(i) * capSpacing * 0.8, y, -k * capSpacing * 0.7));
       });
       cruisers.forEach((s, i) => {
         const k = Math.ceil(i / 2);

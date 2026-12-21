@@ -16,7 +16,8 @@ import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASS_LIST, getShipClass } from '@/data/ships';
 import { CONVERGENCE_FACTION_IDS, type ConvergenceFactionId, CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, SANDBOX_FACTION_IDS, isCrossoverFaction } from '@/data/types';
 import { isShipAllowedInRules } from '@/timelines/lore';
-import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
+import type { FormationType } from '@/simulation/types';
+import { formationPreview } from './formationPreview';
 import { storage } from '@/core/storage';
 
 const formatCount = (n: number) => n.toLocaleString('en-US');
@@ -145,6 +146,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
         if (field.value === '') return;
         input.seed = Math.min(4294967295, Math.max(0, Math.floor(field.valueAsNumber)));
         lock.checked = seedLocked = true;
+        refreshCounts.forEach(refresh => refresh());
       },
       onchange: () => {
         if (field.value === '') roll();
@@ -154,6 +156,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
       input.seed = freshSeed();
       field.value = String(input.seed);
       lock.checked = seedLocked = false;
+      refreshCounts.forEach(refresh => refresh());
     }
     return el('div', { class: 'field' }, [
       el('label', { class: 'field' }, ['Battle seed', field]),
@@ -402,6 +405,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
 
   /** Keep data-count prefixes stable for main and allied fleets. */
   const fleetCard = (f: CustomFleetInput, key: string, title: string, onRemove?: () => void) => {
+    const preview = formationPreview(f, key, () => input.seed);
+    refreshCounts.push(preview.refresh);
     return el('div', { class: 'entry-block', 'data-fleet-card': key, tabIndex: -1 }, [
       el('div', { class: 'row', style: { justifyContent: 'space-between' } }, [el('b', {}, title), el('span', { class: 'mono dim', 'data-power': key }, `${hullCount(hulls(f.counts, f.faction))} · ${power(points(f.counts, f.faction))}`)]),
       el('div', { class: 'row' }, [
@@ -414,8 +419,9 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
           delete f.oculus;
           render();
         } }, allowedFactions().map((fac) => el('option', { value: fac, selected: f.faction === fac }, FACTIONS[fac].name)))]),
-        el('label', { class: 'field', style: { flex: '1' } }, ['Formation', el('select', { onchange: (e: Event) => (f.formation = (e.target as HTMLSelectElement).value as FormationType) }, (Object.keys(FORMATION_LABELS) as FormationType[]).map((k) => el('option', { value: k, selected: f.formation === k }, FORMATION_LABELS[k])))]),
+        preview.field,
       ]),
+      preview.panel,
       el('div', { class: 'row' }, [
         el('label', { class: 'field', style: { flex: '2' } }, ['Fleet name', el('input', { type: 'text', value: f.name, onchange: (e: Event) => (f.name = (e.target as HTMLInputElement).value) })]),
         el('label', { class: 'field', style: { flex: '1' } }, ['Arrives at (s)', el('input', { type: 'number', min: 0, value: f.arrivalTime ?? 0, 'data-arrival': key, onchange: (e: Event) => { f.arrivalTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); updateReport(); } })]),

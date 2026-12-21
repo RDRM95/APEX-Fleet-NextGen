@@ -10,7 +10,13 @@ export type FormationType =
   | 'strike_wedge'
   | 'capital_column'
   | 'fighter_screen'
-  | 'dispersed';
+  | 'dispersed'
+  | 'pincer'
+  | 'carrier_shell'
+  | 'echelon';
+
+export type FormationSpacing = 'close' | 'standard' | 'wide';
+export const FORMATION_SPACING: Record<FormationSpacing, number> = { close: 0.75, standard: 1, wide: 1.4 };
 
 export const FORMATION_LABELS: Record<FormationType, string> = {
   defensive_screen: 'Defensive screen',
@@ -19,6 +25,9 @@ export const FORMATION_LABELS: Record<FormationType, string> = {
   capital_column: 'Capital ship formation',
   fighter_screen: 'Fighter interception screen',
   dispersed: 'Dispersed formation',
+  pincer: 'Pincer wings',
+  carrier_shell: 'Carrier shell',
+  echelon: 'Stepped echelon',
 };
 
 export type OrderType =
@@ -43,6 +52,8 @@ export interface FleetOrders {
   /** Position for defend_position. */
   position?: Vec3;
   formation: FormationType;
+  /** Distance between stations, subject to hull clearance. */
+  spacing?: FormationSpacing;
   focusFire: boolean;
   /** Hold organic dreadnought spinal guns; PD, escorts and Reapers stay active. */
   primaryFire?: 'free' | 'hold';

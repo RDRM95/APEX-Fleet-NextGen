@@ -740,7 +740,12 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
     }
   }
   const focus = fleet.focusTargetId ? ctx.getShip(fleet.focusTargetId) : undefined;
-  const enemyPosition = validEnemy(representative, focus) ? focus.pos : fleet.enemyCentre;
+  // A front wider than a battery's reach advances on the opposing line.
+  // Steering the entire formation at one priority target wheels the far
+  // flank across its own screen, even with dozens of local targets.
+  const broad = fleet.orders.order === 'attack' && fleet.enemyCentre && fleet.engagementRange &&
+    core.some(s => Math.abs(s.slot.x) > fleet.engagementRange! * .55);
+  const enemyPosition = !broad && validEnemy(representative, focus) ? focus.pos : fleet.enemyCentre;
   const myCentre = centroid(core) ?? fleet.anchor;
   // Where the line stands. At full strength that is the anchor, the point the formation was laid out round. As
   // the line loses hulls it is the anchor moved by as much as the middle of the places still filled has moved
@@ -872,6 +877,7 @@ interface Station {
 }
 interface RoleStations {
   formation: FleetState['orders']['formation'];
+  spacing: FleetState['orders']['spacing'];
   shipCount: number;
   byShip: Map<string, Station>;
 }
@@ -883,7 +889,7 @@ const roleStations = new WeakMap<FleetState, RoleStations>();
  * survivors sideways. Rebuild only for assignment changes or new deployments. */
 function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
   let cached = roleStations.get(fleet);
-  if (!cached || cached.formation !== fleet.orders.formation || cached.shipCount !== ctx.ships.length) {
+  if (!cached || cached.formation !== fleet.orders.formation || cached.spacing !== fleet.orders.spacing || cached.shipCount !== ctx.ships.length) {
     const members = ctx.ships.filter(member => member.fleetId === fleet.spec.id && member.maxSpeed > 0);
     const sums = new Map<string, { centre: Vec3; count: number }>();
     for (const member of members) {
@@ -905,7 +911,7 @@ function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
     }
     // Attack bearings come from the same deployment geometry, so they are as stable as the stations.
     for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) byShip.get(id)!.bearing = bearing;
-    cached = { formation: fleet.orders.formation, shipCount: ctx.ships.length, byShip };
+    cached = { formation: fleet.orders.formation, spacing: fleet.orders.spacing, shipCount: ctx.ships.length, byShip };
     roleStations.set(fleet, cached);
   }
   return cached;
@@ -1079,7 +1085,8 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     return { position: addScaled(slotPos, fleet.heading, -CONVOY_GAP), speedFraction: 1, face: fleet.enemyCentre };
   }
   // A fighter on an attack run follows its wing independently of the fleet slot.
-  if (!fleet.guarding && ship.role === 'fighter' && target) return fighterAttackGoal(ctx, ship, target);
+  if (!fleet.guarding && ship.role === 'fighter' && target && fleet.orders.order !== 'hold_formation')
+    return fighterAttackGoal(ctx, ship, target);
   const slotPos = slotToWorld(fleet.anchor, fleet.heading, inFormation && ship.openingSlot ? ship.openingSlot : ship.slot);
   const engaging = (!fleet.guarding && attackOrder(fleet)) || (noRetreat && (fleet.orders.order === 'withdraw' || fleet.orders.order === 'retreat'));
   if (engaging && ship.role === 'fighter' && !target && fleet.orders.fightersDeployed) {
@@ -1193,6 +1200,30 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
   const bearing = station?.bearing;
   if (bearing) position = swingStation(position, target.pos, bearing, swingAmount(dist, range));
+  // A wide line can converge on one target. Keep the outside ships on
+  // their own wing by trading axial travel for lateral separation, never
+  // by extending their range. Interior ships still use their free bearings.
+  if ((ship.role === 'reaper_capital' || ship.role === 'cruiser') && Math.abs(ship.slot.x) > range * .35) {
+    const right = v3(fleet.heading.z, 0, -fleet.heading.x);
+    const side = Math.sign(ship.slot.x);
+    const outward = dot(sub(position, fleet.anchor), right) * side;
+    const missing = Math.abs(ship.slot.x) * .9 - outward;
+    if (missing > 0) {
+      const delta = sub(position, target.pos);
+      const x = dot(delta, right) * side;
+      // A capital out on the flank can use more of its reach to cover
+      // its lane. Stop short of maximum range so an approaching target
+      // cannot pull it back and forth across the firing boundary.
+      const radius = length(delta);
+      const r = noRetreat ? Math.max(radius, Math.min(range * CLOSING_RANGE, (x + missing) / .9)) : radius;
+      const next = Math.min(x + missing, r * .9);
+      if (next > x && radius - Math.abs(x) > 1e-6) {
+        const axis = addScaled(delta, right, -x * side);
+        const factor = Math.sqrt((r * r - next * next) / (radius * radius - x * x));
+        position = addScaled(addScaled(target.pos, right, next * side), axis, factor);
+      }
+    }
+  }
   const onStation = dist <= range && isMassEffectFaction(ship.faction);
   if (onStation && ship.role === 'frigate' && station && bearing) {
     const leg = station.leg ??= { target: '', side: 1 };

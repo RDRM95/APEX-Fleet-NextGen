@@ -9,7 +9,7 @@ import { TECH_KEYS, type RuleSet, type TechModifiers } from '@/timelines/rules';
 import { TECH_RANGE } from '@/timelines/schema';
 import { isCrossoverFaction, isMassEffectFaction, type FactionId } from '@/data/types';
 import { assertLoreCompatible, isShipAllowedInRules } from '@/timelines/lore';
-import type { BattleConfig, Environment, FleetSpec, FormationType, ShipSpec, Side } from '@/simulation/types';
+import type { BattleConfig, Environment, FleetSpec, FormationSpacing, FormationType, ShipSpec, Side } from '@/simulation/types';
 import { SHIP_CLASSES } from '@/data/ships';
 import { FACTIONS } from '@/data/factions';
 
@@ -675,6 +675,7 @@ export interface CustomFleetInput {
   faction: CustomFaction;
   name: string;
   formation: FormationType;
+  spacing?: FormationSpacing;
   counts: Record<string, number>;
   /** Explicit civilization-specific tuning, validated at the builder boundary. */
   techOverride?: Partial<TechModifiers>;
@@ -747,6 +748,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
   };
   const mk = (f: CustomFleetInput, side: Side, id: string, x: number, z: number, heading: number, arrivalTime?: number, counts?: Record<string, number>): FleetSpec =>
     ({ ...fleet(id, f.faction, r, { counts: countsForFaction(counts ?? f.counts, f.faction), techOverride: safeTech(f.techOverride), name: f.name, side, position: v3(x, 0, z), heading: v3(0, 0, heading), formation: f.formation, mult: 1, arrivalTime: arrivalTime && arrivalTime > 0 ? arrivalTime : undefined, playerControlled: side === 'A' }),
+      ...(f.spacing === 'close' || f.spacing === 'wide' ? { initialOrder: { spacing: f.spacing } } : {}),
       // A Reaper fleet's Oculus, when its orders give it them.
       ...(f.faction === 'reaper' && Number.isFinite(f.oculus) ? { oculus: Math.max(0, Math.floor(f.oculus!)) } : {}) });
   // United fleets: extra fleets of any faction sit beside the main fleet, alternating left and right, 20 km apart.
@@ -758,7 +760,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
   const reinforcements = countsForFaction(input.reinforcementCounts ?? {}, reinforcementFaction);
   if (input.reinforcementTime && input.reinforcementTime > 0 && Object.values(reinforcements).some((n) => n > 0)) {
     const name = reinforcementFaction === input.sideB.faction ? `${input.sideB.name} reinforcements` : `${FACTIONS[reinforcementFaction].shortName} reinforcements`;
-    fleets.push(mk({ faction: reinforcementFaction, name, formation: input.sideB.formation, counts: reinforcements }, 'B', 'custom-b-reinforcements', 0, half + 30, -1, input.reinforcementTime));
+    fleets.push(mk({ faction: reinforcementFaction, name, formation: input.sideB.formation, spacing: input.sideB.spacing, counts: reinforcements }, 'B', 'custom-b-reinforcements', 0, half + 30, -1, input.reinforcementTime));
   }
   const sideName = (main: CustomFleetInput, extra: CustomFleetInput[] | undefined): string => (extra && extra.length > 0 ? `${main.name} + ${extra.length} allied fleet${extra.length > 1 ? 's' : ''}` : main.name);
   const config: BattleConfig = {

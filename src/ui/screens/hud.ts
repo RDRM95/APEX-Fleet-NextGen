@@ -9,8 +9,9 @@ import { applyTheme, panelTitle, themeFor } from '../factionTheme';
 import { COLUMN_FLOOR, NOTICE_FLOOR, NOTICE_HALF_WIDTH, startBelow } from '../hudLayout';
 import { FACTIONS } from '@/data/factions';
 import { getShipClass } from '@/data/ships';
-import type { BattleEvent, BattleResult, FormationType, OrderType, ShipState, TargetPriority } from '@/simulation/types';
+import type { BattleEvent, BattleResult, FormationSpacing, FormationType, OrderType, ShipState, TargetPriority } from '@/simulation/types';
 import { FORMATION_LABELS } from '@/simulation/types';
+import { FORMATION_GUIDE } from './formationPreview';
 import { assessReapers } from '@/simulation/reaperIntel';
 import { CAMERA_MODE_LABELS, type CameraMode } from '@/rendering/cameras';
 import { CHASE_VIEWS } from '@/rendering/cockpit';
@@ -202,7 +203,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   let actionsKey = '';
   const ordersPanel = el('div', { class: 'orders' });
   const approach = ctrl.config.ftlApproach && ctrl.config.ftlApproach !== 'off' ? createApproachPanel(ctrl) : undefined;
-  const formationSel = el('select');
+  const formationSel = el('select', { 'data-action': 'formation' });
+  const spacingSel = el('select', { 'data-action': 'formation-spacing', title: 'Hull spacing, with collision clearance' },
+    [el('option', { value: 'close' }, 'Close'), el('option', { value: 'standard' }, 'Standard'), el('option', { value: 'wide' }, 'Wide')]);
   const prioritySel = el('select');
   const commsBox = el('div', { class: 'comms' });
   const intelBox = el('div', { class: 'intel' });
@@ -229,14 +232,16 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   fireScope.addEventListener('change', () => ctrl.hud.refresh());
 
   const formations: Record<FormationType, string> = {
-    defensive_screen: 'Defence screen', line_abreast: 'Defensive line', strike_wedge: 'Strike group',
-    capital_column: 'Capital column', fighter_screen: 'Fighter screen', dispersed: 'Dispersed',
+    defensive_screen: 'Screen', line_abreast: 'Line', strike_wedge: 'Wedge',
+    capital_column: 'Column', fighter_screen: 'Fighters', dispersed: 'Scatter',
+    pincer: 'Pincer', carrier_shell: 'Shell', echelon: 'Echelon',
   };
   for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) {
     formationSel.append(el('option', { value: f, title: FORMATION_LABELS[f] }, formations[f]));
   }
-  for (const p of PRIORITIES) prioritySel.append(el('option', { value: p.id }, p.label));
+  for (const p of PRIORITIES) prioritySel.append(el('option', { value: p.id, title:p.label }, p.label));
   formationSel.addEventListener('change', () => ctrl.order({ formation: formationSel.value as FormationType }));
+  spacingSel.addEventListener('change', () => ctrl.order({ spacing: spacingSel.value as FormationSpacing }));
   prioritySel.addEventListener('change', () => ctrl.order({ priority: prioritySel.value as TargetPriority }));
 
   const fightersBtn = el('button', { class: 'btn', onclick: () => {
@@ -331,7 +336,12 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     el('div', { class: 'panel target-card' }, [el('div', { class: 'panel-title' }, [title('target'), detailsBtn]), shipActions, targetPanel]),
     el('div', { class: 'panel orange' }, [
       el('div', { class: 'panel-title' }, title('orders')),
-      el('div', { class: 'row', style: { marginBottom: '8px' } }, [el('label', { class: 'field', style: { flex: '1' } }, ['Formation', formationSel]), el('label', { class: 'field', style: { flex: '1' } }, ['Priority', prioritySel])]),
+      el('div', { class: 'row', style: { marginBottom: '8px', gap: '5px' } }, [
+        el('label', { class: 'field', style: { flex: '1' } }, ['Formation', formationSel]),
+        el('label', { class: 'field', style: { flex: '1.25' } }, ['Priority', prioritySel]),
+      ]),
+      el('label', { class: 'row field', style: { display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: '5px', alignItems: 'center', marginBottom: '8px' } },
+        ['Spacing', spacingSel]),
       ordersPanel,
       el('div', { class: 'spinal-fire-controls' }, [
         el('label', { class: 'field' }, [rules.special.hadesRounds ? 'HADES battery scope (AU)' : 'Spinal fire scope', fireScope]),
@@ -767,7 +777,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     const f = playerFleet();
     if (f) {
       formationSel.value = f.orders.formation;
-      formationSel.title = FORMATION_LABELS[f.orders.formation];
+      spacingSel.value = f.orders.spacing ?? 'standard';
+      formationSel.title = FORMATION_LABELS[f.orders.formation] + ' · ' + FORMATION_GUIDE[f.orders.formation];
       prioritySel.value = f.orders.priority;
       for (const b of ordersPanel.querySelectorAll<HTMLButtonElement>('[data-order]')) b.classList.toggle('active', b.dataset.order === f.orders.order);
       fightersBtn.classList.toggle('active', f.orders.fightersDeployed);
