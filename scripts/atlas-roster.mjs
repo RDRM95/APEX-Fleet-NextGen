@@ -61,7 +61,7 @@ async function inspect(source) {
 }
 const before = await inspect(baseline);
 const after = await inspect(root);
-const additions = ['cerberus_klendagon', 'sovereign'];
+const additions = ['cerberus_klendagon', 'normandy_sr2', 'normandy_sr3', 'sovereign', 'utah_sr4'];
 const previous = new Map(before.map(row => [row.id, row]));
 assert.deepEqual(after.filter(row => !previous.has(row.id)).map(row => row.id).sort(), additions);
 assert.deepEqual(after.filter(row => previous.has(row.id)).map(row => [row.id, row.length]).sort(),
@@ -75,7 +75,7 @@ const rows = after.map(({id, length, hull, overlay}) => {
   if (change === 'Fittings') details++;
   return '| ' + [`\`${id}\``, length, change, a.hull.triangles, hull.triangles, overlay.triangles].join(' | ') + ' |';
 });
-const summary = `Atlas fields ${rows.length} classes, including the new Sovereign and Project Klendagon. Of the ${before.length} shared classes, ${hulls} base hulls have different triangle data, ${details} more have revised close fittings alone and ${before.length - hulls - details} retain their geometry. All shared catalogue lengths match Build 8.`;
+const summary = `Atlas fields ${rows.length} classes, including Sovereign, Project Klendagon, Shepard’s Normandy SR-2, the APEX SR-3 and SSV Utah SR-4. Of the ${before.length} shared classes, ${hulls} base hulls have different triangle data, ${details} more have revised close fittings alone and ${before.length - hulls - details} retain their geometry. All shared catalogue lengths match Build 8.`;
 console.log(summary);
 await writeFile(resolve(root, 'docs/atlas/roster.md'), [
   '# Atlas ship inventory', '', summary, '',

@@ -1,6 +1,6 @@
 # Atlas ship inventory
 
-Atlas fields 110 classes, including the new Sovereign and Project Klendagon. Of the 108 shared classes, 70 base hulls have different triangle data, 38 more have revised close fittings alone and 0 retain their geometry. All shared catalogue lengths match Build 8.
+Atlas fields 113 classes, including Sovereign, Project Klendagon, Shepard’s Normandy SR-2, the APEX SR-3 and SSV Utah SR-4. Of the 108 shared classes, 72 base hulls have different triangle data, 36 more have revised close fittings alone and 0 retain their geometry. All shared catalogue lengths match Build 8.
 
 The check compares visible triangle positions in ship space, including the neutral pose of articulated parts. A small attachment change or reordered triangles also counts. A material change alone does not. The last column is added only when the camera draws close details. The fleet renderer uses several levels of detail, so these counts cannot predict frame rate.
 
@@ -9,11 +9,14 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | Class | Length (m) | Changed geometry | Build 8 triangles | Atlas triangles | Extra close triangles |
 |---|---:|---|---:|---:|---:|
 | `alliance_fighter` | 18 | Fittings | 512 | 512 | 1668 |
-| `alliance_frigate` | 170 | Fittings | 736 | 736 | 10354 |
+| `alliance_frigate` | 170 | Hull | 736 | 888 | 11428 |
 | `alliance_normandy_sr1` | 170 | Fittings | 748 | 748 | 10572 |
+| `normandy_sr2` | 216 | New | — | 4560 | 10180 |
+| `normandy_sr3` | 640 | New | — | 5264 | 10032 |
+| `utah_sr4` | 1040 | New | — | 6912 | 12016 |
 | `alliance_frigate_thanix` | 216 | Fittings | 1752 | 1752 | 6560 |
-| `alliance_cruiser` | 520 | Hull | 2496 | 2516 | 6914 |
-| `alliance_dreadnought` | 888 | Hull | 3232 | 2860 | 12632 |
+| `alliance_cruiser` | 520 | Hull | 2496 | 2564 | 7186 |
+| `alliance_dreadnought` | 888 | Hull | 3232 | 3292 | 12988 |
 | `alliance_omaha` | 1800 | Hull | 5856 | 3436 | 12654 |
 | `alliance_aegis_command` | 1650 | Hull | 5484 | 3416 | 10492 |
 | `alliance_valkyrie` | 2020 | Hull | 6016 | 3496 | 9916 |
@@ -23,9 +26,9 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `turian_fighter` | 17 | Fittings | 320 | 320 | 1440 |
 | `turian_frigate` | 160 | Hull | 464 | 584 | 8004 |
 | `turian_cruiser` | 560 | Hull | 1096 | 1344 | 7104 |
-| `turian_dreadnought` | 950 | Hull | 2168 | 2648 | 8336 |
-| `turian_imperator` | 4400 | Hull | 3768 | 4296 | 9688 |
-| `turian_praetor` | 1300 | Hull | 3200 | 3640 | 9080 |
+| `turian_dreadnought` | 950 | Hull | 2168 | 2136 | 8336 |
+| `turian_imperator` | 4400 | Hull | 3768 | 3540 | 10028 |
+| `turian_praetor` | 1300 | Hull | 3200 | 3216 | 10768 |
 | `salarian_fighter` | 18 | Fittings | 332 | 332 | 1668 |
 | `salarian_frigate` | 150 | Hull | 1204 | 1976 | 6512 |
 | `salarian_cruiser` | 520 | Hull | 2060 | 2440 | 6900 |
@@ -36,15 +39,15 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `asari_dreadnought` | 900 | Hull | 3296 | 3456 | 9264 |
 | `destiny_ascension` | 1600 | Hull | 3484 | 6792 | 13744 |
 | `cerberus_fighter` | 17 | Fittings | 392 | 392 | 1748 |
-| `cerberus_frigate` | 180 | Fittings | 552 | 552 | 7556 |
+| `cerberus_frigate` | 180 | Hull | 552 | 608 | 8084 |
 | `cerberus_phantom` | 310 | Fittings | 420 | 420 | 4168 |
-| `cerberus_cruiser` | 560 | Hull | 2688 | 2944 | 6902 |
-| `cerberus_omaha` | 1800 | Hull | 6096 | 3448 | 11548 |
-| `cerberus_dreadnought` | 900 | Hull | 3472 | 3952 | 12436 |
+| `cerberus_cruiser` | 560 | Hull | 2688 | 2636 | 6902 |
+| `cerberus_omaha` | 1800 | Hull | 6096 | 4456 | 12354 |
+| `cerberus_dreadnought` | 900 | Hull | 3472 | 3172 | 12436 |
 | `geth_fighter` | 16 | Fittings | 268 | 268 | 2080 |
-| `geth_frigate` | 150 | Hull | 980 | 968 | 11268 |
-| `geth_cruiser` | 520 | Hull | 2996 | 3144 | 13136 |
-| `geth_dreadnought` | 1100 | Hull | 4964 | 7036 | 14308 |
+| `geth_frigate` | 150 | Hull | 980 | 986 | 5820 |
+| `geth_cruiser` | 520 | Hull | 2996 | 2660 | 10688 |
+| `geth_dreadnought` | 1100 | Hull | 4964 | 5420 | 10896 |
 | `quarian_fighter` | 18 | Fittings | 324 | 324 | 2172 |
 | `quarian_frigate` | 190 | Hull | 868 | 1020 | 8892 |
 | `quarian_cruiser` | 480 | Hull | 2000 | 3376 | 6044 |
@@ -54,11 +57,11 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `collector_cruiser` | 1100 | Hull | 3132 | 8244 | 8483 |
 | `reaper_transport` | 600 | Hull | 1380 | 6460 | 4504 |
 | `reaper_processor` | 900 | Hull | 1496 | 9116 | 6263 |
-| `reaper_destroyer` | 160 | Hull | 10720 | 10540 | 9061 |
-| `reaper_capital` | 2000 | Hull | 13788 | 13968 | 10624 |
-| `sovereign` | 2000 | New | — | 14776 | 10624 |
-| `reaper_ascendant` | 30000 | Hull | 13980 | 14884 | 10630 |
-| `harbinger` | 2400 | Hull | 15216 | 12704 | 10934 |
+| `reaper_destroyer` | 160 | Hull | 10720 | 10480 | 10050 |
+| `reaper_capital` | 2000 | Hull | 13788 | 13944 | 11613 |
+| `sovereign` | 2000 | New | — | 14752 | 11613 |
+| `reaper_ascendant` | 30000 | Hull | 13980 | 14860 | 11619 |
+| `harbinger` | 2400 | Hull | 15216 | 12680 | 11659 |
 | `unsc_marathon` | 1192 | Hull | 1440 | 1784 | 7472 |
 | `unsc_infinity` | 5694 | Hull | 1984 | 2868 | 8832 |
 | `covenant_ccs` | 1782 | Hull | 5400 | 6832 | 7036 |
@@ -81,8 +84,8 @@ Reproduce with `node scripts/atlas-roster.mjs ../convergence` using a clean work
 | `sos_dawn` | 1830 | Fittings | 5824 | 5824 | 13630 |
 | `sos_vigil` | 720 | Fittings | 5644 | 5644 | 9088 |
 | `sos_talon` | 280 | Fittings | 5156 | 5156 | 9568 |
-| `axiom_ancient` | 4200 | Hull | 13860 | 14768 | 10632 |
-| `axiom_warden` | 280 | Hull | 10792 | 10940 | 9061 |
+| `axiom_ancient` | 4200 | Hull | 13860 | 14744 | 11088 |
+| `axiom_warden` | 280 | Hull | 10792 | 10880 | 9517 |
 | `exile_ark` | 2600 | Hull | 800 | 3112 | 10748 |
 | `exile_raider` | 730 | Hull | 592 | 1496 | 8216 |
 | `compact_siege` | 1120 | Hull | 3364 | 4312 | 9404 |
