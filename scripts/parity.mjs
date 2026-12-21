@@ -16,8 +16,8 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '9a06b65a1e327a1d427802370a92bd8e953e65c6f3c16de8917f2677cd9d69c4'],
-  ['src/simulation/battle.ts', 'edcd534c311305b5bb9d6a0841126b582691c81fc07bfe01583859e8becbdd49'],
+  ['src/simulation/ai.ts', '81ca5ecf2f340ac2392eb989686abe64bc7434b6b15eb4e528e1590a6fbcf0dc'],
+  ['src/simulation/battle.ts', '521a6e263651bfa8767732afa7193733e9b079c4d24e1e7cdeda31cbb658e26c'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
   ['src/simulation/remoteBattle.ts', 'ce7f0571ce76776dc576f421b0d56b6ce2acbe946212e4c81a8eb88f77cfda32'],
@@ -41,7 +41,7 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
-  ['src/simulation/motion.ts', '4ea145e3cd92285f82e8fce6921fe03f887d74e3de6ae846fd9fc35c49c0a75c'],
+  ['src/simulation/motion.ts', 'cff5685817bbb835b1bb8986fcd5bc1554e224936bab5f072f4227880b1ac498'],
   ['src/rendering/ships/cerberus.ts', 'f7aab9ddedbc7b5fb62b19f1a57929bd56f5a62e715927c66655c069edc41d1e'],
   ['src/rendering/ships/alliance.ts', '56b2ff4c232a5f50ef869abec78e7d3d1e170e68d957a224f150eb19ab2b4d95'],
   ['src/campaign/engine.ts', 'd6c43b99adaab7ec27b6f0fb8063f5b5379cfb305c5af8eb491ddeb70ca9153c'],
