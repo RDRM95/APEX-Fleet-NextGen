@@ -74,13 +74,17 @@ function closeMesh() {
       #include <logdepthbuf_pars_vertex>
       attribute vec4 coat;
       varying vec3 vLight, vLocal;
+      vec3 unitOrZero(vec3 v){
+        return v * inversesqrt(max(1.e-12, dot(v,v)));
+      }
       void main(){
         mat4 frame = modelViewMatrix * instanceMatrix;
         vec4 p = frame * vec4(position, 1.);
-        vec3 n = normalize(mat3(frame) * normal);
-        vec3 eye = normalize(-p.xyz), key = normalize(vec3(-.38,.74,.5));
-        float rim = pow(1. - clamp(dot(n,eye),0.,1.),3.);
-        vec3 spec = vec3(1.,.8,.6) * pow(max(0.,dot(n,normalize(eye+key))),22.);
+        vec3 n = unitOrZero(mat3(frame) * normal);
+        vec3 eye = unitOrZero(-p.xyz), key = normalize(vec3(-.38,.74,.5));
+        float edge = 1. - clamp(dot(n,eye),0.,1.);
+        float rim = edge * edge * edge;
+        vec3 spec = vec3(1.,.8,.6) * pow(max(0.,dot(n,unitOrZero(eye+key))),22.);
         vec3 fill = vec3(.14,.235,.38) + vec3(1.14,.91,.73)*max(0.,dot(n,key));
         vLight = coat.xyz * fill + .63*spec + vec3(.08,.25,.49)*rim
           + coat.w * vec3(.08,1.24,3.8);
