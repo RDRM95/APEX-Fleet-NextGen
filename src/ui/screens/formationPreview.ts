@@ -17,6 +17,9 @@ export const FORMATION_GUIDE: Record<FormationType, string> = {
   dispersed: 'Scatter groups in depth to spread incoming fire.',
   pincer: 'Advance both flanks and keep the centre in reserve.',
   carrier_shell: 'Keep carriers inside two rings of escorts at different heights.',
+  wall: 'Stack three vertical ranks behind a flat picket line.',
+  globe: 'Wrap the command ships in concentric patrol shells.',
+  crescent: 'Form a continuous arc with the escorts on its leading horns.',
   echelon: 'Step up across the line, with one flank in the lead.',
 };
 

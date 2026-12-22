@@ -159,6 +159,26 @@ export function travel(position: THREE.Vector3, look: THREE.Vector3, move: ShotM
   position.copy(about).add(offset);
 }
 const UP = new THREE.Vector3(0, 1, 0);
+const axis = new THREE.Vector3(), across = new THREE.Vector3(), vertical = new THREE.Vector3(), ray = new THREE.Vector3();
+/** Resolve the exact additional stand-off for both frustum axes in one pass.
+ * Backing up along the look vector leaves each subject's lateral offsets unchanged. */
+export function keepInPicture(eye: THREE.Vector3, look: THREE.Vector3, subjects: readonly THREE.Vector3[], fov: number, aspect: number, safe = .88) {
+  const length = axis.subVectors(look, eye).length();
+  if (length < 1e-6) return 1;
+  axis.multiplyScalar(1/length);
+  across.crossVectors(axis, UP);
+  if (across.lengthSq() < 1e-10) across.set(1,0,0);
+  across.normalize(); vertical.crossVectors(across, axis);
+  const tan = Math.tan(fov * Math.PI / 360) * safe;
+  let margin = 0;
+  for (const p of subjects) {
+    ray.subVectors(p,eye);
+    const required = Math.max(Math.abs(ray.dot(across))/aspect, Math.abs(ray.dot(vertical))) / tan;
+    margin = Math.max(margin, Math.max(.1, required) - ray.dot(axis));
+  }
+  eye.addScaledVector(axis,-margin);
+  return 1 + margin / length;
+}
 /** How fast the picture's up follows the hull's in a seat, and the head its glance (each a rate a second). */
 const SEAT_ROLL_RATE = 3.5;
 const GLANCE_RATE = 9;
@@ -227,6 +247,7 @@ export class CameraRig {
   private standing = false;
   private readonly knocked = new THREE.Vector3();
   /** Whether the directed two-ship shot now showing is taken over a shoulder (1) or side-on (0). */
+  private steepPair = false;
   private shotShoulder: number | undefined;
   /** The shot the cinematic camera last showed, to know a cut when it comes. */
   private lastShot: number | undefined;
@@ -653,7 +674,15 @@ export class CameraRig {
           return;
         }
         const pivot = this.pivot.copy(this.desiredLook);
-        travel(this.desiredPos, this.desiredLook, c.move, c.age, foreground ? this.foreground : this.desiredLook);
+        // Decide once at the cut. A moving pair crossing the threshold cannot switch
+        // the camera's path in mid-shot. Custom film cues and flybys keep their own poses.
+        if (cut || c.shot === undefined) {
+          this.steepPair = !!to && !c.group && Math.abs(to.position.y - from.position.y) > from.position.distanceTo(to.position) * .5;
+        }
+        const move = this.steepPair && c.move.kind !== 'arc' ? { ...c.move, kind:'arc' as const } : c.move;
+        travel(this.desiredPos, this.desiredLook, move, c.age, foreground ? this.foreground : this.desiredLook);
+        if (to && !c.group && !c.move.staging)
+          keepInPicture(this.desiredPos, this.desiredLook, [from.position,to.position], cam.fov, cam.aspect);
         return this.apply(dt, false, { id: `shot-${c.shot ?? 0}`, position: pivot, velocity: from.velocity, heading: from.heading, size: from.size }, cut);
       }
       case 'free': {

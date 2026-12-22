@@ -323,3 +323,20 @@ describe('the director', () => {
     expect(wide / plans.length).toBeLessThan(0.5);
   });
 });
+
+describe('steep orbital coverage', () => {
+  it('keeps the foreground ship in every frame at different aspect ratios', () => {
+    for (const aspect of [4/3,16/9,21/9]) for (const y of [164,176,177,-164]) {
+      const rig = new CameraRig(aspect);
+      rig.setMode('cinematic');
+      const from = hull(4,V(0,y,0)), to = hull(5,V(Math.sqrt(177**2-y*y),0,0));
+      let worst = 0;
+      for (let i=0;i<=240;i++) {
+        rig.update(.05,{cinematic:{from,to,age:i/20,move:{kind:'rise',side:1,hold:12},shot:1},fleetCentre:centre});
+        const p=onScreen(rig,from.position);
+        worst=Math.max(worst,Math.abs(p.x),Math.abs(p.y));
+      }
+      expect(worst).toBeLessThan(.94);
+    }
+  });
+});

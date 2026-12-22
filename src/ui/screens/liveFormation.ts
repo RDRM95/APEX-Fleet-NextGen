@@ -25,7 +25,7 @@ const formations: [FormationType, string][] = [
   ['dispersed', 'Scatter'],
   ['pincer', 'Pincer'],
   ['carrier_shell', 'Shell'],
-  ['echelon', 'Echelon'],
+  ['echelon', 'Echelon'], ['wall', 'Wall'], ['globe', 'Globe'], ['crescent', 'Crescent'],
 ];
 type Patch = Pick<Partial<FleetOrders>, 'formation' | 'spacing' | 'order'>;
 const spacings: FormationSpacing[] = ['close', 'standard', 'wide'];
