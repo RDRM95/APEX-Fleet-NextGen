@@ -1,0 +1,52 @@
+{
+  "host": {
+    "chromium": "159.0.8154.58",
+    "platform": "linux",
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "availableParallelism": 4
+  },
+  "workload": "synthetic-four-fleets",
+  "workerPath": "/assets/simWorker-IOvt4NSF.js",
+  "rendered": false,
+  "rules": "prime_apex",
+  "seed": 42,
+  "layout": "three_dimensional",
+  "startingDistanceKm": 24,
+  "deployed": [
+    9245,
+    3106
+  ],
+  "byFleet": {
+    "custom-a": 5694,
+    "custom-b": 1601,
+    "custom-a2": 3551,
+    "custom-b2": 1505
+  },
+  "setupMs": 3501.4,
+  "ticks": 120,
+  "snapshots": 120,
+  "simulatedSeconds": 6,
+  "wallMs": 10040.1,
+  "pace": 0.598,
+  "roundTrip": {
+    "meanMs": 83.668,
+    "p50Ms": 77,
+    "p95Ms": 129.7,
+    "worstMs": 274,
+    "over50ms": 119
+  },
+  "mirrorAndRequest": {
+    "meanMs": 7.9,
+    "p50Ms": 6.3,
+    "p95Ms": 18.1,
+    "worstMs": 48.6,
+    "over50ms": 0
+  },
+  "snapshotArrayBytes": 490215648,
+  "aliveAtEnd": [
+    9199,
+    3424
+  ],
+  "fired": 1187,
+  "events": 14736
+}

@@ -1,0 +1,22 @@
+scale 0.4
+earth canon_me3 1: B t=169 A lost 45/46 B lost 2/14 first shot t=9.3 at 74.3 nominal km = 33.5 lengths
+earth canon_me3 2: B t=199 A lost 45/46 B lost 3/14 first shot t=7.3 at 74.2 nominal km = 14.8 lengths
+earth canon_me3 3: B t=204 A lost 46/46 B lost 2/14 first shot t=3.2 at 66.8 nominal km = 13.4 lengths
+earth prime_apex 1: A t=76 A lost 6/91 B lost 14/14 first shot t=8.5 at 75.1 nominal km = 15.0 lengths
+earth prime_apex 2: A t=76 A lost 8/91 B lost 14/14 first shot t=8.0 at 75.5 nominal km = 15.1 lengths
+earth prime_apex 3: A t=82 A lost 10/91 B lost 14/14 first shot t=3.9 at 67.5 nominal km = 13.5 lengths
+earth strict_lore 1: A t=339 A lost 32/46 B lost 14/14 first shot t=9.4 at 74.4 nominal km = 33.5 lengths
+earth strict_lore 2: B t=420 A lost 38/46 B lost 13/14 first shot t=7.3 at 74.2 nominal km = 14.8 lengths
+earth strict_lore 3: B t=343 A lost 45/46 B lost 11/14 first shot t=2.4 at 67.2 nominal km = 13.4 lengths
+4dn-v-capital 1: A t=58 A lost 2/4 B lost 1/1 first shot t=0.7 at 60.2 nominal km = 12.0 lengths
+line-v-turians 1: B t=116 A lost 16/16 B lost 9/16 first shot t=0.9 at 49.8 nominal km = 35.5 lengths
+carriers 1: B t=176 A lost 6/6 B lost 0/4 first shot t=1.7 at 48.6 nominal km = 37.4 lengths
+4dn-v-capital 2: A t=57 A lost 1/4 B lost 1/1 first shot t=1.4 at 60.0 nominal km = 12.0 lengths
+line-v-turians 2: B t=111 A lost 16/16 B lost 11/16 first shot t=0.9 at 49.7 nominal km = 35.5 lengths
+carriers 2: B t=213 A lost 6/6 B lost 1/4 first shot t=1.5 at 48.6 nominal km = 37.4 lengths
+4dn-v-capital 3: A t=59 A lost 1/4 B lost 1/1 first shot t=1.1 at 60.0 nominal km = 12.0 lengths
+line-v-turians 3: B t=149 A lost 16/16 B lost 11/16 first shot t=1.4 at 59.8 nominal km = 25.2 lengths
+carriers 3: B t=224 A lost 6/6 B lost 1/4 first shot t=1.3 at 48.8 nominal km = 37.5 lengths
+4dn-v-capital 4: A t=65 A lost 2/4 B lost 1/1 first shot t=1.1 at 60.1 nominal km = 12.0 lengths
+line-v-turians 4: B t=188 A lost 16/16 B lost 13/16 first shot t=1.2 at 49.8 nominal km = 35.5 lengths
+carriers 4: B t=205 A lost 6/6 B lost 1/4 first shot t=1.8 at 48.5 nominal km = 37.3 lengths

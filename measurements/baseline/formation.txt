@@ -1,0 +1,9 @@
+defensive_screen   small 15x9x2 near 8.72 | medium 15x9x2 near 1.76 | large 45x36x12 near 1.54
+line_abreast       small 4x5x1 near 3.15 | medium 21x5x1 near 1.96 | large 50x34x13 near 1.60
+strike_wedge       small 7x3x2 near 2.63 | medium 29x6x2 near 1.49 | large 53x36x13 near 1.42
+capital_column     small 10x2x3 near 4.00 | medium 10x7x3 near 1.96 | large 11x10x2 near 1.57
+fighter_screen     small 5x5x2 near 3.36 | medium 21x5x2 near 1.96 | large 43x39x12 near 1.54
+dispersed          small 14x9x2 near 1.73 | medium 21x10x3 near 1.12 | large 80x68x15 near 1.16
+pincer             small 7x4x2 near 3.46 | medium 22x8x2 near 1.96 | large 43x30x11 near 1.54
+carrier_shell      small 8x5x2 near 3.59 | medium 11x8x4 near 1.96 | large 36x34x11 near 1.53
+echelon            small 4x5x5 near 2.64 | medium 20x11x5 near 2.27 | large 36x32x13 near 1.82

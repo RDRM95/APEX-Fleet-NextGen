@@ -1,0 +1,50 @@
+{
+  "host": {
+    "chromium": "159.0.8154.58",
+    "platform": "linux",
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "availableParallelism": 4
+  },
+  "workload": "armada",
+  "workerPath": "/assets/simWorker-IOvt4NSF.js",
+  "rendered": false,
+  "rules": "strict_lore",
+  "seed": 42,
+  "layout": "three_dimensional",
+  "startingDistanceKm": 24,
+  "deployed": [
+    2048,
+    2048
+  ],
+  "byFleet": {
+    "custom-a": 2048,
+    "custom-b": 2048
+  },
+  "setupMs": 3268.1,
+  "ticks": 360,
+  "snapshots": 360,
+  "simulatedSeconds": 18,
+  "wallMs": 6686.9,
+  "pace": 2.692,
+  "roundTrip": {
+    "meanMs": 18.575,
+    "p50Ms": 16.9,
+    "p95Ms": 28.1,
+    "worstMs": 100,
+    "over50ms": 3
+  },
+  "mirrorAndRequest": {
+    "meanMs": 1.901,
+    "p50Ms": 1.6,
+    "p95Ms": 2.9,
+    "worstMs": 38.5,
+    "over50ms": 0
+  },
+  "snapshotArrayBytes": 591117256,
+  "aliveAtEnd": [
+    1990,
+    2032
+  ],
+  "fired": 2347,
+  "events": 7624
+}

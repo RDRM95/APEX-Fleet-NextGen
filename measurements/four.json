@@ -1,0 +1,52 @@
+{
+  "host": {
+    "chromium": "159.0.8154.58",
+    "platform": "linux",
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "availableParallelism": 4
+  },
+  "workload": "synthetic-four-fleets",
+  "workerPath": "/assets/simWorker-BLUofvHL.js",
+  "rendered": false,
+  "rules": "prime_apex",
+  "seed": 42,
+  "layout": "three_dimensional",
+  "startingDistanceKm": 24,
+  "deployed": [
+    9245,
+    3106
+  ],
+  "byFleet": {
+    "custom-a": 5694,
+    "custom-b": 1601,
+    "custom-a2": 3551,
+    "custom-b2": 1505
+  },
+  "setupMs": 3490.5,
+  "ticks": 120,
+  "snapshots": 120,
+  "simulatedSeconds": 6,
+  "wallMs": 10255.9,
+  "pace": 0.585,
+  "roundTrip": {
+    "meanMs": 85.466,
+    "p50Ms": 76.7,
+    "p95Ms": 128.4,
+    "worstMs": 280.2,
+    "over50ms": 119
+  },
+  "mirrorAndRequest": {
+    "meanMs": 7.784,
+    "p50Ms": 6.2,
+    "p95Ms": 17.6,
+    "worstMs": 58.3,
+    "over50ms": 1
+  },
+  "snapshotArrayBytes": 490122072,
+  "aliveAtEnd": [
+    9202,
+    3424
+  ],
+  "fired": 1231,
+  "events": 14821
+}

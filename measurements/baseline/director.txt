@@ -1,0 +1,6 @@
+seed 1 {"bad":[],"whole":17}
+seed 2 {"bad":[],"whole":17}
+seed 3 {"bad":[],"whole":15}
+seed 4 {"bad":[],"whole":17}
+seed 5 {"bad":[],"whole":16}
+seed 6 {"bad":[],"whole":16}
