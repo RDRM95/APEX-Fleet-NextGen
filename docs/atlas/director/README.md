@@ -49,6 +49,8 @@ The browser records the game canvas at its drawing resolution and the game mix w
 
 ## Camera 5 and shot speed
 
+Try “When the Reapers fire, cut to a fighter cockpit for 6s at three-quarter speed” for a **0.75×** shot. Use **[** once from **1×** in manual playback and **]** to restore full speed. The flash, breach, shield and stream effects follow the battle clock. Camera controls remain responsive on pause.
+
 ![Camera 5 riding a cruiser shot over Earth](long.png)
 
 **5 · Long shot** follows one visible track at a time. The director covers the fleet until a track has cleared its source and has an estimated 1.4 seconds of screen time left. It ignores short-range effects, time spent drifting past the encounter and rounds moving away. A course change, interception or earlier contact can still shorten the view. After a flight the camera holds the final composition for 1.4 seconds, then re-establishes the fleet. Press **1** for Tactical.

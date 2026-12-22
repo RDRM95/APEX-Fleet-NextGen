@@ -223,7 +223,10 @@ export class EffectsSystem {
 
   /** Muzzle flash for a mass accelerator shot. */
   muzzleFlash(pos: THREE.Vector3, dir: THREE.Vector3, size: number, reaper = false): void {
-    this.spark(pos, dir.clone().multiplyScalar(size * 2), 0.1, size * 0.5, size * 1.3, reaper ? this.redTex : this.flashTex, 0xffffff);
+    // A compact white release at the emitter. The flash stays at the
+    // launch point instead of swelling and chasing the departing round.
+    this.spark(pos, dir.clone().multiplyScalar(size * .26), .12, size * .53, size * .24,
+      reaper ? this.redTex : this.flashTex, reaper ? 0xffe3c4 : 0xe0ecff);
   }
 
   /** Impact: barrier hit shimmer or hull hit sparks. */
@@ -405,8 +408,8 @@ export class EffectsSystem {
 
   /** The discharge of a gun whose round carries a blast: a flash in the round's own colour and a ring thrown back off the muzzle. */
   lanceDischarge(position: THREE.Vector3, direction: THREE.Vector3, size: number, colour: number): void {
-    this.spark(position, direction.clone().multiplyScalar(size * 3), 0.22, size * 0.9, size * 2.6, this.flashTex, 0xffffff);
-    this.spark(position, direction.clone().multiplyScalar(size * 1.2), 0.5, size * 0.6, size * 3.4, this.blueTex, colour);
+    this.spark(position, direction.clone().multiplyScalar(size * .34), .19, size * .92, size * .46, this.flashTex, 0xffffff);
+    this.spark(position, direction.clone().multiplyScalar(size * .12), .43, size * .65, size * 1.55, this.blueTex, colour);
     if (this.nuclearRings.length < 12) this.shockRing(position, direction, size * 0.5, 0.6, colour);
     this.flashLight.position.copy(position); this.flashLight.color.setHex(colour); this.flashLight.intensity = Math.max(this.flashLight.intensity, 40 * size); this.flashLightLife = 0.5;
   }
@@ -548,7 +551,7 @@ export class EffectsSystem {
       // Secondary guns are fine streaks, so the main batteries read first (see visualWeight.ts).
       const size = tracerSize(calibre);
       // A piercing round is drawn as a long lance of light: it is through the line before the eye has followed it.
-      const wakeSeconds = it.weapon?.pierce ? .06 : big ? .092 : .073;
+      const wakeSeconds = it.weapon?.pierce ? .052 : big ? (it.weapon?.blast ? .067 : .098) : .083;
       let len = Math.max(big ? 1.5 : 0.8, speed * wakeSeconds) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
       // Keep the tip on the simulated round, the entire wake behind it.
       if (it.weapon && it.ttl !== undefined)
@@ -671,10 +674,13 @@ export class EffectsSystem {
     const keep: Spark[] = [];
     for (const batch of this.sparkBatches) batch.begin();
     for (const s of this.sparks) {
-      s.life -= dt;
+      // Newly queued sparks must survive their first presented frame,
+      // even when a catch-up or accelerated tick spans the whole flash.
+      const step = s.life === s.maxLife ? Math.min(dt, s.maxLife * .25) : dt;
+      s.life -= step;
       if (s.life <= 0) continue;
       const t = 1 - s.life / s.maxLife;
-      s.pos.addScaledVector(s.vel, dt);
+      s.pos.addScaledVector(s.vel, step);
       this.sparkBatches[s.batch].push(s.pos.x, s.pos.y, s.pos.z, s.startScale + (s.endScale - s.startScale) * t, s.r, s.g, s.b,
         t < 0.1 ? t / 0.1 : 1 - (t - 0.1) / 0.9);
       keep.push(s);

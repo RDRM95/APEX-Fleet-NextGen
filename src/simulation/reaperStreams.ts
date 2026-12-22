@@ -21,6 +21,8 @@ export interface ReaperStreamView {
   prevStart: Vec3;
   prevEnd: Vec3;
   hit: boolean;
+  /** Only consecutive contacts on the same hull can share a visible sweep. */
+  continuous: boolean;
   detached: boolean;
   /** Contact resolved on this tick, before any other gun or later worker step. */
   barrierDamage: number;
@@ -79,7 +81,7 @@ export class ReaperDischarge {
     this.view = {
       shooterId: shooter.id, targetId: target.id, weaponIndex: mount.index, hit: false, detached: false, age: 0, offset: 0,
       barrierDamage: 0, hullDamage: 0, barriersCollapsed: false,
-      start: clone(origin), end: clone(origin), prevStart: clone(origin), prevEnd: clone(origin),
+      start: clone(origin), end: clone(origin), prevStart: clone(origin), prevEnd: clone(origin), continuous: false,
     };
     mount.beamHit = false;
   }
@@ -147,6 +149,7 @@ export class ReaperDischarge {
     copy(view.prevStart, view.start);
     copy(view.prevEnd, view.end);
     copy(view.start, packets[packets.length - 1].pos);
+    const lastContact = view.hit ? view.targetId : undefined;
     view.hit = false;
     view.barrierDamage = view.hullDamage = 0;
     view.barriersCollapsed = false;
@@ -189,6 +192,7 @@ export class ReaperDischarge {
       this.free.push(packet);
     }
     packets.length = keep;
+    view.continuous = view.hit && lastContact === view.targetId;
     if (!view.hit) view.targetId = this.target.id;
     if (!view.detached) {
       mount.beamStart = view.start;

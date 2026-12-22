@@ -64,7 +64,7 @@ export function engineGlowSize(lengthUnits: number, role: ShipRole, reaper: bool
 }
 
 /**
- * Size of a gun's muzzle flash (render units; the flash sprite grows from half of this to 1.3 times it). Every gun
+ * Base size of the muzzle flash in render units. Its visible diameter contracts from 53% to 24% of this. Every gun
  * below main calibre flashed at 1.2: a 60 to 156 m burst of light at the nose of a 36 m fighter, four times a
  * second. Light guns now flash in proportion to their round, as their tracers are drawn.
  */

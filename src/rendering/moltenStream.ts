@@ -1,5 +1,31 @@
 import * as THREE from 'three';
+import type { ReaperStreamView } from '@/simulation/reaperStreams';
+import { KM } from './geometry';
 import { STREAM_FADE_RANGE, STREAM_PEAK, STREAM_PERIOD } from '@/core/streamProfile';
+
+/** Sample the advancing front on the same timeline as the rendered hull.
+ * A contact in the current 50 ms tick can still be in the future on screen.
+ * Use simulation distances to time it, even with an offset model muzzle.
+ * Returns true only when a real contact can be shown. */
+export function placeStreamTip(pulse: ReaperStreamView, alpha: number, frontDistance: number, offset: number,
+    start: THREE.Vector3, end: THREE.Vector3): boolean {
+  const last = pulse.prevEnd, tip = pulse.end;
+  if (!pulse.hit || pulse.continuous) {
+    end.set(last.x + (tip.x - last.x) * alpha, last.y + (tip.y - last.y) * alpha,
+      last.z + (tip.z - last.z) * alpha).multiplyScalar(KM);
+    return pulse.hit;
+  }
+  // Do not interpolate across two different victims or from a previous miss.
+  end.set(tip.x, tip.y, tip.z).multiplyScalar(KM);
+  if (alpha >= 1) return true;
+  const { x, y, z } = pulse.start;
+  const dx = tip.x - x, dy = tip.y - y, dz = tip.z - z;
+  const span = (Math.sqrt(dx*dx + dy*dy + dz*dz) + pulse.offset) * KM - offset;
+  const flown = Math.max(0, frontDistance - offset);
+  if (flown + 1e-6 >= span) return true;
+  end.lerp(start, 1 - flown / span);
+  return false;
+}
 
 // One instanced strip and two end caps. Only the simulation can declare a
 // contact. A free leading edge gets a rounded nose, never an impact flare.
@@ -33,12 +59,12 @@ void main() {
   vec2 along = span > .00001 ? axis / span : vec2(1.,0.);
   vec2 transverse = vec2(-along.y,along.x);
   vec3 eye = mix(a,b,x);
-  float size = max(radius, -eye.z * .0039 / projectionMatrix[1][1]);
+  float size = max(radius, -eye.z * .0046 / projectionMatrix[1][1]);
   if (style < .5) {
     eye.xy += transverse * position.y * size;
   } else {
     if (style < 1.5 && tipFlags.w < 1.5) size = 0.;
-    eye.xy += (along * position.x + transverse * position.y) * size * 2.15;
+    eye.xy += (along * position.x + transverse * position.y) * size * 1.86;
   }
   gl_Position = projectionMatrix * vec4(eye,1.);
   #include <logdepthbuf_vertex>
@@ -80,20 +106,26 @@ void main() {
   if (local.z < .5) {
     // The big pressure fronts move at simulation speed. Smaller currents
     // roll along the surface more slowly to stay readable at 30 Hz.
-    float t = flow.x / max(.08,packet.z) - seconds * 12.;
+    // Follow broad folds of slag. At 30 fps even the finest moving vein
+    // advances under half a noise cell per frame. The pressure fronts
+    // above still arrive at their simulated times.
+    float t = flow.x / max(.08,packet.z) - seconds * 4.6;
     // Average the fine ripples once the core is down to a pixel.
     float pixel = min(1.,fwidth(local.y));
-    float distant = smoothstep(.13,.59,pixel);
-    float eddy = noiseAt(.59*t);
-    float grainy = mix(noiseAt(3.77*t + eddy),.54,distant);
-    float ridge = noiseAt(1.7*t - 3.*seconds + eddy);
+    float distant = smoothstep(.13,.59,max(pixel, fwidth(t)*.43));
+    float eddy = noiseAt(.34*t);
+    float grainy = mix(noiseAt(2.54*t + eddy),.54,distant);
+    float ridge = noiseAt(1.06*t - .68*seconds + eddy);
     float head = (1.-struck) * (1.-smoothstep(0.,.08,age));
-    float swell = pressure + .36 * head;
-    float y = local.y - (.14*(eddy-.5) + .08*(grainy-.5) + .09*(ridge-.5)) * (1.3-.7*swell);
+    // The cooler sheath retains heat between bright surges. Only the
+    // narrow inner current follows every peak of the pressure curve.
+    float sheath = (.44 + .42*beat) * (1. - .39*u) * fall;
+    float swell = mix(sheath, pressure, .42) + .21 * head;
+    float y = local.y - (.124*(eddy-.5) + .043*(grainy-.5) + .064*(ridge-.5)) * (1.12-.56*swell) * (1.-.77*distant);
     // Solid red mantle with fissures of orange, breaking up into islands
     // of dull metal in the last fifth of the discharge.
-    float width = (.073 + .20*swell + .047*ridge) * (.68 + .44*eddy + .31*grainy);
-    float extent = max(width, .79*pixel);
+    float width = (.091 + .212*swell + .04*ridge) * (.79 + .31*eddy + .16*grainy);
+    float extent = max(width, .81*pixel);
     float r = abs(y) / extent;
     float body = (1.-smoothstep(.68,1.13,r)) * (width / extent)
                * smoothstep(.53,.88,fall + .51*ridge + .28*grainy);
@@ -101,11 +133,16 @@ void main() {
     float hot = (1.-smoothstep(.12,.69,vein)) * (.18 + .82*grainy);
     float seam = abs(vein + .24*grainy - .68);
     float crust = (.4 + .6*smoothstep(.015,.19,seam)) * (1.-.28*smoothstep(.57,.95,r));
-    float heat = .25 + .75*swell;
-    light = body * heat * (vec3(1.17,.033,.002) * crust + vec3(2.16,.49,.028) * hot);
+    float heat = .31 + .69*swell;
+    light = body * heat * (vec3(1.04,.016,.001) * crust + vec3(1.82,.37,.018) * hot * (.65 + .55*pressure));
     opacity = body * .88;
     float aura = (1.-smoothstep(.2,.95,abs(y))) * exp2(-3.*abs(y));
-    light += vec3(.24,.01,.001) * aura * heat;
+    // Burgundy edges outline a darker, continuous column. The molten
+    // centre shows through in long incandescent streaks at close range.
+    float slip = abs(y/extent - .5*(eddy-.5) + .32);
+    float filament = 1.-smoothstep(.04,.22 + .2*pixel,slip);
+    light += vec3(1.19,.34,.076) * filament * body * pressure * (1. - distant);
+    light += vec3(.205,.008,.001) * aura * heat;
     float scatter = grain(floor(t*1.47)+8.);
     float z = y - sign(scatter-.5) * (width + .37*abs(scatter-.5) + .13*eddy);
     float fleck = (1.-smoothstep(0.,.049,abs(z))) * smoothstep(.3,.49,abs(scatter-.5))
@@ -116,14 +153,14 @@ void main() {
     opacity *= joint;
   } else {
     float r = length(local.xy);
-    float glow = exp2(-7.*r) * (1. - smoothstep(.5,1.,r));
+    float glow = exp2(-9.*r) * (1. - smoothstep(.46,.95,r));
     if (local.z < 1.5) {
       light = vec3(1.6,.064,.006) * glow * (.23 + 1.3*pressure)
             + vec3(1.75,.35,.043) * exp2(-80.*r*r) * pressure;
     } else if (struck < .5) {
       // A blunt front pushed up against the authoritative leading edge.
-      float fold = noiseAt(14.*local.x - seconds*8.);
-      vec2 nose = vec2((local.x + .15)*.68,local.y+.033*(fold-.5));
+      float fold = noiseAt(9.*local.x - seconds*3.);
+      vec2 nose = vec2((local.x + .19)*.83,local.y+.029*(fold-.5));
       float edge = length(nose);
       float mass = 1.-smoothstep(.092,.132+.035*fold,edge);
       float wake = smoothstep(0.,.098,-local.x);
@@ -135,12 +172,12 @@ void main() {
       float ray = atan(local.y, local.x + .00001) * 4.3;
       float seed = grain(floor(ray));
       float spray = abs(fract(ray) - .23 - .54*seed);
-      float flight = fract((3.1 + seed * 2.)*seconds + seed);
-      float streak = (1.-smoothstep(.018,.105,spray)) * (1.-smoothstep(.12,.85,r))
+      float flight = fract((1.67 + seed * 1.05)*seconds + seed);
+      float streak = (1.-smoothstep(.019,.10,spray)) * (1.-smoothstep(.12,.85,r))
                    * (1.-smoothstep(.016,.17,abs(flight*.84-r)))
                    * (1.-smoothstep(-.35,.27,local.x));
-      light = vec3(1.82,.085,.007)*glow + vec3(2.42,.42,.04)*(exp2(-51.*r*r) + streak);
-      light *= .18 + 1.52*pressure;
+      light = vec3(1.53,.072,.004)*glow + vec3(2.27,.49,.045)*(exp2(-63.*r*r) + streak);
+      light *= .41 + 1.21*pressure;
     }
   }
   float fade = range * smoothstep(0.,.34,fall);

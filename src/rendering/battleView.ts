@@ -24,7 +24,7 @@ import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './e
 import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
 import { BreachEffects } from './breach';
-import { MoltenStreams } from './moltenStream';
+import { MoltenStreams, placeStreamTip } from './moltenStream';
 import { BARRIER_EFFICIENCY, isReaperStream } from '@/data/weapons';
 import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
@@ -174,6 +174,27 @@ export class ActiveBeamIndex {
   }
 }
 
+/** Use the same presented time as rounds and molten streams. The simulation
+ * already includes playback speed. A late worker or a pause at alpha=1 can
+ * repeat or rewind part of a tick, which must never age an effect twice. */
+export class CombatClock {
+  private last?: number;
+
+  reset(): void { this.last = undefined; }
+
+  elapsed(sim: Pick<BattleLike, 'time' | 'finished'>, alpha: number, timeScale: number, realDt: number): number {
+    const now = Math.max(0, sim.time - (1 - alpha) * SIM_DT);
+    const prior = this.last ?? now;
+    this.last = Math.max(prior, now);
+    if (!timeScale) return 0;
+    // The results screen still shows the last hulls breaking apart, but
+    // no more simulation ticks arrive. Let their existing effects finish.
+    // Let 8× run at 60 Hz but cap a stall at three ticks. Don't discard
+    // an entire shield tear (230 ms) before its first frame or build debt.
+    return Math.min(3 * SIM_DT, sim.finished ? Math.max(0, realDt) : this.last - prior);
+  }
+}
+
 export class BattleView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -191,6 +212,7 @@ export class BattleView {
   /** One plume material for each colour of drive, shared by every ship of it; and the clock their shiver runs by. */
   private readonly plumeMaterials = new Map<number, THREE.ShaderMaterial>();
   private readonly plumeClock = { seconds: 0 };
+  private readonly combatClock = new CombatClock();
   readonly instances = new InstancedFleet();
   private readonly MAX_HERO_VISUALS = 96;
   fleetRangeCount = 0;
@@ -359,6 +381,7 @@ export class BattleView {
   /** Attach to a (new) simulation, rebuilding the scene content. */
   bind(sim: BattleLike): void {
     this.sim = sim;
+    this.combatClock.reset();
     for (const v of this.visuals.values()) { this.scene.remove(v.built.group); if (v.damage) disposeHullDamage(v.damage); }
     this.visuals.clear();
     for (const f of this.fieldFrames.values()) f.node.removeFromParent();
@@ -569,7 +592,8 @@ export class BattleView {
     }
   }
 
-  update(dt: number, alpha: number): void {
+  update(realDt: number, alpha: number): void {
+    const dt = this.combatClock.elapsed(this.sim, alpha, this.timeScale, realDt);
     this.alpha = alpha;
     this.plumeClock.seconds += dt;
     this.surfaceCasts = 0;
@@ -613,13 +637,13 @@ export class BattleView {
         }
       }
     }
-    if (this.cine.arrivalAt === undefined) this.cine.age += dt;
+    if (this.cine.arrivalAt === undefined) this.cine.age += realDt;
     if (this.transit) {
       const tracked = this.rig.mode === 'gunnery' ? this.gunneryLockedShipId ?? this.followId :
         this.followId ?? this.selectedIds.values().next().value;
       this.transit.update(this.sim, this.rig, alpha, tracked, this.settings.reducedFlash ? REDUCED_FLASH : 1);
     }
-    this.updateCamera(dt);
+    this.updateCamera(realDt);
     this.warmDamageShaders();
     const sim = this.sim;
     const cam = this.rig.camera.position;
@@ -660,7 +684,9 @@ export class BattleView {
       const previous = this.visuals.get(ship.id);
       if (previous?.removed) continue;
       if (!ship.alive) {
-        if (previous) this.updateDying(previous, dt);
+        // Some dying craft shed one trail per update. A stationary frame
+        // must not spawn more debris while inspecting a paused battle.
+        if (previous && (dt > 0 || !previous.dying)) this.updateDying(previous, dt);
         continue;
       }
       if (ship.escaped) {
@@ -1000,7 +1026,7 @@ export class BattleView {
       const age = Math.max(0, pulse.age - lag), speed = weapon.def.projectileSpeed * KM;
       const duration = weapon.def.beamDuration ?? 2.8, range = weapon.def.range * KM;
       const offset = Math.max(0, pulse.offset * KM - lag * speed);
-      const from = pulse.prevStart, at = pulse.start, last = pulse.prevEnd, tip = pulse.end;
+      const from = pulse.prevStart, at = pulse.start;
       const visual = !pulse.detached && ship.alive ? this.visuals.get(ship.id) : undefined;
       if (visual?.built.group.visible && visual.built.muzzle) {
         start.copy(visual.built.muzzle).applyMatrix4(visual.built.group.matrixWorld);
@@ -1008,12 +1034,8 @@ export class BattleView {
         start.set(from.x + (at.x - from.x) * alpha, from.y + (at.y - from.y) * alpha,
           from.z + (at.z - from.z) * alpha).multiplyScalar(KM);
       }
-      // A new impact may be on a completely different hull. Never paint
-      // between it and the old contact, or create hit glows on misses.
-      if (pulse.hit) end.set(tip.x, tip.y, tip.z).multiplyScalar(KM);
-      else end.set(last.x + (tip.x - last.x) * alpha, last.y + (tip.y - last.y) * alpha,
-        last.z + (tip.z - last.z) * alpha).multiplyScalar(KM);
-      const target = pulse.hit ? sim.getShip(pulse.targetId) : undefined;
+      const contact = placeStreamTip(pulse, alpha, age * speed, offset, start, end);
+      const target = contact ? sim.getShip(pulse.targetId) : undefined;
       if (target && !target.escaped) {
         const victim = this.visuals.get(target.id);
         const contactAge = Math.max(0, age - (offset + start.distanceTo(end)) / speed);
@@ -1036,7 +1058,7 @@ export class BattleView {
       const width = ship.classId === 'reaper_ascendant' ? 1.75 : ship.role === 'reaper_capital' ? .92 : .39;
       const size = own ? width * OWN_BEAM_IN_SIGHT : width;
       if (!pulse.hit) this.outflow.extend(weapon, start, end, size, age, speed, duration, range, offset);
-      molten.add(start, end, size, pulse.detached, pulse.hit, age, speed, duration, range, offset);
+      molten.add(start, end, size, pulse.detached, contact, age, speed, duration, range, offset);
     }
     this.outflow.finish(molten);
     molten.end();

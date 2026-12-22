@@ -247,7 +247,7 @@ export class SnapshotEncoder {
     o = 0;
     for (const row of sim.streams) {
       streams[o++] = this.ref(row.shooterId); streams[o++] = this.ref(row.targetId); streams[o++] = row.weaponIndex;
-      streams[o++] = (row.hit ? 1 : 0) | (row.detached ? 2 : 0) | (row.barriersCollapsed ? 4 : 0);
+      streams[o++] = (row.hit ? 1 : 0) | (row.detached ? 2 : 0) | (row.barriersCollapsed ? 4 : 0) | (row.continuous ? 8 : 0);
       streams[o++] = row.barrierDamage; streams[o++] = row.hullDamage;
       streams[o++] = row.age; streams[o++] = row.offset;
       streams[o++] = row.start.x; streams[o++] = row.start.y; streams[o++] = row.start.z;
@@ -379,7 +379,7 @@ export class SimMirror {
     for (const row of this.streams) {
       row.shooterId = this.id(stream[o++])!; row.targetId = this.id(stream[o++])!; row.weaponIndex = stream[o++];
       const flags = stream[o++];
-      row.hit = !!(flags & 1); row.detached = !!(flags & 2); row.barriersCollapsed = !!(flags & 4);
+      row.hit = !!(flags & 1); row.detached = !!(flags & 2); row.barriersCollapsed = !!(flags & 4); row.continuous = !!(flags & 8);
       row.barrierDamage = stream[o++]; row.hullDamage = stream[o++];
       row.age = stream[o++]; row.offset = stream[o++];
       row.start.x = stream[o++]; row.start.y = stream[o++]; row.start.z = stream[o++];
@@ -472,7 +472,7 @@ function resize<T>(list: T[], length: number, create: () => T): T[] {
 
 const zero = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 const newStream = (): ReaperStreamView => ({
-  shooterId: '', targetId: '', weaponIndex: 0, hit: false, detached: false,
+  shooterId: '', targetId: '', weaponIndex: 0, hit: false, detached: false, continuous: false,
   barrierDamage: 0, hullDamage: 0, barriersCollapsed: false, age: 0, offset: 0,
   start: zero(), end: zero(), prevStart: zero(), prevEnd: zero(),
 });

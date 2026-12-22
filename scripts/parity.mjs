@@ -24,7 +24,7 @@ const revised = new Map([
   ['src/simulation/separation.ts', '794d7630e1d81795d9211a0e80c941c1fd8014749b3ab8ef56b656570a482736'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', '1e775a809fd75a9c74acb8782f19c84b8d614e5a275ffa9b872e65f0d4acd2ec'],
+  ['src/simulation/snapshot.ts', '12036a4f162431069fdfa1afc6321ac4a232c64ad8fbe97486093b4e0ae9ddeb'],
   ['src/simulation/weaponTargetField.ts', 'f5b8b609a6b916e512d123370dbc1b17a37925ccf300b925643751b80e3a5b91'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.
@@ -41,6 +41,7 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  ['e2e/visual-polish.spec.ts', '5b074f419caff6c29c52be05ede1443a18be22f9274ff556bf1c8e99ea2f1b18'],
   ['tests/cockpit-ship-loss.test.ts', '8d6235048ddf0945495c125b19325e0aedb58dc95a180b1be1c75f40de838d56'],
   ['tests/cockpit-chase.test.ts', '82c59e743b36369d1693fb7b4bf6e58ca31c929a56693759c765744e0f54512b'],
   ['e2e/clean-interface.spec.ts', '8bca5e6b350bcee224cdf91441832abbd46468486f3b098071259ba36b22b185'],

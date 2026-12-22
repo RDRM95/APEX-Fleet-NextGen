@@ -3,8 +3,9 @@ import * as THREE from 'three';
 /**
  * The codex view of the Citadel (MEIMG-007) shows short, tapered white
  * tracks with cool blue-violet shoulders. Keep the APEX colour code at
- * the head. The volume, thin wake and end-on glint share one draw and
- * one instance transform. Nothing persists independently of a round.
+ * the edge. A narrow spindle and wake share one draw with a small
+ * end-on cue, visible only when the track collapses along the line of sight.
+ * All three use one instance transform. Nothing persists independently of a round.
  */
 export function projectileBatch(bolt: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
   const p = bolt.getAttribute('position');
@@ -14,7 +15,7 @@ export function projectileBatch(bolt: THREE.BufferGeometry, capacity: number): T
     ...p.array,
     // Across the wake, from tail to nose. The shader faces it toward the eye.
     -1, 0, -.5, 1, 0, -.5, 1, 0, .5, -1, 0, .5,
-    // A faint glint on the shoulder just behind the leading point.
+    // End-on coverage when the track is foreshortened to a point.
     -1, -1, .46, 1, -1, .46, 1, 1, .46, -1, 1, .46,
   ], 3));
   const layer = new Float32Array(n + 8);
@@ -42,20 +43,30 @@ export function projectileBatch(bolt: THREE.BufferGeometry, capacity: number): T
         float depth = max(.001, -centre.z);
         // Bound both sub-pixel flicker at fleet scale and glare when riding
         // the round. A light tracer stays finer than a main-battery shot.
-        float radius = clamp(width * .46, depth * mix(.00172, .0032, weight), depth * .016);
+        float focal = projectionMatrix[1][1];
+        float radius = clamp(width * .32, depth * mix(.0025, .005, weight) / focal, depth * .013 / focal);
         float age = .5 - position.z;
-        // Even on a very long rail streak the glint hugs the physical tip.
-        float head = min(.24, 3. * width / max(.001, length(frame[2].xyz)));
+        float span = max(.001, length(frame[2].xyz));
+        float head = min(.42, 5. * width / span);
         if (layer < .5) {
+          // Keep the solid core narrow and wholly behind the simulated tip.
+          // It must not make a second, bright shoulder at long range.
           centre += frame[2].xyz * age * (1. - head);
-          centre += mat3(frame) * vec3(position.xy, 0.) * min(1., depth * .035 / width);
-        } else if (layer < 1.5) {
-          vec3 across = cross(frame[2].xyz, -frame[3].xyz);
-          across *= inversesqrt(max(1.e-12, dot(across, across)));
-          centre += across * position.x * radius;
+          centre += mat3(frame) * vec3(position.xy, 0.) * min(.41, depth * .014 / (width * focal));
         } else {
-          centre += frame[2].xyz * (age - head * .2);
-          centre.xy += position.xy * radius * 1.35;
+          vec3 across = cross(frame[2].xyz, -frame[3].xyz);
+          float area = dot(across, across);
+          if (layer < 1.5) {
+            across *= inversesqrt(max(1.e-12, area));
+            centre += across * position.x * radius;
+          } else {
+            // A broadside track carries no camera-facing flare. Only the
+            // remnant of a track shorter than two widths needs help.
+            float projected = sqrt(area / max(.00001, dot(frame[3].xyz,frame[3].xyz)));
+            float axial = 1. - smoothstep(.28, 2.1, projected / radius);
+            centre += frame[2].xyz * (age - head * .2);
+            centre.xy += position.xy * radius * (.62 * axial);
+          }
         }
         vTrack = vec4(position.x, layer < 1.5 ? age : position.y, layer, weight);
         vTint = instanceColor;
@@ -76,24 +87,25 @@ export function projectileBatch(bolt: THREE.BufferGeometry, capacity: number): T
         vec3 light;
         float opacity;
         if (vTrack.z < .5) {
-          light = mix(vTint, vec3(1.), .62 * (1. - t));
-          opacity = (1. - t*t) * .94;
+          light = mix(vTint, vec3(.97,.99,1.), .78);
+          opacity = (.68 - .26 * t) * (1. - smoothstep(.1, 1., t));
         } else if (vTrack.z < 1.5) {
-          float fade = (1. - t) * (1. - t) * smoothstep(0., .049, t);
+          // A white-hot stroke fading into a restrained blue-violet rim.
+          // Its peak lies along the shaft, not in a sphere at the tip.
+          float fade = (1. - smoothstep(.08, .98, t)) * smoothstep(0., .065, t);
           float r2 = vTrack.x * vTrack.x;
-          // Approximate a pixel footprint across the strand. Far from the
-          // action the core spreads out and loses intensity together.
-          float span = .096 + min(.65, fwidth(vTrack.x) * .42);
-          float strand = exp2(-r2 / (span * span)) * sqrt(.096 / span);
-          float veil = exp2(-r2 * 7.) * (.16 + .16 * heavy);
-          vec3 field = mix(vec3(.045,.27,1.), vec3(.36,.08,1.), t);
-          light = mix(vTint, field, smoothstep(.01, .45, t));
-          light = mix(light, vec3(1.), .38 * strand);
+          float width = mix(.135, .054, t);
+          float span = width + min(.66, fwidth(vTrack.x) * .4);
+          float strand = exp2(-r2 / (span * span)) * sqrt(width / span);
+          float veil = exp2(-r2 * 9.) * (.115 + .112 * heavy);
+          vec3 field = mix(mix(vTint, vec3(.10,.34,1.),.67), vec3(.29,.14,.86), t);
+          vec3 metal = mix(vTint, vec3(.92,.97,1.), .52);
+          light = mix(field, metal, strand * (1. - .68*t));
           opacity = power * fade * (strand + veil);
         } else {
           float r2 = dot(vTrack.xy, vTrack.xy);
-          light = mix(vTint, vec3(.72, .88, 1.), .46);
-          opacity = power * (.53 * exp2(-r2 * 32.) + .18 * exp2(-r2 * 6.5));
+          light = mix(vTint, vec3(.80, .92, 1.), .69);
+          opacity = power * .56 * exp2(-r2 * 8.);
         }
         gl_FragColor = vec4(light, opacity);
         #include <tonemapping_fragment>
