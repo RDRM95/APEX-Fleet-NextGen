@@ -21,7 +21,7 @@ export const NORMANDY_SHIPS: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0,8,0], facing: 0, count: 2 },
     ],
     pointValue: 32,
-    description: 'The first SR-2 to deploy is Shepard’s Normandy. Joker can turn a fatal hit into a glancing blow while another friendly ship is in the fight. Additional SR-2s have regular crews and count as escorts, as do fighters and fixed defences.',
+    description: 'The first SR-2 to deploy is Shepard’s Normandy. With plot armour on, Joker turns fatal hits into glancing blows while another friendly ship is in the fight. Once alone, he may try an emergency FTL escape. Additional SR-2s have regular crews and count as escorts, as do fighters and fixed defences.',
   },
   normandy_sr3: {
     id: 'normandy_sr3', name: 'SSV Normandy SR-3 — APEX', shortName: 'Normandy SR-3', faction: 'alliance', role: 'cruiser',

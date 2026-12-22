@@ -9,6 +9,7 @@ import type { ShipState } from './types';
 export interface ScreenLeg {
   target: string;
   side: number;
+  bank?: { phase: number; at: number };
 }
 
 export function crossScreen(ship: ShipState, target: ShipState, station: Vec3, bearing: AttackBearing,
@@ -29,8 +30,26 @@ export function crossScreen(ship: ShipState, target: ShipState, station: Vec3, b
   const x = dot(displacement, across);
   if (leg.target !== target.id) {
     leg.target = target.id;
+    if (ship.isNormandy) leg.bank = undefined;
     const drift = dot(ship.vel, across);
     leg.side = Math.abs(drift) > .08 * ship.maxSpeed ? Math.sign(drift) : bearing.up < 0 ? -1 : 1;
+  }
+  if (ship.isNormandy && ship.acceleration > 0) {
+    // Joker carries his speed through a banked, climbing pass and rolls
+    // down the opposite shoulder. Enter tangent to the incoming drift.
+    const arc = leg.bank ??= {
+      phase: Math.atan2(-dot(ship.vel, high), dot(ship.vel, across)), at: time,
+    };
+    const span = Math.min(width * 1.3, 1.25 * ship.maxSpeed ** 2 / ship.acceleration);
+    const rate = Math.min(.8 * ship.maxSpeed / span, Math.sqrt(.65 * ship.acceleration / span), ship.turnRate * .8);
+    arc.phase += rate * Math.min(.1, Math.max(0, time - arc.at));
+    arc.at = time;
+    // Lead the critically damped arrival controller through the turn.
+    // Vary the steepness with the bend, then restore the firing radius.
+    const phase = arc.phase + 2 * Math.atan(.5 * rate * ship.maxSpeed / ship.acceleration);
+    const height = .75 * Math.cos(phase) + .1 * Math.sin(phase * 2);
+    const radiusVector = addScaled(addScaled(outward, across, span * blend * Math.sin(phase)), high, span * blend * height);
+    return addScaled(target.pos, radiusVector, radius / length(radiusVector));
   }
   // Anticipate the turn using a fraction of the stopping distance.
   const speed = dot(ship.vel, across);

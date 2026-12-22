@@ -206,6 +206,26 @@
 }
 .duel-note strong { color: #ffcd94; letter-spacing: .05em; }
 .duel-note p { margin: .4em 0; }
+.normandy-rule {
+  margin-bottom: .85em;
+  padding: .65em .9em;
+  border-left: 2px solid var(--cyan);
+  background: #206e9424;
+}
+.normandy-rule label {
+  display: flex;
+  gap: .6em;
+  align-items: center;
+  cursor: pointer;
+  color: var(--cyan);
+  font-weight: 600;
+}
+.normandy-rule input { accent-color: var(--cyan); }
+.normandy-rule small {
+  display: block;
+  margin-top: .3em;
+  font: 500 clamp(12px, .85cqw, 17px)/1.4 var(--sans);
+}
 .duel-note.flight-note { border-color: var(--cyan); background: #206e9424; }
 .flight-note :is(strong, small) { color: var(--cyan); }
 @container (max-width: 1050px) {

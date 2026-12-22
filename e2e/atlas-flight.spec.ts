@@ -23,12 +23,17 @@ test('resize four fleets, launch the Normandy flight, and send formation changes
   await page.locator('[data-option="seed"]').fill('52');
   await action('preset-normandy').click();
   await expect(action('deployment-count')).toContainText('11 vessels');
+  const armour = page.getByRole('checkbox', { name: 'Normandy plot armour' });
+  await expect(armour).toBeChecked();
+  await armour.uncheck();
+  await action('preset-normandy').click();
+  await expect(armour).not.toBeChecked();
   await size.fill('19');
   await page.locator('[data-size-apply="sideA"]').click();
-  for (const id of ['normandy_sr2','normandy_sr3','utah_sr4']) {
-    await expect(page.locator(`[data-count="sideA:${id}"]`)).toHaveValue('1');
+  // All classes can be duplicated. Only the first SR-2 gets Shepard.
+  for (const id of ['alliance_normandy_sr1', 'normandy_sr2', 'normandy_sr3', 'utah_sr4']) {
+    await expect(page.locator(`[data-count="sideA:${id}"]`)).toHaveValue(id === 'utah_sr4' ? '4' : '5');
   }
-  await expect(page.locator('[data-count="sideA:alliance_normandy_sr1"]')).toHaveValue('16');
   await page.locator('[data-size-undo="sideA"]').click();
   await page.locator('[data-formation="sideA"]').selectOption('echelon');
   await page.locator('[data-spacing="sideA-wide"]').click();
@@ -46,10 +51,10 @@ test('resize four fleets, launch the Normandy flight, and send formation changes
   await expect(action('formation-spacing')).toHaveValue('wide');
   const members = await page.evaluate(() => {
     const b = (window as unknown as { reaperwar: App }).reaperwar.battle!;
-    return [b.config.seed, b.config.environment, b.sim.ships.length,
+    return [b.config.seed, b.config.environment, b.sim.ships.length, b.sim.config.normandyPlotArmour,
       ...b.sim.ships.filter(s => s.side === 'A').map(s => s.classId).sort()];
   });
-  expect(members).toEqual([52,'relay',11,'alliance_normandy_sr1','normandy_sr2','normandy_sr3','utah_sr4']);
+  expect(members).toEqual([52,'relay',11,false,'alliance_normandy_sr1','normandy_sr2','normandy_sr3','utah_sr4']);
   await action('formation').selectOption('pincer');
   const orders = () => page.evaluate(() => {
     const b = (window as unknown as { reaperwar: App }).reaperwar.battle!;

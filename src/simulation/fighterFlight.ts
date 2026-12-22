@@ -2,6 +2,7 @@ import { add, addScaled, cross, dot, length, normalize, scale, sub, v3, type Vec
 import type { MovementGoal } from './ai';
 import { isCapitalShip } from './fireControl';
 import { isFixedDefence } from './defence';
+import { flightDoctrine } from './squadrons';
 import type { ShipState } from './types';
 
 /** Stations may have a carrier or dreadnought role for their loadout. Their
@@ -21,6 +22,11 @@ export function usesPilotControls(ship: ShipState): boolean {
 export interface Flight {
   lateral: number;
   vertical: number;
+  /** Computed once on deployment, never at render frequency. */
+  ingressX: number;
+  ingressY: number;
+  clear: number;
+  span?: Vec3;
   pass?: { target: string; axis: Vec3; offset: Vec3; exit?: Vec3; until: number };
   runs: number;
   thrust?: Vec3;
@@ -29,14 +35,18 @@ export interface Flight {
   force?: Vec3;
 }
 
-export function flightFor(index: number): Flight {
-  // Golden-angle spacing avoids a procession of wings in one plane.
-  const angle = 0.65 + index * Math.PI * (3 - Math.sqrt(5));
+export function flightFor(index: number, faction: ShipState['faction'] = 'alliance'): Flight {
+  // Golden-angle spacing breaks up the approach. Geth flights instead
+  // share a common plane, duration and line of advance.
+  const doctrine = flightDoctrine(faction);
+  const lane = faction === 'geth' ? 0 : index * Math.PI * (3 - Math.sqrt(5));
+  const angle = .65 + lane;
   // Keep the same three-dimensional spread, but avoid turning most of an
   // attack into a vertical loop when a wing drew a near-polar angle.
   const vertical = .64 * Math.sin(angle);
   const lateral = Math.sign(Math.cos(angle)) * Math.sqrt(1 - vertical * vertical);
-  return { lateral, vertical, runs: 0 };
+  return { lateral, vertical, runs: 0, ingressX: doctrine.span * Math.sin(lane),
+    ingressY: doctrine.rise * Math.cos(lane), clear: doctrine.clear };
 }
 
 /** Carry the pilot's turn through a merge. Tracking angular velocity in
@@ -147,17 +157,32 @@ function steer(ship: ShipState, aim: Vec3, cruise: number, bank: Vec3, flight: F
   return { position, speedFraction: 1, face };
 }
 
+export function bankToContact(ship: ShipState, lead: Vec3, flight: Flight): MovementGoal {
+  const bearing = sub(lead, ship.pos);
+  return steer(ship, bearing, .63, across(flight, normalize(bearing)), flight, lead);
+}
+
 /** Close a moving formation slot without treating it as a parking place.
  * Stay on the leader's wake while the wing turns through the pass. */
 export function flyWing(ship: ShipState, leader: ShipState, station: Vec3, sprint: number,
-                        lead: Vec3, leaderFlight: Flight): MovementGoal {
+                        lead: Vec3 | undefined, leaderFlight: Flight): MovementGoal {
   const response = Math.max(.4, ship.maxSpeed / Math.max(.01, ship.acceleration));
   // Follow the lead craft's bank with simultaneous thrust. Following just
   // its last position breaks a wing apart on every turn.
   const correction = addScaled(sub(station, ship.pos), sub(leader.vel, ship.vel), 2);
-  const force = leaderFlight.thrust ? add(leaderFlight.thrust, correction) : correction;
+  let force = leaderFlight.thrust ? add(leaderFlight.thrust, correction) : correction;
+  // A wingmate cutting the inside corner can overtake the lead pilot.
+  // Restore forward thrust into the turn rather than braking to zero
+  // and sliding backwards to the station. The ordinary thrust cap and
+  // immediate hull avoidance are still applied by advanceMotion.
+  const v = length(ship.vel);
+  if (v < ship.maxSpeed * .55 && usesPilotControls(ship)) {
+    const forward = v > ship.maxSpeed * .15 ? scale(ship.vel, 1 / v) : ship.heading;
+    const needed = (ship.maxSpeed * .46 - v) * 2 - dot(force, forward);
+    if (needed > 0) force = addScaled(force, forward, needed);
+  }
   const position = addScaled(addScaled(ship.pos, ship.vel, response), force, response * response * .25);
-  const face = usesPilotControls(ship) ? transitSight(ship, lead) : sight(ship, normalize(ship.vel), lead);
+  const face = lead && (usesPilotControls(ship) ? transitSight(ship, lead) : sight(ship, normalize(ship.vel), lead));
   return { position, speedFraction: 1, face, sprint };
 }
 
@@ -214,7 +239,7 @@ export function fighterRun(ship: ShipState, target: ShipState, lead: Vec3, dista
     // Wings clear the same contact at slightly different times without
     // consuming simulation RNG. Interceptors turn back first.
     const duration = capital ? 2.7 : interceptor ? 1.8 : dogfight || !piloted ? 2.2 : 2.5;
-    pass.until = time + duration + flight.vertical * .31;
+    pass.until = time + duration + flight.clear + flight.vertical * .31;
     flight.runs++;
   }
   if (pass.exit) return steer(ship, pass.exit, capital ? .76 : interceptor ? .69 : .67, pass.offset, flight);

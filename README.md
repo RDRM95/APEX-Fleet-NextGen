@@ -87,7 +87,11 @@ Counts include scheduled reinforcements and exclude launched fighters. All four 
 
 In **Fleet builder**, search for **unique** in the ship list for the appropriate faction. Set the quantity like any other design. Sovereign, Project Klendagon, Normandy SR-2, Normandy SR-3 and Utah SR-4 can serve in multiple fleets, on either side and in reserve. Numbered copies keep their class name. SR-2s receive individual Alliance names. Timeline and faction rules still apply.
 
-**Only the first SR-2 to deploy** is the SSV Normandy with Shepard and Joker. Any live ally in the fight can cover it, including a sister SR-2. The rest take normal damage and never inherit the crew. In Director studio, choose **Normandy** to stay with Shepard or **SR2** to include sister ships.
+**Only the first SR-2 to deploy** is the SSV Normandy with Shepard and Joker. The other SR-2s take normal damage and never inherit the crew. In Director studio, choose **Normandy** to stay with Shepard or **SR2** to include sister ships.
+
+Add an SR-2 in **Fleet builder** to reveal **Conditions → Normandy plot armour**. It starts on. While any ally is fighting, even a fighter or another SR-2, lethal hits become glancing blows. Turn it off for ordinary damage and no automatic escape. Joker keeps his flying style either way.
+
+When the last escort falls, Normandy becomes vulnerable immediately. With plot armour enabled, Joker can try one emergency jump if no friendly reserves are due. A solo Normandy waits until hull integrity drops below 35%. The battle seed gives a 55% chance of an open lane. The drive takes 2.5 seconds to charge, and a hit can still kill the ship. Taking the helm cancels the attempt. A successful jump saves the crew and concedes the battle.
 
 ## Four new fleets
 

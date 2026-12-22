@@ -191,7 +191,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     presetLoaded = true;
     const hive = location === 'collector_base';
     input = {
-      ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed, ftlApproach: input.ftlApproach,
+      ...DEFAULT_INPUT, rulesId: input.rulesId, seed: input.seed, ftlApproach: input.ftlApproach, normandyPlotArmour: input.normandyPlotArmour,
       sideA: { ...newFleet('alliance'), name: hive ? 'Omega 4 survey group' : 'Rim expedition',
         counts: hive ? { alliance_carrier: 1, alliance_cruiser: 2, alliance_frigate: 4 }
           : { alliance_dreadnought: 2, alliance_cruiser: 4, alliance_frigate: 8 } },
@@ -336,6 +336,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     if (lockPresetSeed) seedLocked = true;
     else setup.seed = input.seed;
     setup.ftlApproach ??= input.ftlApproach;
+    setup.normandyPlotArmour ??= input.normandyPlotArmour;
     input = setup;
     loadedFromBar = setup;
     rosterNotice = '';
@@ -343,6 +344,8 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     body.scrollTop = 0;
     render();
   };
+  const includesSR2 = () => [...sideFleets('A'), ...sideFleets('B')].some(f => f.counts.normandy_sr2 > 0)
+    || (!!input.reinforcementTime && (input.reinforcementCounts?.normandy_sr2 ?? 0) > 0);
   const isNormandyFlight = () => input.rulesId === 'prime_apex' && input.environment === 'relay' &&
     input.sideB.counts.cerberus_omaha && input.sideA.counts.alliance_normandy_sr1 &&
     input.sideA.counts.normandy_sr2 && input.sideA.counts.normandy_sr3 && input.sideA.counts.utah_sr4;
@@ -389,6 +392,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
     display('reinforcements', hulls(reserve, faction), points(reserve, faction), input.reinforcementTime ? '' : ' · not scheduled');
     body.querySelector<HTMLElement>('.duel-note:not(.flight-note)')!.hidden = !(input.sideA.counts.cerberus_klendagon && input.sideB.counts.sovereign);
     body.querySelector<HTMLElement>('.flight-note')!.hidden = !isNormandyFlight();
+    body.querySelector<HTMLElement>('.normandy-rule')!.hidden = !includesSR2();
     refreshCounts.forEach(refresh => refresh());
   };
   const rosterEditor = (key: string, faction: CustomFaction, read: () => Record<string, number>, assign: (next: Record<string, number>) => void) => {
@@ -532,8 +536,19 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
             ]),
             el('section', { class: 'duel-note flight-note', hidden: !isNormandyFlight() }, [
               el('strong', {}, 'CHARON RELAY · BLACK FLEET'),
-              el('p', {}, 'Break Omaha’s blockade. Shepard and Joker fly the first SR-2 to deploy. Keep any ally in the fight, even another SR-2, so Joker can dodge a fatal hit.'),
+              el('p', {}, 'Break Omaha’s blockade. Shepard and Joker fly the first SR-2 to deploy. Additional SR-2s have regular crews.'),
               el('small', {}, 'Press J or K to follow each allied ship. Hold Shift to cycle through Cerberus instead.'),
+            ]),
+            el('section', { class: 'normandy-rule', hidden: !includesSR2() }, [
+              el('label', {}, [
+                el('input', { type: 'checkbox', 'data-option': 'normandy-plot-armour', checked: input.normandyPlotArmour !== false,
+                  'aria-describedby': 'normandy-rule-description',
+                  onchange: (e: Event) => { input.normandyPlotArmour = (e.target as HTMLInputElement).checked; },
+                }),
+                'Normandy plot armour',
+              ]),
+              el('small', { id: 'normandy-rule-description' },
+                'With this on, the first SR-2 survives while any ally is fighting. Once alone, Joker may attempt an emergency FTL escape.'),
             ]),
             el('label', { class: 'field' }, ['Faction roster', el('select', { 'data-action': 'roster-mode', onchange: (e: Event) => {
               input.rosterMode = (e.target as HTMLSelectElement).value as 'mass_effect' | 'multiverse';
@@ -606,7 +621,7 @@ export function renderCustom(app: App, params?: { template?: Setup; location?: L
                 rosterNotice = ''; render();
               } }, label)),
               el('button', { class: 'btn small', onclick: () => {
-                input = { ...structuredClone(DEFAULT_INPUT), seed: input.seed, ftlApproach: input.ftlApproach };
+                input = { ...structuredClone(DEFAULT_INPUT), seed: input.seed, ftlApproach: input.ftlApproach, normandyPlotArmour: input.normandyPlotArmour };
                 rosterNotice = '';
                 render();
               } }, 'Reference engagement (8 DN / 16 CA / 30 FF vs 4 capitals / 8 destroyers)'),

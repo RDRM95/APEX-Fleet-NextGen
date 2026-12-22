@@ -694,6 +694,7 @@ export interface CustomBattleInput {
   startingDistanceKm: number;
   /** Omitted in older setups so their batteries keep the original ranges. */
   engagementRange?: BattleConfig['engagementRange'];
+  normandyPlotArmour?: boolean;
   ftlApproach?: BattleConfig['ftlApproach'];
   /** Request the live approach controls and visible transit for new launches. */
   ftlTransit?: boolean;
@@ -776,6 +777,7 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     name: `Custom: ${sideName(input.sideA, input.extraA)} vs ${sideName(input.sideB, input.extraB)}`,
     scenarioId: 'custom',
     ...(input.engagementRange ? { engagementRange: input.engagementRange } : {}),
+    ...(input.normandyPlotArmour === false ? { normandyPlotArmour: false } : {}),
     ...openingApproach(input),
     seed: input.seed,
     rules: r,

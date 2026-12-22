@@ -217,7 +217,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     penetration: 0.9,
     missileHp: 8,
     heat: 3,
-    magazine: 2,
+    magazine: 6,
     antiSmall: false,
     antiCapital: true,
     arc: 60,

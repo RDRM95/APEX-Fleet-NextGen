@@ -3,6 +3,7 @@ import { assertShipCounts } from './types';
 import { deploymentName } from './uniqueHulls';
 import { TargetBlocks } from './targetBlocks';
 import { bayInBattle } from './carrierBays';
+import { SquadronRoster } from './squadrons';
 import { Rng } from '@/core/rng';
 import {
   add,
@@ -41,7 +42,7 @@ import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { NormandyWatch } from './normandy';
 import { advanceMotion } from './motion';
-import { turnFighter, usesPilotControls } from './fighterFlight';
+import { mobileCapital, turnFighter, usesPilotControls } from './fighterFlight';
 import { engagementMultiplier } from './engagementRange';
 import { massMissRadius } from './massSolution';
 import { ReaperDischarge, type ReaperStreamView } from './reaperStreams';
@@ -150,6 +151,7 @@ export class BattleSimulation implements AiContext {
   /** Fighter references indexed by carrier: no full-fleet scan per hangar per tick. */
   private readonly carrierFighters = new Map<string, ShipState[]>();
   /** Immutable squadron lane numbers; capped Oculus deployments per fleet. */
+  private readonly squadrons = new SquadronRoster();
   private readonly fighterLaunchSerial = new Map<string, number>();
   private readonly oculusLaunchCount = new Map<string, number>();
   private readonly watch: NormandyWatch;
@@ -162,7 +164,7 @@ export class BattleSimulation implements AiContext {
     assertShipCounts(config);
     this.config = config;
     this.watch = new NormandyWatch(this.ships, (ship, text) =>
-      this.emit({ t: this.time, type: 'comms', faction: ship.faction, side: ship.side, text }));
+      this.emit({ t: this.time, type: 'comms', faction: ship.faction, side: ship.side, text }), config);
     if (config.ftlApproach && config.ftlApproach !== 'off') this.approach = new ApproachControl(config);
     this.rules = config.rules;
     this.rng = new Rng(config.seed);
@@ -397,7 +399,7 @@ export class BattleSimulation implements AiContext {
       aiTimer: this.rng.next() * 1.5,
       stats: { damageDealt: 0, damageTaken: 0, shotsFired: 0, hits: 0, kills: 0 },
       pointValue: cls.pointValue,
-      carrierId,
+      carrierId, squadron: undefined,
       // Allocate the optional state in the same order on every hull. Otherwise each
       // combination of deployment, engagement, damage and commands creates its own
       // object layout, slowing down reads in all the inner loops.
@@ -408,6 +410,7 @@ export class BattleSimulation implements AiContext {
       rearmTimer: undefined, stationTimer: undefined, forcedTargetId: undefined,
       escortId: undefined, command: undefined,
     };
+    if (ship.role === 'fighter') ship.squadron = this.squadrons.enlist(ship);
     if (cls.fighterComplement) {
       const asked = cls.fighterComplement.classId === 'reaper_oculus' && spec.oculus !== undefined;
       ship.hangar = { classId: cls.fighterComplement.classId, remaining: asked ? Math.max(0, Math.min(OCULUS_SHIP_LIMIT, Math.floor(spec.oculus!))) : cls.fighterComplement.count, launchTimer: 2 };
@@ -884,11 +887,17 @@ export class BattleSimulation implements AiContext {
       goal.sprint = 1;
     }
     goal.avoidanceAcceleration = this.separationField?.acceleration(ship);
-    if (ship.isNormandy) this.watch.steer(ship, goal, this.time);
+    if (ship.isNormandy) {
+      const freeToJump = !fleet.orders.ftlWait && fleet.ftl?.phase !== 'charging' &&
+        (fleet.orders.order === 'attack' || fleet.orders.order === 'retreat') &&
+        this.enemiesOf(ship.side).length > 0 && !this.pendingFleets.some(f => f.side === ship.side);
+      this.watch.steer(ship, goal, this.time, freeToJump);
+    }
     if (ship.classId === 'utah_sr4') this.watch.trackTarget(ship, this.time);
     const engineFactor = 0.25 + 0.75 * ship.subsystems.engines;
     const maxSpeed = ship.maxSpeed * engineFactor;
-    const pilot = usesPilotControls(ship) && !ship.command ? fighterController(ship) : undefined;
+    const pilot = ship.isNormandy ? this.watch.controller(ship)
+      : usesPilotControls(ship) && !ship.command ? fighterController(ship) : undefined;
     const before = ship.vel;
     advanceMotion(ship, goal, dt, pilot);
     ship.travel = !!goal.travelSpeed;
@@ -1270,7 +1279,11 @@ export class BattleSimulation implements AiContext {
       w.ammo--;
       if (w.ammo <= 0 && !ship.weapons.some((o) => o.def.id === def.id && (o.ammo ?? 1) > 0)) {
         this.emit({ t: this.time, type: 'ammunition_depleted', shipId: ship.id, weaponId: def.id });
-        if (ship.role === 'fighter' && ship.carrierId) ship.stationTimer = STATION_SECONDS;
+        if (ship.role === 'fighter' && ship.carrierId) {
+          // Empty fighters can still strafe escorts. On a capital run
+          // clear the hull and return for a fresh rack without loitering.
+          ship.stationTimer = target && mobileCapital(target) ? 5 : STATION_SECONDS;
+        }
       }
     }
     if (ship.firstShotAt === undefined) {
@@ -1623,7 +1636,7 @@ export class BattleSimulation implements AiContext {
 
   private checkEscapes(): void {
     // Damaged ships no longer leave the battlespace on their own: a tactical withdrawal falls back
-    // behind the line and re-engages (see ai.ts). Only an explicit player retreat order escapes.
+    // behind the line and re-engages. Joker’s last-ship escape is handled in checkEnd.
     for (const f of this.fleets.values()) {
       if (f.spec.faction === 'reaper') continue;
       if (f.orders.order !== 'retreat') continue;
@@ -1662,7 +1675,15 @@ export class BattleSimulation implements AiContext {
     if (!aAlive) return this.end('B', this.sidePoints('A').remaining === 0 ? 'Side A fleet destroyed' : 'Side A fleet withdrew from the battlespace');
     if (!bAlive) return this.end('A', this.sidePoints('B').remaining === 0 ? 'Side B fleet destroyed' : 'Side B fleet withdrew from the battlespace');
 
-    // Nobody runs: there is no fleet-wide auto-retreat any more; a side fights until it is destroyed or the clock runs out.
+    // Only the unescorted Normandy can make a last-ship emergency jump.
+    // She leaves the field to the enemy, alive in the after-action report.
+    const escape = this.watch.jumpReady(this.time);
+    if (escape) {
+      escape.escaped = true;
+      this.emit({ type: 'normandy_jump', t: this.time, shipId: escape.id, side: escape.side,
+        origin: { ...escape.pos }, direction: { ...escape.heading }, lengthKm: escape.lengthKm });
+      return this.end(escape.side === 'A' ? 'B' : 'A', 'Normandy escaped by FTL. Side ' + escape.side + ' withdrew.');
+    }
 
     if (this.time >= this.config.maxDuration) {
       const a = this.sidePoints('A'), b = this.sidePoints('B');

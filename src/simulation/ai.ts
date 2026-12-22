@@ -1,13 +1,14 @@
 import { travelAllowed, travelGap, travelLimit, TRAVEL_SPEED, TRAVEL_THRUST } from './travel';
 import { combatCourse, newTraversal, type Traversal } from './combatCourse';
 import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
-import { fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
+import { bankToContact, fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
+import { STATIONS, WING_SIZE, WING_SPACING } from './squadrons';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
-import { add, addScaled, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
+import { add, addScaled, clampLength, cross, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { FACTIONS, type FactionDoctrine } from '@/data/factions';
 import { isMassEffectFaction } from '@/data/types';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
@@ -330,6 +331,15 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
   const commandedFocus = fleet.orders.order === 'attack_target' && fleet.orders.targetId === target.id;
   if (!intercepting && fleet.orders.focusFire && fleet.focusTargetId === target.id && (relativeRange <= 1 || commandedFocus)) score *= 1 + d.focusFire * 2;
   // Spread the fleet's fire: a target that already has its share of attackers is worth less to one more.
+  // Piloted wings split between nearby dogfights. Reuse the fleet's
+  // running load table instead of scanning all the other wings. The Geth
+  // keep network-wide focus and explicit concentration always takes priority.
+  if (ctx.targetLoad && !commandedFocus && target.role === 'fighter' &&
+      shooter.role === 'fighter' && shooter.faction !== 'geth' && shooter.faction !== 'reaper') {
+    if (shooter.targetId !== target.id)
+      score /= 1 + Math.min(3, ctx.targetLoad(target.id) * 2);
+    score /= 1 + relativeRange * .55;
+  }
   if (ctx.targetLoad && !commandedFocus && target.role !== 'fighter') {
     // Fire is concentrated until it is enough: the hulls already on a target count against it only once they
     // would destroy it within FOCUS_SECONDS without this one.
@@ -349,18 +359,10 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
   return score;
 }
 
-/**
- * Pick the hull to fight. Two rules come before the score:
- *  - a hull that has an enemy hull inside its main battery's range fights one of those. It does not keep, or
- *    choose, a target it cannot hit while there is one it can (a player's or a fleet's commanded target excepted);
- *  - a hull keeps its target for a few seconds and changes only for a clearly better one, so it does not dither.
- * Fighters are no reason for a warship to stop: they count as in range only for other fighters.
- */
-/** Fighters fly in wings of this many. */
-export const WING_SIZE = 4;
+export { WING_SIZE, WING_SPACING };
 interface WingMember {
   number: number;
-  ids: string[];
+  ids: readonly string[];
   battery?: BatteryAspect;
   flight: Flight;
 }
@@ -369,17 +371,8 @@ const wings = new WeakMap<ShipState, WingMember>();
 function memberOf(ship: ShipState): WingMember {
   const cached = wings.get(ship);
   if (cached) return cached;
-  const dash = ship.id.lastIndexOf('-'), number = Number(ship.id.slice(dash + 1));
-  const ids: string[] = [];
-  if (dash > 0 && Number.isInteger(number) && number > 0) {
-    // Keep only the search keys. A wing can launch more fighters or lose
-    // its leader between any two queries, even during a single tick.
-    const prefix = ship.id.slice(0, dash + 1);
-    const first = Math.floor((number - 1) / WING_SIZE) * WING_SIZE + 1;
-    for (let k = 0; k < WING_SIZE; k++) ids.push(prefix + (first + k));
-  }
-  const wing = { number, ids, battery: undefined,
-    flight: flightFor(Math.floor(((number || 1) - 1) / WING_SIZE)) };
+  const wing = { number: ship.squadron?.seat ?? 1, ids: ship.squadron?.chain ?? [ship.id],
+    battery: undefined, flight: flightFor((ship.squadron?.number ?? 1) - 1, ship.faction) };
   wings.set(ship, wing);
   return wing;
 }
@@ -390,9 +383,9 @@ export function fighterController(ship: ShipState): Flight {
   return memberOf(ship).flight;
 }
 
-/** The first present, active fighter of this block of WING_SIZE consecutive launch numbers. */
-function activeLeader(ctx: AiContext, wing: WingMember): ShipState | undefined {
-  for (let k = 0; k < wing.ids.length; k++) {
+/** First pilot still active in this craft's chain of command. */
+function activeLeader(ctx: AiContext, wing: WingMember, first = 0): ShipState | undefined {
+  for (let k = first; k < wing.ids.length; k++) {
     const mate = ctx.getShip(wing.ids[k]);
     if (mate && mate.alive && !mate.escaped && !mate.rearming && mate.role === 'fighter') return mate;
   }
@@ -403,13 +396,19 @@ export function wingLeader(ctx: AiContext, ship: ShipState): ShipState | undefin
   return activeLeader(ctx, memberOf(ship));
 }
 
-/**
- * Wing formation. A wing-mate flies on its leader: the second craft off the leader's right quarter, the third off
- * the left, the fourth further out on the right, each a rank behind the last. Before this a wing shared a target
- * and nothing else: each craft flew its own pass, and a wing-mate was within a kilometre of its leader a fifth of
- * the time it was attacking. Distances in simulation units (0.4 to the kilometre).
- */
-export const WING_SPACING = 0.16;
+/** Once the first pair commits to a dogfight, its cover pair can
+ * intercept a different contact. The Geth keep their linked attack.
+ * The numbered flight remains intact and reforms against large ships. */
+function elementLeader(ctx: AiContext, ship: ShipState, wing: WingMember): ShipState | undefined {
+  const lead = activeLeader(ctx, wing);
+  if (wing.number < 3 || ship.faction === 'geth' || !usesPilotControls(ship) ||
+      !lead?.targetId || lead.forcedTargetId || lead === ship) return lead;
+  const contact = ctx.getShip(lead.targetId);
+  if (contact?.role !== 'fighter' || !validEnemy(ship, contact) ||
+      distance(lead.pos, contact.pos) > WING_REJOIN) return lead;
+  return activeLeader(ctx, wing, 2);
+}
+
 /** A wing-mate further than this from its place flies its own attack until the wing comes together again. */
 export const WING_REJOIN = 6;
 /** A wing-mate out of place may fly this much faster than its combat speed to regain it. */
@@ -420,20 +419,34 @@ export function wingStation(ctx: AiContext, ship: ShipState): { leader: ShipStat
   return stationOf(ctx, ship, memberOf(ship));
 }
 
-function stationOf(ctx: AiContext, ship: ShipState, mine: WingMember, targetId?: string) {
-  const leader = activeLeader(ctx, mine);
+function stationOf(ctx: AiContext, ship: ShipState, mine: WingMember, targetId?: string, advance = false) {
+  const leader = elementLeader(ctx, ship, mine);
   if (!leader || leader === ship || (targetId !== undefined && leader.targetId !== targetId)) return undefined;
-  const theirs = wings.get(leader);
-  if (!theirs?.ids.length) return undefined;
-  // Places are counted from the leader, so a wing that has lost craft closes up.
-  const place = mine.number - theirs.number;
-  if (place < 1) return undefined;
-  const side = place % 2 === 1 ? 1 : -1, rank = Math.ceil(place / 2);
-  const right = normalize(v3(leader.heading.z, 0, -leader.heading.x));
-  const station = addScaled(addScaled(leader.pos, right, side * rank * WING_SPACING), leader.heading, -rank * WING_SPACING * 0.8);
+  const place = mine.number - memberOf(leader).number;
+  if (place < 1 || place >= WING_SIZE) return undefined;
+  const [side, height, aft] = STATIONS[ship.squadron?.shape ?? 'Finger four'][place - 1];
+  const h = leader.heading;
+  // Parallel transport the span through a vertical loop. Rebuilding it
+  // from world up at the pole flips both wingmen across their leader.
+  const flight = memberOf(leader).flight;
+  const prior = flight.span;
+  const projected = prior && addScaled(prior, h, -dot(prior, h));
+  const piloted = usesPilotControls(ship);
+  const right = piloted && projected && lengthSq(projected) > .1 ? normalize(projected) :
+    piloted && Math.abs(h.y) > .99 ? normalize(v3(h.y, -h.x, 0)) : normalize(v3(h.z, 0, -h.x));
+  if (advance && piloted) flight.span = right;
+  const level = addScaled(addScaled(leader.pos, right, side * WING_SPACING), h, -aft * WING_SPACING);
+  const station = height ? addScaled(level, cross(h, right), height * WING_SPACING) : level;
   return { leader, station };
 }
 
+/**
+ * Pick the hull to fight. Two rules come before the score:
+ *  - a hull that has an enemy hull inside its main battery's range fights one of those. It does not keep, or
+ *    choose, a target it cannot hit while there is one it can (a player's or a fleet's commanded target excepted);
+ *  - a hull keeps its target for a few seconds and changes only for a clearly better one, so it does not dither.
+ * Fighters are no reason for a warship to stop: they count as in range only for other fighters.
+ */
 export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState): string | undefined {
   if (ship.forcedTargetId) {
     const forced = ctx.getShip(ship.forcedTargetId);
@@ -448,9 +461,10 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const spent = ship.role === 'fighter' && ship.weapons.some(w => w.def.antiCapital) &&
     !ship.weapons.some(w => w.def.antiCapital && (w.ammo ?? 1) > 0);
   const commanded = fleet.orders.order === 'attack_target' ? fleet.orders.targetId : undefined;
-  // A wing attacks one target: every fighter but the leader takes the leader's.
+  // Close dogfights are flown in pairs. For all other targets the
+  // whole flight follows the leader's choice.
   if (ship.role === 'fighter' && !ship.rearming) {
-    const leader = wingLeader(ctx, ship);
+    const leader = elementLeader(ctx, ship, memberOf(ship));
     if (leader && leader !== ship) {
       const theirs = leader.targetId ? ctx.getShip(leader.targetId) : undefined;
       if (validEnemy(ship, theirs) && (!spent || !mobileCapital(theirs) || theirs.id === commanded)) {
@@ -1068,7 +1082,7 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): 
   const leadSeconds = Math.min(1.8, dist / Math.max(0.2, ship.maxSpeed + Math.sqrt(lengthSq(target.vel))));
   const lead = addScaled(target.pos, target.vel, leadSeconds);
   const flight = member.flight;
-  const wing = stationOf(ctx, ship, member, target.id);
+  const wing = stationOf(ctx, ship, member, target.id, true);
   // Switch to moving flight goals before the arrival controller would
   // brake. On the way in, keep the normal launch and wing rendezvous.
   const gate = Math.max(6, ship.maxSpeed ** 2 / Math.max(.01, ship.acceleration) * 2) + target.radiusKm;
@@ -1085,9 +1099,18 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): 
   if (dist <= gate || (flight.pass?.exit && flight.pass.until > ctx.time))
     return fighterRun(ship, target, lead, dist, ctx.time, flight);
   flight.pass = flight.thrust = undefined;
+  // A new, distant contact can be behind the pilot. Turn onto the
+  // intercept before handing it to the long-range arrival controller.
+  if (usesPilotControls(ship) && dot(ship.vel, to) < -.1 * ship.maxSpeed * dist)
+    return bankToContact(ship, lead, flight);
   const right = normalize(v3(ship.heading.z, 0, -ship.heading.x));
   const lane = Math.max(-1, Math.min(1, ship.slot.x / Math.max(1, 3 * S)));
-  return { position: addScaled(lead, right, lane * range * 0.16), speedFraction: 1, face: transitSight(ship, lead) };
+  // Spread inbound wings above and across the enemy line. Taper the
+  // offset toward the run-in gate so no pilot orbits a distant waypoint.
+  const spread = Math.min(range, (dist - gate) * .85);
+  const position = addScaled(lead, right, lane * range * .16 + flight.ingressX * spread);
+  position.y += flight.ingressY * spread;
+  return { position, speedFraction: 1, face: transitSight(ship, lead) };
 }
 
 /** A bounded firing station relative to the fleet line. Different roles use
@@ -1150,9 +1173,19 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const slotPos = slotToWorld(fleet.anchor, fleet.heading, inFormation && ship.openingSlot ? ship.openingSlot : ship.slot);
   const engaging = (!fleet.guarding && attackOrder(fleet)) || (noRetreat && (fleet.orders.order === 'withdraw' || fleet.orders.order === 'retreat'));
   if (engaging && ship.role === 'fighter' && !target && fleet.orders.fightersDeployed) {
-    const flight = memberOf(ship).flight;
-    if (flight.runs || ship.stationTimer !== undefined || ship.weapons.some(w => w.ammo === 0))
-      return screenSweep(ship, slotPos, fleet.heading, ctx.time, flight);
+    // Unengaged interceptors fly a moving patrol with their wing, even
+    // before the first contact. Hold, recall and manual helm still take priority.
+    const member = memberOf(ship);
+    if (!usesPilotControls(ship)) {
+      if (member.flight.runs) return screenSweep(ship, slotPos, fleet.heading, ctx.time, member.flight);
+      return { position: slotPos, speedFraction: 1 };
+    }
+    const wing = stationOf(ctx, ship, member, undefined, true);
+    if (wing && !wing.leader.targetId && distance(ship.pos, wing.station) <= WING_REJOIN) {
+      member.flight.pass = member.flight.thrust = undefined;
+      return flyWing(ship, wing.leader, wing.station, WING_CATCH_UP, undefined, memberOf(wing.leader).flight);
+    }
+    return screenSweep(ship, slotPos, fleet.heading, ctx.time, member.flight);
   }
   if (!engaging || (!target && !(inFormation && fleet.travelSpeed)))
     return { position: slotPos, speedFraction: 1, face: target ? combatFacing(ship, target, slotPos) : undefined };
@@ -1369,7 +1402,7 @@ export function resetApproach(fleets: ReadonlyMap<string, FleetState>, ships: re
     if (wing) {
       wing.flight.pass = wing.flight.thrust = undefined;
       const fleet = fleets.get(ship.fleetId);
-      if (fleet && moved.has(fleet)) wing.flight.turn = wing.flight.force = undefined;
+      if (fleet && moved.has(fleet)) wing.flight.span = wing.flight.turn = wing.flight.force = undefined;
     }
   }
 }

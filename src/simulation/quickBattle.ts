@@ -138,7 +138,7 @@ export function resolveQuickBattle(config: BattleConfig): QuickBattleReport {
       // The estimator has no live reinforcement callbacks. Use the earliest
       // scheduled deployment across both teams, preserving roster order on ties.
       const arrival = Math.max(0, fleet.arrivalTime ?? 0);
-      if (cls.id === 'normandy_sr2' && arrival < firstArrival) {
+      if (config.normandyPlotArmour !== false && cls.id === 'normandy_sr2' && arrival < firstArrival) {
         normandy = group;
         firstArrival = arrival;
       }

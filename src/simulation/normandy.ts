@@ -1,6 +1,8 @@
+import { Rng } from '@/core/rng';
 import { addScaled, cross, lengthSq, normalize, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import type { MovementGoal } from './ai';
-import type { ShipState } from './types';
+import { flightFor, type Flight } from './fighterFlight';
+import type { BattleConfig, ShipState } from './types';
 
 type Radio = (ship: ShipState, message: string) => void;
 type Calibration = { target?: string; lockAt: number; reported: boolean };
@@ -16,15 +18,23 @@ export class NormandyWatch {
   private vector = v3();
   private readonly called = { A: -Infinity, B: -Infinity };
   private readonly locks = new WeakMap<ShipState, Calibration>();
-  constructor(private readonly roster: readonly ShipState[], private readonly radio: Radio) {}
+  private pilot?: Flight;
+  private hadEscort = false;
+  private attemptMade = false;
+  private departure?: { ship: ShipState; axis: Vec3; ready: number; lastSteered: number };
+  constructor(private readonly roster: readonly ShipState[], private readonly radio: Radio,
+              private readonly config?: Pick<BattleConfig, 'normandyPlotArmour' | 'seed'>) {}
 
   protected(ship: ShipState): boolean {
-    if (!ship.isNormandy || !ship.alive || ship.escaped) return false;
+    if (!ship.isNormandy || !ship.alive || ship.escaped || this.config?.normandyPlotArmour === false) return false;
     // The roster only grows. Dead or escaped ships never rejoin it. Resume
     // at the last escort, checking for losses even within the same tick.
     while (this.escort < this.roster.length) {
       const other = this.roster[this.escort];
-      if (other.side === ship.side && other !== ship && other.alive && !other.escaped) return true;
+      if (other.side === ship.side && other !== ship && other.alive && !other.escaped) {
+        this.hadEscort = true;
+        return true;
+      }
       this.escort++;
     }
     return false;
@@ -45,19 +55,65 @@ export class NormandyWatch {
     }
   }
 
-  steer(ship: ShipState, goal: MovementGoal, now: number): void {
+  /** Ease into turns under AI control. Keep the frigate’s own velocity,
+   * acceleration and angular limits and the player’s direct helm. */
+  controller(ship: ShipState): Flight | undefined {
+    if (ship.command) this.pilot = undefined;
+    else this.pilot ??= flightFor(0, ship.faction);
+    return this.pilot;
+  }
+
+  steer(ship: ShipState, goal: MovementGoal, now: number, freeToJump = false): void {
     if (!ship.isNormandy || !ship.alive || ship.escaped) return;
     const covered = this.protected(ship);
+    const enabled = this.config?.normandyPlotArmour !== false;
     if (this.covered !== covered) {
-      this.radio(ship, covered ? 'Normandy · Shepard aboard. Joker has the helm.' : 'Joker · We’re the last ship standing. No more cover.');
+      this.radio(ship, covered || !enabled ? 'Normandy · Shepard aboard. Joker has the helm.' :
+        'Joker · We’re the last ship standing. No more cover.');
       this.covered = covered;
     }
-    if (!covered) { this.until = -1; return; }
-    // Manual flight keeps the helm. AI jinks use the normal acceleration,
-    // turn limits and collision avoidance, without changing position instantly.
-    if (this.until <= now || ship.command?.kind === 'helm') return;
+    if (!covered) this.until = -1;
+    // A solo deployment should fight first. A fresh escort, new orders or
+    // engine damage can interrupt a charge. Never reroll on the next tick.
+    if (covered || !enabled || ship.command || !freeToJump || ship.subsystems.engines < .25) {
+      if (this.departure) this.radio(ship, 'Joker · Jump aborted. Back on sublight.');
+      this.departure = undefined;
+    } else if (!this.attemptMade && (this.hadEscort || ship.hull < .35 * ship.maxHull)) {
+      this.attemptMade = true;
+      // A private draw leaves the shared combat RNG stream unchanged.
+      const laneBlocked = new Rng('Normandy:FTL:' + (this.config?.seed ?? 0)).chance(.45);
+      if (!laneBlocked) {
+        const speed = Math.sqrt(lengthSq(ship.vel));
+        const axis = normalize(addScaled(ship.heading, ship.vel, .6 / Math.max(.01, speed, ship.maxSpeed)));
+        this.departure = { ship, axis, ready: now + 2.5, lastSteered: now };
+        this.radio(ship, 'Joker · I have a clear vector. Charging the drive.');
+      }
+    }
+    if (this.departure) {
+      this.departure.lastSteered = now;
+      goal.position = goal.face = addScaled(ship.pos, this.departure.axis, ship.maxSpeed * 20);
+      goal.speedFraction = goal.sprint = 1;
+      goal.travelSpeed = undefined;
+      return;
+    }
+    // Jink through the normal acceleration controller without overruling
+    // player orders or consuming thrust needed for immediate clearance.
+    if (this.until <= now || ship.command) return;
     const lift = Math.sin(Math.PI * (this.until - now) / 1.6);
-    goal.avoidanceAcceleration = addScaled(goal.avoidanceAcceleration ?? v3(), this.vector, ship.acceleration * 1.65 * lift);
+    const avoid = goal.avoidanceAcceleration ?? v3();
+    const headroom = Math.max(0, ship.acceleration - Math.sqrt(lengthSq(avoid)));
+    goal.avoidanceAcceleration = addScaled(avoid, this.vector, headroom * 1.65 * lift);
+  }
+
+  /** Called after projectile damage, so the drive can fail even on the
+   * last tick. A jump can never save a destroyed hull or steal a win. */
+  jumpReady(now: number): ShipState | undefined {
+    const d = this.departure;
+    if (!d || d.lastSteered !== now || now < d.ready) return;
+    this.departure = undefined;
+    const ship = d.ship;
+    if (!ship.alive || ship.escaped || ship.subsystems.engines < .25 || this.protected(ship)) return;
+    return ship;
   }
 
   trackTarget(ship: ShipState, now: number): void {

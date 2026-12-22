@@ -120,6 +120,8 @@ export type Environment =
   | 'relay';
 
 export interface BattleConfig {
+  /** The first SR-2 always carries Shepard. False removes both protection and Joker’s emergency escape. */
+  normandyPlotArmour?: boolean;
   engagementRange?: 'standard' | 'extended' | 'deep';
   /** Absent for authored encounters, shorter approaches and legacy replays. */
   ftlApproach?: 'auto' | 'manual' | 'off' | 'command';
@@ -265,6 +267,8 @@ export interface ShipState {
   hangar?: { classId: string; remaining: number; launchTimer: number };
   /** Fighter: id of carrier (returns there when recalled). */
   carrierId?: string;
+  /** Assigned on deployment, independent of targeting or camera state. */
+  squadron?: import('./squadrons').Squadron;
   pointValue: number;
   /** Ship-level overrides from player orders. */
   forcedTargetId?: string;
@@ -417,6 +421,7 @@ export type BattleEvent =
   | { t: number; type: 'fleet_withdraw'; fleetId: string; side: Side }
   | { t: number; type: 'ship_withdrawing'; shipId: string }
   | { t: number; type: 'reinforcement_arrival'; fleetId: string; side: Side }
+  | { t: number; type: 'normandy_jump'; shipId: string; side: Side; origin: Vec3; direction: Vec3; lengthKm: number }
   | { t: number; type: 'ftl_arrival'; fleetId: string; side: Side; shipIds: string[]; origin: Vec3; delta: Vec3 }
   | { t: number; type: 'order_issued'; fleetId: string; order: string }
   | { t: number; type: 'comms'; faction: FactionId; side: Side; text: string }

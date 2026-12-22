@@ -8,7 +8,7 @@ import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
 export const ARRIVAL_SECONDS = 3.8;
 const MAX_WAVES = 12;
 const CAPACITY = { low: 40, medium: 84, high: 168, ultra: 256 };
-type Arrival = Extract<BattleEvent, { type: 'reinforcement_arrival' | 'ftl_arrival' }>;
+type Arrival = Extract<BattleEvent, { type: 'reinforcement_arrival' | 'ftl_arrival' | 'normandy_jump' }>;
 
 // Display-referred ice and diffraction colours. The Mass Effect coalition shares the blue transit signature.
 const COLOURS: Record<string, [number, number]> = {
@@ -114,6 +114,9 @@ const VERTEX = /* glsl */ `
       float retreat = smoothstep(.35, 2.9, age);
       float along = mix(.16 * retreat, 1., t);
       float width = clamp(size*.44, scale*.021, scale*.11);
+      // A negative reach is an outgoing wake. Grow it along the bow
+      // while the luminous knot runs from the ship to infinity.
+      if (aEdge.w < 0.) along *= smoothstep(-.03, .38, age);
       eye.xyz -= direction * (aEdge.w * along);
       eye.xyz += across * position.y * width * (1. - .80*t);
     } else if (position.z < 1.5) {
@@ -152,7 +155,7 @@ const FRAGMENT = /* glsl */ `
     if (vShape.z < .5) {
       // A luminous core outruns a pair of chromatic caustics, leaving a long contracting afterimage.
       float d = y + .033*sin(17.*x + vSeed - 3.*age);
-      float crest = gauss(x + age*1.4 - 1.06, 52.);
+      float crest = gauss(vSeed < 0. ? x - age*2.1 : x + age*1.4 - 1.06, 52.);
       float filament = gauss(d, 125.);
       float side = gauss(abs(d) - .25 - .10*x, 210.);
       vec3 edge = mix(vEdge, vCore, smoothstep(-.23, .23, d));
@@ -192,6 +195,7 @@ export class ConvergenceArrival {
   private readonly material: THREE.ShaderMaterial;
   private readonly capacity: number;
   private dirty = false;
+  private afterBattle = 0;
 
   constructor(quality: keyof typeof CAPACITY, hdr: boolean) {
     this.capacity = CAPACITY[quality];
@@ -213,6 +217,21 @@ export class ConvergenceArrival {
   }
 
   arrive(event: Arrival, ships: readonly ShipState[], now: number, direct = true) {
+    if (event.type === 'normandy_jump') {
+      const id = 'departure:' + event.shipId;
+      if (now - event.t >= ARRIVAL_SECONDS || this.waves.some(w => w.id === id)) return;
+      const axis = new THREE.Vector3().copy(event.direction).normalize();
+      if (!axis.lengthSq()) return;
+      const size = Math.max(.6, event.lengthKm * KM);
+      const front: Mark = {
+        axis, origin: new THREE.Vector3().copy(event.origin).multiplyScalar(KM),
+        size, start: event.t, phase: -1, reach: -size * 32,
+      };
+      if (this.waves.length >= MAX_WAVES) this.waves.shift();
+      this.waves.push({ id, front, trails: [front], colours: COLOURS.alliance });
+      this.dirty = true;
+      return;
+    }
     const jump = event.type === 'ftl_arrival' ? event : undefined;
     const id = jump ? `transit:${jump.t}:${jump.fleetId}` : `reserve:${event.fleetId}`;
     if (now - event.t >= ARRIVAL_SECONDS || this.waves.some(w => w.id === id)) return;
@@ -259,8 +278,12 @@ export class ConvergenceArrival {
     return { fromId: leader.id, members };
   }
 
-  update(clock: number, flashScale: number): void {
+  update(clock: number, flashScale: number, endFrameSeconds = 0): void {
     if (!this.waves.length) return;
+    // A last-ship jump ends the simulation on this tick. Let the wake
+    // disperse behind the debrief while the battle clock is stopped.
+    this.afterBattle += endFrameSeconds;
+    clock += this.afterBattle;
     this.material.uniforms.uClock.value = clock;
     this.material.uniforms.uFlash.value = flashScale;
     for (let i = this.waves.length - 1; i >= 0; i--) {
