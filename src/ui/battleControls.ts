@@ -32,7 +32,7 @@ const sections: Section[] = [
     ['Y', 'Watch battle or return to command'],
     ['P', 'Toggle command panels'],
     ['H', 'Cycle full, minimal and hidden HUD'],
-    ['O', 'Toggle tactical overlay'],
+    ['O', 'Tactical overlay · cockpit IFF or theatre labels'],
     ['T', 'Enter or leave theatre'],
     ['Esc', 'Exit theatre or open battle menu'],
     ['Ctrl Alt ↑ / ↓', 'Adjust interface scale'],
@@ -41,7 +41,7 @@ const sections: Section[] = [
   { name: 'Spectate', entries: [
     ['J / K', 'Follow previous or next allied ship'],
     ['Shift J / K', 'Follow previous or next hostile ship'],
-    ['N', 'Chase next allied fighter'],
+    ['N', 'Chase next allied fighter · then 9 for its cockpit'],
     ['Shift N', 'Chase next hostile fighter'],
     ['I', 'Open Director studio'],
     ['Shift I', 'Start or stop recording'],
@@ -50,7 +50,7 @@ const sections: Section[] = [
   ] },
   { name: 'Cameras', entries: [
     ['1', 'Tactical map'],
-    ['2', 'Cinematic director'],
+    ['2', 'Automatic cinematic director'],
     ['3', 'Follow a ship'],
     ['4', 'Free flight'],
     ['5', 'Long shot · hold one long flight, then return to fleet coverage'],

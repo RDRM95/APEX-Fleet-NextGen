@@ -33,13 +33,6 @@ test('theatre mode shows the battle alone, its controls come and go with the mou
   // Nothing of the interface is left on screen.
   for (const selector of ['.hud-top', '.hud-left', '.hud-right', '[data-action="pause"]']) await expect(page.locator(selector).first()).toBeHidden();
   // Cinema bars: a 1280 x 720 window framed at 2.39 to 1 has two bars of 92 px.
-  const tactical = page.locator('[data-theatre="tactical"]');
-  await page.keyboard.press('o');
-  expect((await state()).overlay).toBe(true);
-  await expect(tactical).toHaveAttribute('aria-pressed', 'true');
-  await tactical.click();
-  expect((await state()).overlay).toBe(false);
-  await expect(tactical).toHaveAttribute('aria-pressed', 'false');
   const barHeight = () => page.locator('.theatre-bar.top').evaluate((e) => e.getBoundingClientRect().height);
   await expect.poll(barHeight, { timeout: 30_000 }).toBeGreaterThan(90);
   expect(await barHeight()).toBeLessThan(94);
@@ -60,6 +53,13 @@ test('theatre mode shows the battle alone, its controls come and go with the mou
   await page.mouse.move(strip.x + 6, strip.y + 6);
   await page.waitForTimeout(3500);
   await expect(page.locator('[data-theatre="strip"]')).toHaveCSS('opacity', '1');
+  const tactical = page.locator('[data-theatre="tactical"]');
+  await page.keyboard.press('o');
+  expect((await state()).overlay).toBe(true);
+  await expect(tactical).toHaveAttribute('aria-pressed', 'true');
+  await tactical.click();
+  expect((await state()).overlay).toBe(false);
+  await expect(tactical).toHaveAttribute('aria-pressed', 'false');
   await page.click('[data-theatre="pause"]');
   expect((await state()).paused).toBe(!before.paused);
   await page.click('[data-theatre="pause"]');

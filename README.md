@@ -17,6 +17,14 @@ Keep the whole extracted folder. The launcher checks this edition’s own update
 
 **Try the large battle.** Choose **Fleet builder → Prime APEX** to edit four fleets totalling 12,351 ships. The preset uses the reported fleet totals with a sample mix of classes and simultaneous arrivals.
 
+## Watch a squadron
+
+Press **N**, then **9**, for an allied fighter cockpit. Use **Shift + N**, then **9**, for an opposing pilot. **9** cycles allied pilots. The scope shows direction relative to the pilot. Mint chevrons with seat numbers mark the wing, cyan chevrons mark other allies and red diamonds mark hostiles. The arrow points towards a target beyond the glass. **O** toggles contacts, **1** returns to command.
+
+Press **T** for theatre. Use **2** or **Auto** for the director, then **O** or **Tactical** to add annotations without changing your command display. The controls fade when you move the pointer away. Press **T** to leave. **[** steps from normal speed to 0.75×, **]** steps back.
+
+[Flight deck gallery, ship refits and motion measurements](docs/atlas/flight-deck/README.md)
+
 ## Film a battle
 
 Choose **Director studio → Play** on the main menu to watch a carrier pilot witness Klendagon firing over Earth. For continuous cockpit footage load **Fighter patrol**. In any battle press **I** to plan shots or **Shift + I** to start and finish a local recording. **5** follows long flights and returns to fleet coverage between them.
@@ -162,7 +170,7 @@ Open **Shipyard**, pick a faction or search for a name, then choose **Expand**. 
 | J / K / N | Cycle warships / chase a fighter. Hold Shift for opponents |
 | Esc | Open the battle menu |
 
-For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your head. Press **H** twice from the full HUD for a clean frame. Follow a fighter and press **9** for the canopy. Side panels fold away in the cockpit. Use **Panels** to bring them back. The original empty bridge seats remain unoccupied.
+For a bridge view, follow a warship and choose **Cockpit**. Arrow keys turn your head. Press **H** twice from the full HUD for a clean frame. Follow a fighter and press **9** for the canopy. Use **Command** or **1** to bring back the fleet controls. The original empty bridge seats remain unoccupied.
 
 ![Campaign map](docs/remaster/campaign.jpg)
 

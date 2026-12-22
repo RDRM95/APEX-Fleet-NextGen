@@ -111,7 +111,9 @@ Click a fleet name to select the group. **Show ships** lets you find individuals
 
 Press **5** for Long shot. It waits for a readable flight and holds one track through the action. Press **1** for Tactical. **Auto** overlay detail adapts as you zoom. **Radio log** shows the last 48 transmissions and lets you choose All, Allied or Off for live captions.
 
-Follow a fighter and press **9** for the cockpit. Use **Panels** to restore the fleet controls, or **H** to cycle display modes.
+Press **N**, then **9**, for an allied fighter cockpit. Use **Shift + N**, then **9**, for an opposing pilot. **9** cycles allied pilots. The scope shows direction relative to the pilot. Mint chevrons with seat numbers mark the wing, cyan chevrons mark other allies and red diamonds mark hostiles. The arrow points towards a target beyond the glass. **O** toggles contacts, **1** returns to command.
+
+Press **T** for theatre. Use **2** or **Auto** for the director, then **O** or **Tactical** to add annotations without changing your command display. The controls fade when you move the pointer away. Press **T** to leave. **[** steps from normal speed to 0.75×, **]** steps back.
 
 Open **Star map** beside Shipyard to explore the planets, moons and stations. Drag to orbit and scroll to zoom. Select **Plan battle** to open Fleet builder at the chosen location.
 
