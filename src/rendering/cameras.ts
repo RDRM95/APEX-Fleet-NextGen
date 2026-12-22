@@ -93,6 +93,7 @@ export type CameraMove = 'arc' | 'push' | 'pull' | 'rise' | 'flyby';
 export const CAMERA_MOVES: readonly CameraMove[] = ['arc', 'push', 'pull', 'rise', 'flyby'];
 
 export interface ShotMove {
+  staging?: import('./director').Staging;
   kind: CameraMove;
   /** Which way round: 1 or −1. */
   side: 1 | -1;
@@ -551,6 +552,40 @@ export class CameraRig {
         this.lastShot = c.shot;
         const from = c.from;
         const to = c.to;
+        if (c.move?.staging) {
+          // This dolly travels in the subject's frame. Follow translation
+          // exactly, damp the bank and the change in heading independently.
+          const { staging, hold, side } = c.move;
+          const t = THREE.MathUtils.smoothstep(c.age / hold, 0, 1);
+          const d = Math.max(.15, from.size) / Math.min(1, cam.aspect);
+          const f = from.heading;
+          const up = (from.up ?? UP).clone();
+          const right = new THREE.Vector3().crossVectors(f, up);
+          if (right.lengthSq() < 1e-8) right.set(1, 0, 0);
+          right.normalize();
+          up.crossVectors(right, f).normalize();
+          let along: number, across: number, high: number, lead: number;
+          if (staging === 'wing') {
+            // Fly just above a wingtip, easing into trail to see the run.
+            along = -.64 - t * .89; across = 1.03 - .74*t;
+            high = .18 + .21*t; lead = .13 + .36*t;
+          } else if (staging === 'reverse') {
+            // Looking aft past the nose. Stay off the exhaust axis.
+            along = 1.9 - .95*t; across = .34 + .68*t;
+            high = .24 - .32*t; lead = -.19 + .21*t;
+          } else {
+            // A continuous travelling reveal from the engines below the
+            // waterline to the bow. Clear the entire hull when abeam.
+            along = -1.22 + 2.45*t; across = .91 + .33*Math.sin(t*Math.PI);
+            high = -.48 + .25*t; lead = -.11 + .22*t;
+          }
+          this.desiredPos.copy(from.position).addScaledVector(f, along*d)
+            .addScaledVector(right, across*side*d).addScaledVector(up, high*d);
+          this.desiredLook.copy(from.position).addScaledVector(f, lead*from.size).addScaledVector(up, .065*d);
+          cam.up.lerp(up, staging === 'wing' ? .46 : .18).normalize();
+          if (cut) this.transition = 0;
+          return this.apply(dt, false, from, cut);
+        }
         if (c.group) {
           const g = c.group;
           const forward = g.heading.clone().setY(0).normalize();

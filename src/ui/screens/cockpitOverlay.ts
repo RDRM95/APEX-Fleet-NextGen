@@ -18,6 +18,7 @@ export interface CockpitHost {
 
 export interface CockpitReadout { style: CockpitStyle; title: string; left: string[]; right: string[]; target: string[] }
 
+const gaugeRounds = (shots: number, capacity: number) => 100 * shots / Math.max(1,capacity) + '%';
 const primaryGun = (ship: ShipState) => ship.weapons.find((w) => !w.def.antiSmall && w.def.kind !== 'disruptor_torpedo' && w.def.kind !== 'missile') ?? ship.weapons[0];
 const km = (units: number): string => (units / BATTLESPACE_SCALE).toFixed(units / BATTLESPACE_SCALE >= 100 ? 0 : 1);
 const pct = (now: number, full: number): string => `${full > 0 ? Math.round(100 * Math.max(0, now) / full) : 0} %`;
@@ -144,7 +145,19 @@ export class CockpitOverlay {
       this.root.style.setProperty('--hull-pct', gauge(ship.hull / Math.max(1, ship.maxHull)));
       this.root.style.setProperty('--charge-pct', gauge(charge));
     }
-    this.title.textContent = read.title;
+    const wing = ship.squadron;
+    this.title.textContent = wing && read.style === 'canopy'
+      ? (wing.callsign + ' / ' + wing.seat + '    ·    ' + wing.shape).toUpperCase() + '    ·    ' + read.title : read.title;
+    if (read.style === 'canopy') {
+      let shots = 0, capacity = 0;
+      for (const w of ship.weapons) if (w.def.kind === 'disruptor_torpedo' || w.def.kind === 'missile') {
+        shots += w.ammo ?? 0;
+        capacity += w.def.magazine ?? 0;
+      }
+      this.right.classList.toggle('rack', !!capacity);
+      this.right.style.setProperty('--stores', String(Math.max(1,capacity)));
+      this.right.style.setProperty('--rounds', gaugeRounds(shots, capacity));
+    }
     this.left.textContent = read.left.join('\n');
     this.right.textContent = read.right.join('\n');
     this.target.textContent = read.target.join('\n');

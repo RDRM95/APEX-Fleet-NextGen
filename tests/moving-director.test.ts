@@ -298,8 +298,11 @@ describe('the director', () => {
       return !!t && t.alive && t.side !== s.side && s.weapons.some(w => w.cooldown > w.def.cooldown * 0.85 || w.beamRemaining > 0);
     });
     expect(fighting.length).toBeGreaterThan(3);
-    const before = sequence(sim, 13, 300).filter(p => p.kind === 'kill').length;
+    // The first capital may already be dying by 40 s. Change exactly one
+    // variable between the control and the near-death sample.
     const killer = fighting[0], victim = byId.get(killer.targetId!)!;
+    victim.hull = victim.maxHull;
+    const before = sequence(sim, 13, 300).filter(p => p.kind === 'kill').length;
     victim.hull = victim.maxHull * 0.1;
     const plans = sequence(sim, 13, 300);
     const kills = plans.filter(p => p.kind === 'kill');

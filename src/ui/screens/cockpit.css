@@ -193,3 +193,51 @@
     bottom: 2.4%;
   }
 }
+
+/* The canopy replaces command stacks. The top row stays available to leave the seat. */
+#ui .hud.fighter-seat :is(.hud-left, .hud-right, .hud-bottom) { display: none; }
+#ui .cockpit.flight-contacts .cockpit-bracket { display: none; }
+#ui .cockpit[data-style='canopy'] .cockpit-title {
+  padding: .55em 1.65em;
+  max-width: 80vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #bef6ff;
+  opacity: 1;
+  border-bottom: 1px solid #7bcfff6b;
+  background: linear-gradient(90deg,transparent,#071626d1 15% 85%,transparent);
+}
+#ui .cockpit[data-style='canopy'] .cockpit-read.right.rack::after {
+  height: .36em;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--stores) - 3px), var(--instrument-base) calc(100% / var(--stores) - 3px) calc(100% / var(--stores))),
+    linear-gradient(90deg, #ffd58b 0 var(--rounds), #b7def446 var(--rounds) 100%);
+}
+#ui .cockpit[data-style='canopy'].flight-contacts .cockpit-read.target { --instrument-amber: #ff9882; }
+body:has(.theatre.bars:not([hidden])) #ui .cockpit[data-style='canopy'] {
+  --bar: max(0px, (100vh - 100vw / 2.39) / 2);
+  --cockpit-top: calc(var(--bar) + 2vh);
+}
+body:has(.theatre.bars:not([hidden])) #ui .cockpit[data-style='canopy'] .cockpit-read { bottom: calc(var(--bar) + 1.2vh); }
+@media (max-width: 1160px) {
+  #ui .theatre-strip { width: max-content; max-width: 96vw; flex-wrap: wrap; justify-content: center; gap: 3px; }
+  #ui .theatre-strip .btn { padding: 6px 8px; }
+}
+#ui .flight-bar, #ui .hud.fighter-seat .hud-top { display: none; }
+#ui .hud.fighter-seat:not(.hidden) .flight-bar {
+  position: absolute; top: 1vh; left: 50%; transform: translateX(-50%);
+  display: flex; gap: .3em; white-space: nowrap; pointer-events: auto;
+  background: linear-gradient(90deg,transparent,#061325cf 20% 80%,transparent);
+}
+#ui .flight-bar .btn { padding: .4em .84em; font-size: 1em; border: 0; border-bottom: 1px solid #6eabb961; }
+#ui .flight-bar [aria-pressed=true] { border-color: #5cf4d7; color: #84ffdc; }
+#ui .hud.fighter-seat .radio-caption:not([hidden]) {
+  bottom: auto; top: 15.2vh; left: 50%; max-width: min(65vw,40em);
+  background: linear-gradient(110deg,#031120e6,#071327a8); font-size: clamp(13px,1.04cqw,20px);
+  border: 0; border-left: 2px solid var(--radio-ink); padding: .45em .9em;
+}
+@media (max-height: 550px), (max-width: 640px) {
+  #ui .flight-bar .btn { padding: 4px; font-size: 10px; }
+  #ui .hud.fighter-seat .radio-caption:not([hidden]) { top: 19vh; }
+}

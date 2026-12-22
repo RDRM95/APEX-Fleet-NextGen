@@ -125,7 +125,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const chaseFighter = browse.querySelector<HTMLButtonElement>('[data-action="chase-fighter"]')!;
   const watchBtn = el('button', { class: 'btn small', 'data-action': 'watch-battle', title: 'Watch battle or return to command (Y)', onclick: () => ctrl.toggleWatch() }, 'Watch battle');
   const gunCamBtn = el('button', { class: 'btn small', 'data-action': 'auto-gun-cam', title: 'While with one ship (follow, chase or cockpit), cut to its main gun for each shot and back. Main cannons only. Key G', onclick: () => ctrl.toggleAutoGunCam() }, 'Gun cam (G)');
-  const theatreBtn = el('button', { class: 'btn small', 'data-action': 'theatre', title: 'Theatre mode: the battle and nothing else, with cinema bars (T)', onclick: () => ctrl.setTheatre(true) }, 'Theatre (T)');
+  const theatreBtn = el('button', { class: 'btn small', 'data-action': 'theatre', title: 'Theatre (T) · Auto camera (2) · Tactical overlay (O)', onclick: () => ctrl.setTheatre(true) }, 'Theatre (T)');
   const overlayBtn = el('button', { class: 'btn small', 'data-action': 'toggle-overlay', title: 'Toggle tactical overlay (O)', onclick: () => ctrl.toggleOverlay() }, 'Overlay: on (O)');
   const shipList = el('div', { class: 'ship-list scroll' });
   const enemyList = el('div', { class: 'ship-list scroll' });
@@ -303,7 +303,15 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     ]),
   ]);
 
-  root.append(header, left, right, radio.caption, radio.panel, toastHost, formationBoard.board);
+  const glassButton = (text: string, onclick: () => void) => el('button', { class:'btn small', onclick }, text);
+  const glassIFF = glassButton('IFF · O', () => ctrl.toggleOverlay());
+  const glassPause = glassButton('Pause', () => ctrl.togglePause());
+  const flightBar = el('div', { class: 'flight-bar', 'data-hud':'flight', role:'group', 'aria-label':'Fighter view' }, [
+    glassButton('Command · 1', () => ctrl.setCamera('tactical')),
+    glassButton('Next · 9', () => ctrl.setCamera('cockpit')),
+    glassIFF, glassPause, glassButton('Theatre · T', () => ctrl.setTheatre(true)),
+  ]);
+  root.append(header, flightBar, left, right, radio.caption, radio.panel, toastHost, formationBoard.board);
   showRail('orders');
   applyTheme(root, theme);
   const signal = ctrl.config.scenarioId === CONVERGENCE ? new ConvergenceSignal(ctrl.config, app.prefs.subtitles) : undefined;
@@ -653,13 +661,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     // Reuse the deployed totals from the top bar. A support SR-2 can
     // provide cover but never inherits the crew or the evasion ability.
     const covered = (s.side === ctrl.config.perspectiveSide ? allies : enemies) > 1;
-    const cover = !s.alive || s.escaped ? '' : covered ? ' · Escort cover' : ' · No cover';
+    const cover = !s.alive || s.escaped ? '' : ctrl.config.normandyPlotArmour === false ? ' · Plot armour off' : covered ? ' · Escort cover' : ' · No cover';
     const identity = s.isNormandy ? 'Shepard & Joker' + cover
       : s.classId === 'normandy_sr2' ? 'SR-2 frigate · Regular crew' : `${cls.name} · ${FACTIONS[s.faction].name}`;
     targetPanel.replaceChildren(
       el('strong', { class: 'target-name', style: { color: FACTIONS[s.faction].colour } }, s.name),
       el('div', { class: 'target-class dim', 'data-crew': crew(s),
-        title: s.isNormandy ? 'Joker can evade fatal hits while another friendly vessel remains in battle.' : undefined }, identity),
+        title: s.isNormandy && ctrl.config.normandyPlotArmour !== false ? 'Joker can evade fatal hits while another friendly vessel remains in battle.' : undefined }, identity),
       el('div', { class: 'condition-grid' }, [
         gauge('Hull', s.hull, s.maxHull),
         gauge('Barriers', s.barriers, s.maxBarriers),
@@ -706,6 +714,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
 
   const renderControls = () => {
     overlayBtn.textContent = `Overlay: ${ctrl.overlay.visible ? 'on' : 'off'} (O)`;
+    glassIFF.setAttribute('aria-pressed',String(ctrl.overlay.visible));
+    glassPause.textContent = ctrl.paused ? 'Resume' : 'Pause';
     overlayBtn.classList.toggle('active', ctrl.overlay.visible);
     overlayBtn.setAttribute('aria-pressed', String(ctrl.overlay.visible));
     if (signal) root.classList.toggle('cv-viewing', ctrl.view.rig.mode === 'cinematic' && ctrl.hudLevel === 'minimal');
@@ -735,7 +745,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       tactical: 'WASD pan · Q/E orbit · Wheel zoom',
       command: 'WASD pan · Q/E orbit · Wheel zoom',
       free: 'WASD fly · R/F altitude · Shift boost',
-      cockpit: `${ship} · 9 cycle fighters · Arrows look`,
+      cockpit: `${ship} · 9 fighters · O contacts · Arrows look`,
       chase: `${ship} · ${CHASE_VIEWS[rig.chaseIndex].name} · 0 angle · N fighter`,
       follow: `${ship} · J/K ships`,
       cinematic: 'N fighter · J/K ships · T theatre',

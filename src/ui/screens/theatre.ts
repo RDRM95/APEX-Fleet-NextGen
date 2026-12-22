@@ -13,6 +13,8 @@ export interface TheatreHost {
   readonly speed: number;
   readonly speedIndex: number;
   readonly cameraMode: CameraMode;
+  readonly tacticalVisible?: boolean;
+  toggleOverlay?(): void;
   togglePause(): void;
   setSpeed(index: number): void;
   setCamera(mode: CameraMode): void;
@@ -22,7 +24,7 @@ export interface TheatreHost {
 
 /** The cameras offered in the theatre, in the order shown. */
 export const THEATRE_CAMERAS: { mode: CameraMode; label: string; title: string }[] = [
-  { mode: 'cinematic', label: 'Director', title: 'The camera picks its own shots' },
+  { mode: 'cinematic', label: 'Auto', title: 'Automatic director (2) · follow the action from squadrons to capital ships' },
   { mode: 'follow', label: 'Follow', title: 'Stay with one ship; drag to look round it, wheel to close in' },
   { mode: 'free', label: 'Free', title: 'Fly anywhere: drag to look, wheel to fly along the view, middle-drag to slide, WASD and Q/E, Shift for speed' },
   { mode: 'tactical', label: 'Orbit', title: 'Orbit the battle: drag to turn, wheel to zoom' },
@@ -47,6 +49,8 @@ export class Theatre {
   private stamp = -1;
   private idle = false;
   private readonly record = el('button',{class:'btn small','data-theatre':'record',title:'Record clean video or finish and save (Shift + I)',onclick:()=>this.host.studio?.toggleRecording()}, 'Record');
+  private readonly tactical = el('button', { class: 'btn small', 'data-theatre': 'tactical',
+    title: 'Tactical overlay (O) · only for this theatre session', onclick: () => this.host.toggleOverlay?.() }, 'Tactical · O');
   private readonly hint: HTMLDivElement;
   private lastX = -1;
   private lastY = -1;
@@ -71,7 +75,7 @@ export class Theatre {
       el('span', { class: 'theatre-gap' }),
       ...this.cameras,
       el('span', { class: 'theatre-gap' }),
-      this.barsButton,
+      this.tactical, this.barsButton,
       host.studio && el('button',{class:'btn small','data-theatre':'studio',title:'Edit shots (I)',onclick:()=>host.studio?.open()},'Studio'),
       host.studio?.supported && this.record,
       el('button', { class: 'btn small', 'data-theatre': 'leave', title: 'Leave theatre mode (T or Esc)', onclick: () => host.leaveTheatre() }, 'Leave'),
@@ -138,6 +142,8 @@ export class Theatre {
   refresh(): void {
     if (!this.active) return;
     this.root.classList.toggle('bars', this.bars);
+    this.tactical.classList.toggle('active', !!this.host.tacticalVisible);
+    this.tactical.setAttribute('aria-pressed', String(!!this.host.tacticalVisible));
     this.barsButton.classList.toggle('active', this.bars);
     this.barsButton.setAttribute('aria-pressed', String(this.bars));
     this.pause.textContent = this.host.paused ? '▶' : '❚❚';

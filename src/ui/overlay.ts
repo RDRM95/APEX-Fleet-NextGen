@@ -3,6 +3,7 @@ import type { ShipState } from '@/simulation/types';
 import { FACTIONS } from '@/data/factions';
 import { engagementBand, shipEngagementRange } from '@/simulation/ai';
 import { v3 } from '@/core/vec3';
+import { FlightContacts } from './flightContacts';
 import { ContactSurvey } from './contactSurvey';
 import { layoutLabels, type LabelCandidate } from './labelLayout';
 import { labelAnchor, resolveOverlayDetail, summariseFleetLabels, type OverlayDetail, type ResolvedOverlayDetail } from './fleetLabels';
@@ -24,6 +25,7 @@ export const ORDER_COLOURS: Record<OrderMark['kind'], string> = { move: '#7fe0a8
 export class TacticalOverlay {
   private ctx: CanvasRenderingContext2D;
   private readonly anchor = v3();
+  readonly flight = new FlightContacts();
   visible = true;
   hoverId?: string;
   detail: OverlayDetail = 'auto';
@@ -80,6 +82,15 @@ export class TacticalOverlay {
     this.drawStats = { mode: this.resolvedDetail, liveShips: 0, shipProjections: 0, fleetProjections: 0, projections: 0, fleetLabels: 0, shipLabels: 0 };
     if (!this.visible) return;
     const sim = view.sim;
+    if (mode === 'cockpit' && view.followId) {
+      const seat = sim.getShip(view.followId);
+      if (seat?.role === 'fighter' && seat.alive && !seat.escaped) {
+        this.flight.draw(ctx, view, seat, w, h);
+        this.drawStats.projections = this.drawStats.shipProjections = this.flight.projections;
+        this.drawCounts.labels = this.drawStats.shipLabels = this.flight.symbols;
+        return;
+      }
+    }
     // Only the displayed positions interpolate. Membership, orders and damage
     // still come from the current simulation tick, including on a worker.
     const survey = this.detail === 'auto' && view.rig?.camera

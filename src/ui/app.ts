@@ -357,6 +357,8 @@ export class BattleController {
     this.gunneryOverlay.show(mode==='gunnery');
     this.cockpitOverlay.show(mode === 'cockpit');
     this.hud.root.classList.toggle('gunnery-mode',mode==='gunnery');
+    this.syncSeat();
+    this.theatre.refresh();
     this.hud.refresh();
   }
   /** The automatic gun camera's step for this frame: cut to the followed ship's gun sight for its shot, and back. */
@@ -393,6 +395,22 @@ export class BattleController {
     this.hud.refresh();
   }
 
+  private fighterSeat = false;
+  private fighterContacts = true;
+  private contactsOnGlass = false;
+  private theatreContacts = false;
+  get tacticalVisible() { return this.overlay.visible; }
+
+  // A camera can automatically inherit a new subject when its pilot is lost.
+  private syncSeat(): void {
+    const fighter = this.view.rig.mode === 'cockpit' && !!this.view.followId &&
+      this.sim.getShip(this.view.followId)?.role === 'fighter';
+    if (fighter === this.fighterSeat) return;
+    this.fighterSeat = fighter;
+    this.hud.root.classList.toggle('fighter-seat', fighter);
+    this.syncOverlayVisibility();
+  }
+
   /** What theatre mode replaced, to put back on leaving it. */
   private beforeTheatre?: { hudLevel: BattleController['hudLevel']; camera: CameraMode };
   get inTheatre(): boolean { return this.theatre.active; }
@@ -407,6 +425,7 @@ export class BattleController {
     if (!on) this.studio?.leave();
     if (on === this.theatre.active) return;
     if (on) {
+      this.theatreContacts = false;
       const camera = this.view.rig.mode;
       this.beforeTheatre = { hudLevel: this.hudLevel, camera };
       while (this.hudLevel !== 'none') this.toggleHud();
@@ -420,12 +439,16 @@ export class BattleController {
       if (this.view.rig.mode === 'cinematic' && camera !== 'cinematic') this.setCamera(camera);
     }
     this.syncOverlayVisibility();
+    this.theatre.refresh();
     this.hud.refresh();
   }
 
   /** HUD layout and tactical annotations have separate visibility policies. */
   syncOverlayVisibility(): void {
-    this.overlay.visible = !this.theatre.active && this.app.prefs.showOverlay && (!this.hudHidden || this.app.prefs.overlayIndependent);
+    this.overlay.visible = this.theatre.active ? this.theatreContacts :
+      this.fighterSeat ? this.fighterContacts && (this.contactsOnGlass || this.hudLevel !== 'none' || this.app.prefs.overlayIndependent) :
+      this.app.prefs.showOverlay && (!this.hudHidden || this.app.prefs.overlayIndependent);
+    this.cockpitOverlay.root.classList.toggle('flight-contacts', this.fighterSeat && this.overlay.visible);
     this.overlay.detail = this.app.prefs.overlayDetail;
   }
 
@@ -445,6 +468,17 @@ export class BattleController {
 
   toggleOverlay(): void {
     const visible = !this.overlay.visible;
+    if (this.theatre.active || this.fighterSeat) {
+      if (this.theatre.active) this.theatreContacts = visible;
+      else {
+        this.fighterContacts = visible;
+        this.contactsOnGlass = visible;
+      }
+      this.syncOverlayVisibility();
+      this.theatre.refresh();
+      this.hud.refresh();
+      return;
+    }
     this.app.prefs.showOverlay = visible;
     // An explicit request to show annotations while the HUD is hidden should
     // take effect immediately, and survive subsequent HUD/camera changes.
@@ -777,6 +811,7 @@ export class BattleController {
   }
 
   private onSimEvent(e: BattleEvent): void {
+    if (e.type === 'normandy_jump') { audio.jumpArrival('alliance'); return; }
     if (e.type === 'reinforcement_arrival' || e.type === 'ftl_arrival') {
       const spec = this.sim.fleets.get(e.fleetId)?.spec ?? this.config.fleets.find(f => f.id === e.fleetId);
       if (e.type === 'reinforcement_arrival' && this.config.scenarioId === CONVERGENCE) {
@@ -978,8 +1013,9 @@ export class BattleController {
     this.view.render();
     this.studio.composite();
     if (probe) renderMs = lap();
+    if (this.view.rig.mode === 'cockpit') this.syncSeat();
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.root.dataset.interior = this.view.interiorActive ? 'modelled' : 'flat';
-    if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.clearOf(this.hudLevel === 'full' ? this.hud.root.style.getPropertyValue('--hud-notice-top') : '');
+    if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.clearOf(this.hudLevel === 'full' && !this.fighterSeat ? this.hud.root.style.getPropertyValue('--hud-notice-top') : '');
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.update({ getShip: (id) => this.sim.getShip(id), project: (pos, w, h) => this.view.project(pos, w, h) }, this.view.followId, performance.now());
     if (this.autoGunCam) this.stepGunCam();
     if(this.view.rig.mode==='gunnery'){

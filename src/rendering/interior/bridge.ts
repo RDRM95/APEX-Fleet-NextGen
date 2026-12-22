@@ -315,6 +315,25 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     for (const j of [-1, 1]) {
       trims.add(new THREE.PlaneGeometry(0.115, 0.025), fascia(j * bowRun * 0.358, 0.022, 0.094), haptic);
     }
+    // The deep arch is out over the side glass. Its layered cheek and
+    // strip lighting stay entirely outside the forward tactical pane.
+    const atEdge = (u: number, v: number, depth: number): P3 =>
+      [s * u * F, v * F, -F * (1 - depth)];
+    const rib = (a: P3, b: P3, width: number, thickness: number, ink: typeof wall, bright = false) =>
+      (bright ? trims : structure).add(beam(a, b, F*width, F*thickness), {}, ink);
+    const lean = style === 'split' ? .12 : style === 'blade' ? .145 : style === 'crescent' ? .04 : .075;
+    const path = [[.64,.43],[.672 + lean*.48,.335],[.65+lean,.196],[.68+lean,.018],[.681+lean,-.16],[.556,-.345]];
+    for (let i=1; i<path.length; i++) {
+      const [u,v] = path[i-1], [q,t] = path[i];
+      const lightOn = style === 'split' ? i%2 : i !== 3;
+      rib(atEdge(u,v,.192), atEdge(q,t,.192), .041,.04, dark);
+      rib(atEdge(u,v,.218), atEdge(q,t,.218), .029,.016, i===2 || i===5 ? stripe : metal);
+      rib(atEdge(u-.012,v,.227), atEdge(q-.012,t,.227), .009,.006, seam);
+      if (lightOn) rib(atEdge(u-.012,v,.232), atEdge(q-.012,t,.232), .0023,.002, i===4 ? haptic : plotInk,true);
+      if (style==='split' || style==='duct') {
+        rib(atEdge(u+.035,v,.19),atEdge(q+.035,t,.19),.011,.014, fit);
+      }
+    }
     // The post at the shoulder, where the glass ends and the wall begins.
     structure.add(box(0.26, top + 0.06 - deck, 0.3), { x: s * W, y: (top + 0.06 + deck) / 2, z: -S }, frame);
     glass.add(new THREE.PlaneGeometry(bowRun, pane), { x, y: paneY, z, ry });
@@ -451,6 +470,17 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   for (const half of [0, 1]) holograms.add(onAtlas(new THREE.CylinderGeometry(R * 1.05, R * 1.05, 0.15 * k, 24, 1, true, half * Math.PI, Math.PI), 'band'), { y: plotY - 0.02, z: plotZ, rx: lean });
   trims.add(new THREE.TorusGeometry(R * 1.0, 0.006, 4, 48), { y: plotY, z: plotZ, rx: tilt }, scale(plotInk, 0.7));
   instruments.plot = V(0, plotY, plotZ);
+  // Paired collimators and segmented emitter tracks surround the volumetric plot.
+  for (const sign of [-1,1]) {
+    const x = sign*R*1.035;
+    structure.add(casting(R*.082, R*.225, R*.09, .018), {x, y:plotY-.03,z:plotZ},dark);
+    trims.add(box(R*.034,R*.162,R*.014),{x,y:plotY-.03,z:plotZ+R*.049},haptic);
+    for(let i=0;i<3;i++) {
+      const a = Math.PI*(sign>0 ? .03 : 1.03)+i*.28;
+      trims.add(new THREE.RingGeometry(R*1.023,R*1.053,6,1,a,.21),
+        { y:plotY+.015,z:plotZ,rx:tilt },i===2?haptic:plotInk);
+    }
+  }
 
   // --- The helm under the windows: a shelf along the sill, a console and a seat for each of the helm, and their
   // displays in the air between them and the glass.
