@@ -1,7 +1,14 @@
+import { renderApexWar } from './screens/apexWar';
+import { renderArrival } from './screens/arrival';
+import { APEX_CAMPAIGN } from '@/scenarios/apexCampaign';
+import { SystemBattle, type SystemConfig } from '@/system/systemBattle';
+import { SystemMap } from './systemMap';
+import { SOL_SCENARIOS } from '@/system/solScenario';
+import { SensorPlot } from './sensorPlot';
 import { isReaperStream } from '@/data/weapons';
 import { CONVERGENCE } from '@/scenarios/convergence';
 import { isFixedDefence } from '@/simulation/defence';
-import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
+import { OCULUS_PER_SHIP, OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, type SoundId } from '@/audio/engine';
 import { BattleAcoustics } from '@/audio/battle';
 import { KM } from '@/rendering/geometry';
@@ -63,7 +70,7 @@ import { DirectorStudio } from './director/studio';
 import { Theatre } from './screens/theatre';
 import { primaryGunneryMount,isMainGunShot } from '@/rendering/gunnery';
 
-export type ScreenName = 'convergence' | 'menu' | 'briefing' | 'battle' | 'results' | 'comparison' | 'codex' | 'database' | 'custom' | 'timelines' | 'settings' | 'campaign' | 'campaign_setup' | 'postwar' | 'saves' | 'au_hub' | 'civilization';
+export type ScreenName = 'apex_war' | 'arrival' | 'convergence' | 'menu' | 'briefing' | 'battle' | 'results' | 'comparison' | 'codex' | 'database' | 'custom' | 'timelines' | 'settings' | 'campaign' | 'campaign_setup' | 'postwar' | 'saves' | 'au_hub' | 'civilization';
 
 export interface CivilizationBattleLink { civilizationId: string; }
 
@@ -150,6 +157,9 @@ export class BattleController {
   private pendingEvents: BattleEvent[] = [];
   /** Set while this battle is a benchmark run (see benchmark.ts). */
   benchmark?: BenchmarkRun;
+  private readonly input = new AbortController();
+  private endShown = false;
+  readonly sensors: SensorPlot;
   readonly isReplay: boolean;
   /** Set when this battle resolves a campaign engagement. */
   campaignLink?: CampaignBattleLink;
@@ -161,11 +171,16 @@ export class BattleController {
     private canvas: HTMLCanvasElement,
     overlayCanvas: HTMLCanvasElement,
     isReplay: boolean,
+    readonly system?: { battle: SystemBattle; site: string },
   ) {
+    try {
     this.isReplay = isReplay;
-    if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
+    if (system) {
+      this.sim = system.battle.simAt(system.site)!;
+    } else if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
       // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
       const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
+      this.worker = worker;
       const remote = new RemoteBattle(config, (message, transfer = []) => worker.postMessage(message, transfer), SIM_DT);
       this.streamAtDeployment = remote.ships.length >= 256;
       worker.onmessage = (event: MessageEvent<FromWorker>) => {
@@ -176,7 +191,6 @@ export class BattleController {
         }
         else this.presentStream(event.data);
       };
-      this.worker = worker;
       this.remote = remote;
       this.sim = remote;
     } else {
@@ -184,10 +198,13 @@ export class BattleController {
     }
     this.view = new BattleView(canvas, this.sim, app.prefs.graphics);
     this.acoustics = new BattleAcoustics(audio, this.view.rig.camera);
+    this.view.onSignatureCharge = (ship, w) => {
+      if (this.view.rig.mode !== 'gunnery' || ship.id === (this.view.gunneryLockedShipId ?? this.view.followId)) this.acoustics.charge(ship, w);
+    };
     this.view.onBeamContact = (id, position, shielded, damage) => {
       const aboard = this.listeningAboard(id);
       if (!aboard && this.view.rig.mode === 'gunnery') return;
-      this.acoustics.impact(position, shielded ? damage : 0, shielded ? 0 : damage, aboard, true);
+      this.acoustics.impact(position, shielded ? damage : 0, shielded ? 0 : damage, aboard, true, this.sim.getShip(id)?.faction);
     };
     this.view.onDetonation = (moment, distance) => {
       // Heard when it goes off, which for a penetrator is a beat after its strike. Distances as for every other sound.
@@ -212,6 +229,7 @@ export class BattleController {
       this.pendingEvents.push(e);
       this.onSimEvent(e);
     };
+    this.sensors = new SensorPlot(this, overlayCanvas);
     this.hud = createHud(app, this);
     this.gunneryOverlay = new TargetTelemetry(app.ui);
     this.cockpitOverlay = new CockpitOverlay(app.ui);
@@ -230,6 +248,21 @@ export class BattleController {
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
     audio.startAmbience(config.scenarioId);
+    } catch (error) {
+      // No worker, event subscriptions or RAF should outlive a failed deployment.
+      this.worker?.terminate();
+      this.input.abort();
+      cancelAnimationFrame(this.raf);
+      this.releasePartial();
+      throw error;
+    }
+  }
+
+  private releasePartial(): void {
+    if (this.sim) this.sim.onEvent = undefined;
+    this.studio?.dispose();
+    this.theatre?.dispose();
+    this.view?.dispose();
   }
 
   get speed(): number {
@@ -237,6 +270,12 @@ export class BattleController {
   }
 
   get playerFleetIds(): string[] {
+    if (this.system) {
+      const ids: string[] = [];
+      for (const fleet of this.system.battle.fleetsAt(this.system.site))
+        if (fleet.spec.playerControlled && fleet.where.state === 'present') ids.push(fleet.where.simFleetId);
+      return ids;
+    }
     return this.config.fleets.filter((f) => f.playerControlled).map((f) => f.id);
   }
 
@@ -834,6 +873,7 @@ export class BattleController {
         const shooter=this.sim.getShip(e.shipId);
         if(shooter&&isMainGunShot(shooter,e.weaponIndex)){
           const kind=shooter.weapons[e.weaponIndex].def.kind;
+          if (this.acoustics.signature(shooter, e.weaponIndex, true)) return;
           if (shooter.faction === 'reaper' && isReaperStream(e.weaponId)) this.acoustics.reaperStream(shooter, e.weaponIndex, true);
           else if (e.weaponId !== 'klendagon_rift') audio.play(kind==='reaper_beam'?'gunner_beam':
             kind==='thanix'?'gunner_thanix':'gunner_spinal',0,.54);
@@ -844,10 +884,10 @@ export class BattleController {
         this.view.gunnerySignalUntilMs=performance.now()+1150;
         audio.play('gunner_signal',0,.7);
       } else if (e.type === 'projectile_impact' && e.targetId === id) {
-        this.acoustics.projectile(e, true);
+        this.acoustics.projectile(e, true, this.sim.getShip(e.targetId)?.faction);
       } else if (e.type === 'barriers_down' && e.shipId === id) {
         const own = this.sim.getShip(e.shipId);
-        if (!e.located && own) this.acoustics.overload(e.pos ?? own.pos, 1, true, e.damage);
+        if (!e.located && own) this.acoustics.overload(e.pos ?? own.pos, 1, true, e.damage, own.faction);
       }
       if(e.type==='battle_end')this.ended=true;
       return;
@@ -858,7 +898,7 @@ export class BattleController {
       case 'weapon_fired': {
         if (e.weaponId === 'klendagon_rift') break; // The charged release has its own spatial mix.
         const s = this.sim.getShip(e.shipId);
-        if (!s) break;
+        if (!s || this.acoustics.signature(s, e.weaponIndex)) break;
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
           if (w?.def.pierce) this.acoustics.emit('rail_fire', s.pos, 1);
@@ -874,7 +914,7 @@ export class BattleController {
       }
       case 'barriers_down': {
         const s = this.sim.getShip(e.shipId), aboard = this.listeningAboard(e.shipId);
-        if (!e.located && s && (aboard || s.role !== 'fighter')) this.acoustics.overload(e.pos ?? s.pos, aboard ? 1 : s.role === 'frigate' ? 0.45 : 0.8, aboard, e.damage);
+        if (!e.located && s && (aboard || s.role !== 'fighter')) this.acoustics.overload(e.pos ?? s.pos, aboard ? 1 : s.role === 'frigate' ? 0.45 : 0.8, aboard, e.damage, s.faction);
         break;
       }
       case 'fighters_launched': {
@@ -888,7 +928,7 @@ export class BattleController {
         if (detonationTier(e.payloadDamage) < 2) this.acoustics.emit('hades_internal', e.pos, Math.min(1, Math.sqrt(e.payloadDamage / 1000)));
         break;
       case 'projectile_impact': {
-        this.acoustics.projectile(e, this.listeningAboard(e.targetId));
+        this.acoustics.projectile(e, this.listeningAboard(e.targetId), this.sim.getShip(e.targetId)?.faction);
         break;
       }
       case 'ship_destroyed': {
@@ -976,7 +1016,7 @@ export class BattleController {
         this.remote.advance(running ? dtReal * this.speed : 0, Math.max(0.2, this.speed * 0.2));
         this.accumulator = this.remote.accumulator;
       }
-    } else if (!this.paused && !this.sim.finished) {
+    } else if (!this.paused && !this.sim.finished && !this.system?.battle.result) {
       this.accumulator += dtReal * this.speed;
       // Simulation runs on the main thread, so a 40 ms catch-up budget
       // guarantees visible stutter even on a fast CPU/GPU. Reserve most of
@@ -986,7 +1026,8 @@ export class BattleController {
       const budgetMs = Math.max(2, Math.min(8, dtReal * 1000 * 0.35));
       const budgetEnd = performance.now() + budgetMs;
       while (this.accumulator >= SIM_DT) {
-        this.sim.step();
+        if (this.system) this.system.battle.step();
+        else this.sim.step();
         this.accumulator -= SIM_DT;
         if (performance.now() >= budgetEnd) {
           // Permit bounded catch-up after a heavy volley, without creating a
@@ -996,6 +1037,11 @@ export class BattleController {
         }
       }
     }
+    if (this.system?.battle.result && !this.endShown) {
+      this.endShown = this.paused = true;
+      this.app.toggleSystemMap(true);
+    }
+    this.sensors.tick(dtReal);
     const alpha = this.paused ? 1 : Math.min(1, this.accumulator / SIM_DT);
     if (probe) { simMs = lap() + this.pulseCost; this.pulseCost = 0; }
     if (this.studio.active) this.studio.update(this.pendingEvents);
@@ -1042,7 +1088,8 @@ export class BattleController {
     }
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    this.overlay.draw(this.view, w, h, this.view.rig.mode);
+    if (this.sensors.active) this.sensors.draw(w, h);
+    else this.overlay.draw(this.view, w, h, this.view.rig.mode);
     // A flash that has pulled the exposure well down leaves the picture's sensors noisy while they recover.
     const wash = this.view.exposureDip > 0.16 ? Math.round(Math.min(0.5, (this.view.exposureDip - 0.16) * 0.9) * 50) / 50 : 0;
     if (wash !== this.sensorWashShown) { this.sensorWashShown = wash; this.sensorWash.style.opacity = String(wash); }
@@ -1106,6 +1153,8 @@ export class BattleController {
 
   private bindInput(): void {
     const c = this.canvas;
+    const signal = this.input.signal;
+    this.sensors.bind(c, signal);
     // Touch: track active pointers for pinch-to-zoom.
     const touches = new Map<number, { x: number; y: number }>();
     let pinchDistance = 0;
@@ -1223,17 +1272,17 @@ export class BattleController {
         }
       }
     };
-    c.addEventListener('pointerdown', onDown);
-    c.addEventListener('pointermove', onMove);
-    c.addEventListener('pointerup', onUp);
-    c.addEventListener('pointercancel', onUp);
-    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('pointerdown', onDown, { signal });
+    c.addEventListener('pointermove', onMove, { signal });
+    c.addEventListener('pointerup', onUp, { signal });
+    c.addEventListener('pointercancel', onUp, { signal });
+    c.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       // The free camera has no distance to zoom: the wheel flies it along its view. A notch is 100 in most browsers.
       if (this.view.rig.mode === 'free') this.view.rig.freeDolly(Math.max(-4, Math.min(4, e.deltaY / 100)));
       else this.view.rig.zoom(e.deltaY);
-    }, { passive: false });
+    }, { passive: false, signal });
     c.addEventListener('dblclick', (e) => {
       const rect = c.getBoundingClientRect();
       const hit = this.view.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
@@ -1241,7 +1290,7 @@ export class BattleController {
         this.focusOn(hit.id);
         this.select(hit.id);
       }
-    });
+    }, { signal });
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
     this.onResize = this.onResize.bind(this);
@@ -1262,6 +1311,11 @@ export class BattleController {
     if (this.studio?.isOpen) return;
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (this.app.systemMap?.open) {
+      if ((k === 'u' || k === 'escape') && !e.repeat) this.app.toggleSystemMap(false);
+      if (k === ' ' && !e.repeat) { e.preventDefault(); this.togglePause(); }
+      return;
+    }
     if (this.hud.shortcutsOpen) {
       if (k === '?' || k === 'escape') {
         e.preventDefault();
@@ -1277,6 +1331,15 @@ export class BattleController {
       return;
     }
     if (this.hud.menuOpen && k !== 'escape') return;
+    if (k === 'u' && !this.theatre.active) {
+      if (!e.repeat) {
+        if (e.shiftKey && this.system) this.app.toggleSystemMap();
+        else if (this.sensors.active) this.sensors.close();
+        else this.sensors.open();
+      }
+      return;
+    }
+    if (this.sensors.active && k === 'escape') { this.sensors.close(); return; }
     if (k==='i') {
       e.preventDefault();
       if (!e.repeat) { this.keys.clear(); if (e.shiftKey) this.studio.toggleRecording(); else this.studio.open(); }
@@ -1446,6 +1509,8 @@ export class BattleController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.input.abort();
+    this.sim.onEvent = undefined;
     document.removeEventListener('visibilitychange', this.resetWorkerClock);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -1474,6 +1539,8 @@ export class BattleController {
 }
 
 export class App {
+  system?: SystemBattle;
+  systemMap?: SystemMap;
   readonly ui: HTMLElement;
   readonly canvas: HTMLCanvasElement;
   readonly overlayCanvas: HTMLCanvasElement;
@@ -1603,6 +1670,7 @@ export class App {
 
   show(screen: ScreenName, params?: unknown): void {
     if (screen !== this.screen && screen !== 'battle') this.playUi('ui_open');
+    if (screen !== 'battle') this.endSystem();
     if (screen !== 'battle' && this.battle) {
       this.battle.dispose();
       this.battle = undefined;
@@ -1650,6 +1718,12 @@ export class App {
         break;
       case 'saves':
         node = renderSaves(this, params as { saveCurrent?: 'campaign' | 'postwar' } | undefined);
+        break;
+      case 'apex_war':
+        node = renderApexWar(this, typeof params === 'string' ? params : undefined);
+        break;
+      case 'arrival':
+        node = renderArrival(this);
         break;
       case 'convergence':
         node = renderConvergence(this);
@@ -1709,24 +1783,102 @@ export class App {
     this.show('postwar');
   }
 
-  startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink } = {}): void {
+  startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink; system?: { battle: SystemBattle; site: string } } = {}): void {
+    if (!opts.system) this.endSystem();
+    const previous = this.screen;
+    const oldNodes = Array.from(this.ui.childNodes);
     if (this.battle) this.battle.dispose();
+    this.battle = undefined;
+    try {
     // A replay is the battle that was fought: it keeps the Oculus that battle had.
-    if (!opts.replay) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
+    if (!opts.replay && !opts.system && !config.scenarioId.startsWith('apex-')) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
     clear(this.ui);
     this.screen = 'battle';
     this.canvas.style.visibility = 'visible';
-    const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay);
+    const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay, opts.system);
     this.battle = controller;
     this.ui.appendChild(controller.hud.root);
     if (config.scenarioId === CONVERGENCE && config.worldState?.operation_view === 'cinematic') controller.toggleWatch();
     controller.hud.setComparison(opts.comparison, opts.comparisonSide);
     controller.campaignLink = opts.campaign;
     controller.civilizationLink = opts.civilization;
-    if (config.scenarioId !== 'campaign') {
+    if (!opts.system && !config.scenarioId.startsWith('apex-') && config.scenarioId !== 'campaign') {
       this.prefs.lastScenarioId = config.scenarioId;
       void this.savePrefs();
     }
+    } catch (error) {
+      this.battle?.dispose();
+      this.battle = undefined;
+      this.endSystem();
+      this.canvas.style.visibility = 'hidden';
+      if (previous === 'battle' || !oldNodes.length) this.show('menu');
+      else { this.ui.replaceChildren(...oldNodes); this.screen = previous; }
+      console.error('Deployment failed', error);
+      this.toast('DEPLOYMENT FAILED  /  ' + (error instanceof Error ? error.message : 'Check the fleet setup and graphics settings'));
+    }
+  }
+
+  startSystem(config: SystemConfig): void {
+    this.endSystem();
+    // The Reapers fly Oculus as the player has set, as in any battle started from the game.
+    const each = OCULUS_PER_SHIP[this.prefs.reaperOculus ?? OCULUS_DEFAULT];
+    if (each !== undefined) config = { ...config, fleets: config.fleets.map((f) => (f.faction === 'reaper' && f.oculus === undefined ? { ...f, oculus: each } : f)) };
+    const system = new SystemBattle(config);
+    this.system = system;
+    this.systemMap = new SystemMap(system, {
+      viewSite: (site) => this.viewSite(site),
+      close: () => this.toggleSystemMap(false),
+      currentSite: () => this.battle?.system?.site,
+      toast: (text) => this.toast(text),
+      menu: () => this.show('menu'),
+      enterSite: (site) => this.viewSite(site, true),
+    });
+    this.viewSite(config.startSite ?? config.objectiveSite);
+    this.toast('SHIFT + U   /   SOL SYSTEM MAP');
+  }
+
+  /** The Sol battle, under the timeline the player last chose (Strict Lore fields it without the invented emplacements). */
+  startSolSystem(id?: string): void {
+    this.playUi('ui_confirm');
+    const scenario = SOL_SCENARIOS.find((s) => s.id === id) ?? SOL_SCENARIOS[0];
+    this.startSystem(scenario.build(this.getTimeline(this.prefs.lastTimelineId), Math.floor(Math.random() * 100000)));
+  }
+
+  /** Go down into the battle at a place of the system battle. */
+  viewSite(site: string, onPlot = false): void {
+    const system = this.system, sim = system?.simAt(site);
+    if (!system || !sim) { this.toast('NOTHING HAS BEEN THERE YET'); return; }
+    // The map stays up over the change of place and clears once the place is on the screen behind it.
+    if (this.battle?.system?.site !== site) {
+      const was = this.battle?.system ? { speedIndex: this.battle.speedIndex, paused: this.battle.paused } : undefined;
+      this.startBattle(sim.config, { system: { battle: system, site } });
+      if (was && this.battle) { this.battle.speedIndex = was.speedIndex; this.battle.paused = was.paused; }
+      if (this.systemMap) document.body.appendChild(this.systemMap.root);
+    }
+    // Wheeled in on from the map: the place is entered as the map left it, pulled right back on its own plot, so
+    // that the wheel goes on in from there. Asked for by name: its ordinary view.
+    if (onPlot && this.battle) { this.battle.sensors.open(); this.systemMap?.show(false); }
+    else this.systemMap?.show(false);
+  }
+
+  /** Open or close the system map over the battle. Time goes on while it is open. */
+  toggleSystemMap(on?: boolean, at?: string): void {
+    const map = this.systemMap;
+    if (!map || !this.system) return;
+    if (!map.root.isConnected) document.body.appendChild(map.root);
+    map.show(on ?? !map.open, at);
+  }
+
+  private endSystem(): void {
+    this.systemMap?.dispose();
+    this.systemMap = undefined;
+    this.system = undefined;
+  }
+
+  recordOperation(id: string, outcome: string): void {
+    if (!APEX_CAMPAIGN.some(op => op.id === id)) return;
+    this.prefs.apexRecord = { ...this.prefs.apexRecord, [id]: outcome };
+    void this.savePrefs();
   }
 
   /** Called by the HUD when a battle ends and the player views results. */
@@ -1748,6 +1900,8 @@ export class App {
       void storage.set('campaign', this.campaign);
     }
     if (!b.isReplay) {
+      if (b.config.scenarioId.startsWith('apex-'))
+        this.recordOperation(b.config.scenarioId.slice(5), b.sim.result.outcome + ' · seed ' + b.config.seed + ' · ' + Number(b.config.worldState?.campaignScale ?? 1)*100 + '%');
       this.history.push(b.sim.result);
       this.history = this.history.slice(-50);
       void storage.set('battleHistory', this.history);

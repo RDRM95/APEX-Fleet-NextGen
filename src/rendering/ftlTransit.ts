@@ -104,13 +104,17 @@ const CORRIDOR_VERTEX = /* glsl */ `
     float u = position.x;
     // Light sweeps past the observer. The long end recedes to the vanishing
     // point in front of the ship. Fade before wrapping at the far end.
-    float t = fract(aLane.y + uTime * (.72 + .71*aLane.z));
-    float along = 13. - 24.*t + u * (2.5 + 6.*aLane.w);
+    // Match the fleet's smoothstep displacement. The window starts to
+    // streak as the drive bites, then settles again before the exit.
+    float progress = smoothstep(0.,1.,uTime);
+    float t = fract(aLane.y + progress * (.82 + .92*aLane.z));
+    float motion = 4.*uTime*(1.-uTime);
+    float along = 13. - 24.*t + u * (2.5 + 6.*aLane.w) * (.26 + .82*motion);
     float a = aLane.x + .012*along + .021*sin(along*.54 + aLane.x*2.);
     vec3 radial = cos(a)*right + sin(a)*up;
     vec3 tangent = sin(a)*right - cos(a)*up;
     float broad = step(.91, aLane.w);
-    float width = mix(.008 + aLane.w*.027, .27, broad);
+    float width = mix(.009 + aLane.w*.022, .26, broad);
     vec3 path = radial * (.76 + aLane.z*.74) + tangent * position.y * width + uAxis * along;
     vec3 relative = mat3(viewMatrix) * (path * uRadius);
     vUV = position.xy;
@@ -132,8 +136,12 @@ const CORRIDOR_FRAGMENT = /* glsl */ `
     float fade = smoothstep(0.,.08,u) * (1.-smoothstep(.14,1.,u));
     float field = smoothstep(.0,.14,uTime) * (1.-smoothstep(.86,1.,uTime));
     vec3 edge = mix(vec3(.12,.52,1.), vec3(.37,.19,1.), u);
-    vec3 light = edge * exp2(-d*5.) * .40;
-    light += vec3(.49,.87,1.) * exp2(-d*60.) * (1.-u) * (1.-vEnergy.y);
+    // Keep fine lines continuous as they recede. The width compensation
+    // preserves energy rather than blowing out the vanishing point.
+    float footprint = min(.55, .33 * fwidth(vUV.y));
+    float width = .13 + footprint;
+    vec3 light = edge * exp2(-d*5.) * .37;
+    light += vec3(.54,.89,1.) * exp2(-d/(width*width)) * (.13/width) * (1.-u) * (1.-vEnergy.y);
     gl_FragColor = additiveOut(light, uFlash * field * fade * vEnergy.x * mix(1.,.32,vEnergy.y));
   }
 `;
@@ -194,7 +202,7 @@ export class FtlTransit {
     }
     lanes.setAttribute('aLane', data);
     this.corridor = batch(lanes, CORRIDOR_VERTEX, CORRIDOR_FRAGMENT, hdr);
-    this.corridor.name = 'FTL mass corridor';
+    this.corridor.name = 'FTL drive field';
     this.group.add(this.wakes, this.corridor);
     this.group.name = 'ftl-transit';
     this.group.visible = false;
@@ -203,14 +211,20 @@ export class FtlTransit {
   /** If the camera already rode through space, an arrival must not translate it a second time. */
   traversed(fleetId: string): boolean { return this.flights.has(fleetId); }
 
-  private start(sim: BattleLike, rig: CameraRig, id: string, start: number, until: number, axis: THREE.Vector3) {
+  private start(sim: BattleLike, rig: CameraRig, id: string, start: number, until: number, delta: THREE.Vector3) {
     const members = sim.ships.filter(s => s.fleetId === id && s.alive && !s.escaped);
     if (!members.length) return;
+    // The worker may first present us with a hull already halfway across.
+    // Reverse ApproachControl.cross's displacement at the latest tick, not
+    // at the interpolated display time. Its rigid translation preserves slots.
+    const axis = delta.clone().normalize();
+    const travelled = delta.multiplyScalar(KM * THREE.MathUtils.smoothstep(sim.time, start, until));
+    const origin = (s: ShipState, out: THREE.Vector3) => out.copy(s.pos).multiplyScalar(KM).sub(travelled);
     const count = Math.min(this.capacity, members.length);
     const tracks: Track[] = [];
     for (let i = 0; i < count; i++) {
       const ship = members[Math.floor(i * members.length / count)];
-      tracks.push({ ship, entry: new THREE.Vector3().copy(ship.prevPos).multiplyScalar(KM) });
+      tracks.push({ ship, entry: origin(ship, new THREE.Vector3()) });
     }
     this.flights.set(id, { start, until, axis, tracks });
 
@@ -225,10 +239,12 @@ export class FtlTransit {
       if (s.alive && !s.escaped && sim.fleets.get(s.fleetId)?.ftl?.phase !== 'transit' &&
           lens.containsPoint(this.point.copy(s.prevPos).multiplyScalar(KM))) return;
     }
-    const visible = tracks.find(track => lens.containsPoint(track.entry));
+    // An occupied frame may contain only a ship omitted by the wake LOD.
+    // Check all members here once, then carry only that one reference.
+    const visible = members.find(s => lens.containsPoint(origin(s, this.point)));
     if (visible) {
-      this.carried = visible.ship;
-      this.previous.copy(visible.entry);
+      this.carried = visible;
+      this.previous.copy(this.point);
     }
   }
 
@@ -262,8 +278,8 @@ export class FtlTransit {
       const state = fleet.ftl;
       if (state?.phase !== 'transit' || !state.delta || state.started === undefined || !state.until ||
           this.flights.has(id) || state.until <= state.started) continue;
-      const axis = new THREE.Vector3().copy(state.delta).normalize();
-      if (axis.lengthSq()) this.start(sim, rig, id, state.started, state.until, axis);
+      const delta = new THREE.Vector3().copy(state.delta);
+      if (delta.lengthSq()) this.start(sim, rig, id, state.started, state.until, delta);
     }
     if (this.carried) {
       if (rig.mode === 'tactical' || rig.mode === 'command') {

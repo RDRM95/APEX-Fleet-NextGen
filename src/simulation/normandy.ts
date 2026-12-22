@@ -25,6 +25,16 @@ export class NormandyWatch {
   constructor(private readonly roster: readonly ShipState[], private readonly radio: Radio,
               private readonly config?: Pick<BattleConfig, 'normandyPlotArmour' | 'seed'>) {}
 
+  /** A system departure compacts the live roster. The escort cursor no
+   * longer refers to the same hull, even when Normandy stays behind. */
+  rosterChanged(): void {
+    this.escort = 0;
+    if (!this.roster.some(s => s.isNormandy)) {
+      this.departure = this.pilot = this.covered = undefined;
+      this.until = -1;
+    }
+  }
+
   protected(ship: ShipState): boolean {
     if (!ship.isNormandy || !ship.alive || ship.escaped || this.config?.normandyPlotArmour === false) return false;
     // The roster only grows. Dead or escaped ships never rejoin it. Resume

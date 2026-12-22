@@ -1,3 +1,4 @@
+import { getSite } from '@/system/sol';
 import { CONVERGENCE } from '@/scenarios/convergence';
 import { ConvergenceSignal } from '../convergenceSignal';
 import type { App, BattleController } from '../app';
@@ -173,7 +174,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const formations: Record<FormationType, string> = {
     defensive_screen: 'Screen', line_abreast: 'Line', strike_wedge: 'Wedge',
     capital_column: 'Column', fighter_screen: 'Fighters', dispersed: 'Scatter',
-    pincer: 'Pincer', carrier_shell: 'Shell', echelon: 'Echelon',
+    pincer: 'Pincer', carrier_shell: 'Shell', echelon: 'Echelon', wall: 'Wall', globe: 'Globe', crescent: 'Crescent',
   };
   for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) {
     formationSel.append(el('option', { value: f, title: FORMATION_LABELS[f] }, formations[f]));
@@ -244,7 +245,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       rail === 'ships' ? 'Fleet lists' : 'Selection & orders'));
   }
 
-  const site = LOCATIONS[battleLocation(ctrl.config)];
+  const site = ctrl.system ? { name:getSite(ctrl.system.site).name, system:'Sol', cluster:'Local Cluster' } : LOCATIONS[battleLocation(ctrl.config)];
+  const plotBtn = el('button', { class:'btn small', 'data-action':'sensors', onclick:()=>ctrl.sensors.active?ctrl.sensors.close():ctrl.sensors.open() }, 'Sensors (U)');
+  const systemBtn = ctrl.system ? el('button',{class:'btn small primary','data-action':'system-map',onclick:()=>app.toggleSystemMap(true)},'Sol (Shift U)') : null;
   const header = el('div', { class: 'hud-top' }, [
     el('div', { class: 'panel mission', title: `${ctrl.config.name} · Seed ${ctrl.config.seed}` }, [
       el('div', { class: 'panel-title' }, [el('span', {}, ctrl.config.name), el('span', { class: `badge ${rules.category}` }, rules.category === 'canon' ? 'CANON' : 'AU')]),
@@ -257,7 +260,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       el('strong', {}, site.name), el('small', {}, `${site.system} · ${site.cluster}`),
     ]),
     el('div', { class: 'panel display-tools' }, [
-      watchBtn, theatreBtn, director, overlayBtn, gunCamBtn, panelsBtn, radio.toggle,
+      watchBtn, theatreBtn, director, overlayBtn, plotBtn, systemBtn, gunCamBtn, panelsBtn, radio.toggle,
       el('button', { class: 'btn small', title: 'Battle menu (Esc)', 'data-action': 'menu', onclick: () => toggleMenu() }, 'Menu'),
       shortcutsBtn,
     ]),
@@ -316,6 +319,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   applyTheme(root, theme);
   const signal = ctrl.config.scenarioId === CONVERGENCE ? new ConvergenceSignal(ctrl.config, app.prefs.subtitles) : undefined;
   if (signal) root.append(signal.root);
+  const defence=ctrl.config.scenarioId==='apex-second-earth'?el('div',{class:'aw-sol',hidden:true}):null;
+  if(defence)root.append(defence);
 
   let toastEl: HTMLElement | undefined;
   // The side columns and the centre notice start below whatever part of the top bar is above them (see hudLayout).
@@ -382,6 +387,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
             if (sim().finished) app.finishBattle(comparison, comparisonSide);
             else app.show('menu');
           } }, sim().finished ? 'View results' : 'Abandon battle'),
+          ctrl.config.scenarioId.startsWith('apex-') ? el('button',{class:'btn',onclick:()=>app.show('apex_war',ctrl.config.scenarioId.slice(5))},'War record') : null,
           el('button', { class: 'btn danger', onclick: () => app.show('menu') }, 'Main menu'),
         ]),
       ]),
@@ -716,6 +722,16 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     overlayBtn.textContent = `Overlay: ${ctrl.overlay.visible ? 'on' : 'off'} (O)`;
     glassIFF.setAttribute('aria-pressed',String(ctrl.overlay.visible));
     glassPause.textContent = ctrl.paused ? 'Resume' : 'Pause';
+    plotBtn.classList.toggle('active',ctrl.sensors.active);
+    if(defence){
+      const d=ctrl.sim.solDefence;
+      defence.hidden=!d || ctrl.hudLevel!=='full' || ctrl.theatre.active || ctrl.view.rig.mode==='cockpit';
+      if(d && !defence.hidden) {
+        const status=d.breachSeconds>0?'Breach '+Math.floor(d.breachSeconds)+'/20 s':
+          d.reaperReserves?'Reserve '+d.reaperReserves.toLocaleString('en-US'):d.harbingerCommitted?'Harbinger committed':'Reserve spent';
+        defence.textContent='SOL   /   Line '+Math.ceil(d.line*100)+'%   ·   Mobile '+Math.ceil(d.fleet*100)+'%   ·   Reapers '+Math.ceil(d.reapers*100)+'%   /   '+status;
+      }
+    }
     overlayBtn.classList.toggle('active', ctrl.overlay.visible);
     overlayBtn.setAttribute('aria-pressed', String(ctrl.overlay.visible));
     if (signal) root.classList.toggle('cv-viewing', ctrl.view.rig.mode === 'cinematic' && ctrl.hudLevel === 'minimal');

@@ -140,3 +140,13 @@ export function projectileBatch(bolt: THREE.BufferGeometry, capacity: number): T
   mesh.count = 0;
   return mesh;
 }
+
+/**
+ * How long a piercing round's lance is drawn: `full` at most, and no longer than the way the round has flown
+ * (`speed` in render units a second; its age is read from what is left of the life it was fired with).
+ */
+export function railStreak(full: number, speed: number, ttl: number | undefined, weapon: { range?: number; projectileSpeed?: number }): number {
+  if (ttl === undefined || !weapon.range || !weapon.projectileSpeed) return full;
+  const flown = Math.max(0, (weapon.range * 1.6) / weapon.projectileSpeed + 0.5 - ttl) * speed;
+  return Math.max(0.05, Math.min(full, flown));
+}

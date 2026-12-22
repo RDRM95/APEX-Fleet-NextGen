@@ -64,6 +64,12 @@ export class ApproachControl {
     this.pending.add(fleet);
   }
 
+  remove(fleet: FleetState): void {
+    this.pending.delete(fleet);
+    for (const flight of this.crossings) if (flight.fleet === fleet) this.crossings.delete(flight);
+    fleet.ftl = undefined;
+  }
+
   private lock(fleet: FleetState, reason: string) {
     fleet.ftl = { phase: 'locked', reason };
     fleet.orders.ftl = false;

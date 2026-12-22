@@ -1,5 +1,6 @@
 // World-space rays: aim with the camera, never with the viewport.
 // The procedural colours are display-referred in both the HDR and direct paths.
+import { solSurface } from './sol';
 import { outerGalaxy } from './outerGalaxy';
 import { SCENE_COLOUR_GLSL } from '../sceneColour';
 
@@ -312,7 +313,11 @@ vec3 satellite(vec3 v, vec3 center, float r, bool companionBody) {
   float mu = max(0.,-dot(v,n)), mu0 = max(0.,dot(n,sun));
   float bounce = .028+.05*max(0.,dot(n,planet));
   float lit = sqrt(max(0.,.28*mu0 + .72*mu0/max(.01,mu0+mu)));
-  if (region==0 && mapped) {
+  if (region==16 && mapped && companionBody) {
+    vec3 land = atlas(earthMap,chartUV(terrestrial*n,spin),vec2(1.),1.).rgb;
+    return land*(.035+lit)+vec3(.12,.32,.85)*pow(max(0.,1.-mu),3.)*(.09+lit);
+  }
+  if ((region==0 || region==16) && mapped) {
     vec3 local = lunar*n;
     vec2 uv = chartUV(local,0.);
     vec3 maria = atlas(moonMap,uv,vec2(1.),1.).rgb;
@@ -345,6 +350,8 @@ vec3 satellite(vec3 v, vec3 center, float r, bool companionBody) {
   return vec3(.008,.014,.023) + stone*(bounce+1.37*lit)*max(.08,hill);
 }
 
+${solSurface}
+
 void main() {
   vec3 v = normalize(ray);
   float facing = dot(v,planet);
@@ -358,7 +365,11 @@ void main() {
 #ifdef ORBIT_GLOBE
     #include <logdepthbuf_fragment>
     vec3 n = normalize(v*(facing-sqrt(max(0.,facing*facing+radius*radius-1.)))-planet);
-    rgb = surface(n,v,airDist);
+    #ifdef SOL_SYSTEM
+      rgb = region==16 ? satellite(v,planet,radius,false) : solSurface(n,v);
+    #else
+      rgb = surface(n,v,airDist);
+    #endif
 #else
     if (region == 8 || region == 9) {
       gl_FragColor = blendedOut(outerGalaxy(v),1.);
@@ -366,7 +377,7 @@ void main() {
     }
     rgb = galaxy(v);
     if(moonRadius>0. && dot(v,moon)>sqrt(max(0.,1.-moonRadius*moonRadius))) {
-      rgb = satellite(v,moon,moonRadius,false);
+      rgb = satellite(v,moon,moonRadius,region==16);
       source = 0.;
     }
     if(region==1 && dot(v,companion)>sqrt(max(0.,1.-companionRadius*companionRadius))) {
@@ -381,9 +392,10 @@ void main() {
   // At the tangent point the normal is (disc*v - planet)/radius.
   // A night-side limb only picks up a faint trace of scattered light.
   float incidence = dot(sun,disc*v-planet)/max(.0001,radius);
-  float optical = region==3 ? 0. : .08+.815*smoothstep(-.43,.58,incidence);
+  bool airless = region==3 || region==16 || region==20;
+  float optical = airless ? 0. : .08+.815*smoothstep(-.43,.58,incidence);
   rgb += optical*(air*(halo + .21*exp(-airDist*24.)) + line*vec3(.72,.865,1.));
-  if (region!=3) rgb += twilight*halo*vec3(.87,.473,.188);
+  if (!airless) rgb += twilight*halo*vec3(.87,.473,.188);
   rgb += twilight*vec3(.172,.112,.04);
   float haze = .42*exp(-10.*ds) + .47*exp(-27.*ds) + .94*exp(-73.*ds);
   float streak = .28*exp(-9.*ds - 450.*abs(v.y-sun.y));

@@ -43,7 +43,7 @@ class District {
   }
 }
 
-export function makeCitadel(): T.Group {
+export function makeCitadel(opening = Math.atan(.385)): T.Group {
   const group = new T.Group();
   group.name = 'citadel';
   const metal = new District(), light = new District(), windows = new District();
@@ -160,6 +160,9 @@ export function makeCitadel(): T.Group {
 
   // The hinge sits outside the ring. Each ward opens in its own radial
   // plane. The arc from hinge to bow is approximately 44 km long.
+  // Preserve deck lengths and the original silhouette while rotating each
+  // district around its hinge. All five wards remain batched together.
+  const pitch = opening - Math.atan(.385), c = Math.cos(pitch), s = Math.sin(pitch);
   const accents = [0xffc892,0xf8bc7d,0xc5deff,0xffae75,0xffdfb8];
   const plan = [[4,7],[14,8],[24,20],[32,24],[69,24],[76,22],[148,22],[163,24],[273,23],
     [282,22],[326,22],[357,21],[383,15],[393,14],[406,4],[408,2]];
@@ -173,8 +176,10 @@ export function makeCitadel(): T.Group {
     const angle = phase+arm*turn/5, colour = accents[arm];
     // u spans the deck from -1 to +1. Height grows toward the common
     // station axis, so residents stand on the inside of the spread petals.
-    const p = (u: number, z: number, height: number): Point =>
-      around(angle,42+.385*z+2.3*Math.sin(z*.0154)-height,z, u*breadth(z));
+    const p = (u: number, z: number, height: number): Point => {
+      const y = .385*z+2.3*Math.sin(z*.0154)-height;
+      return around(angle,42+c*y+s*z,c*z-s*y, u*breadth(z));
+    };
     const strip = (batch: District, a: number, b: number, u: number, v: number,
       h: number, k: number, paint: number, gain = 1) =>
       batch.face(p(u,a,h),p(v,a,k),p(v,b,k),p(u,b,h),paint,gain);

@@ -1,3 +1,4 @@
+import type { SignatureBatch } from './signatures';
 import * as THREE from 'three';
 import { KM } from './geometry';
 import type { Missile } from '@/simulation/types';
@@ -10,7 +11,7 @@ export function missileScale(distance: number): number {
 
 const CLOSE = 32, CHANNELS = 1536, SAMPLES = 8, PERSIST = .27;
 const Z = new THREE.Vector3(0, 0, 1);
-type Round = Pick<Missile, 'pos' | 'vel'> & Partial<Pick<Missile, 'prevPos' | 'weapon' | 'id' | 'alive'>>;
+type Round = Pick<Missile, 'pos' | 'vel'> & Partial<Pick<Missile, 'prevPos' | 'weapon' | 'id' | 'alive' | 'ttl'>>;
 
 /** One shell with inset collars and four split, swept field shoes. Alloy,
  * enamel, copper and lit ceramic are all in the same opaque vertex stream.
@@ -178,9 +179,14 @@ const fragmentShader = /* glsl */`
   void main() {
     #include <logdepthbuf_fragment>
     float x = vTrack.x, t = vTrack.y, phase = vState.x, pulse = vState.y;
-    float isDisruptor = vState.z;
+    float isDisruptor = min(1.,vState.z);
     vec3 ice = mix(vec3(1.8,.46,.085),vec3(.034,.55,2.3),isDisruptor);
     vec3 halo = mix(vec3(.63,.095,.018),vec3(.31,.036,1.25),isDisruptor);
+    if (vState.z > 1.5) {
+      // Cold gas from the rack hangs inside the Javelin's ion wake.
+      ice = vec3(.58,1.02,1.67);
+      halo = vec3(.45,.58,.76);
+    }
     float aa = min(.55, fwidth(x) * .43);
     float flux;
     vec3 light;
@@ -301,17 +307,25 @@ export class Torpedoes {
   private readonly nearest: Track[] = [];
   private serial = 0;
   private clock = -Infinity;
-  hasTrack(id:number) { return this.slots.has(id); }
+  // Camera acquisition must also see the signed tracks that the external batch drew.
+  private readonly signed = new Set<number>();
+  hasTrack(id:number) { return this.slots.has(id) || this.signed.has(id); }
   update(items: readonly Round[], alpha: number, dt: number, eye: THREE.Vector3 | undefined,
-         time: number, reduced = false) {
+         time: number, reduced = false, signatures?: SignatureBatch) {
     if (time < this.clock) this.clear();
     this.clock = time;
     this.serial++;
+    if (this.signed.size) this.signed.clear();
     const now = time - (1-alpha)*dt;
     let close = 0, farthest = 0;
     for (let i=0; i<items.length; i++) {
       const m = items[i];
       if (m.alive === false) continue;
+      const signature = m.weapon?.signature;
+      if (signature && signatures && signature !== 'javelin') {
+        if (signatures.missile(signature, m, alpha, dt, eye, items.length)) this.signed.add(m.id ?? i);
+        continue;
+      }
       const id = m.id ?? i;
       let slot = this.slots.get(id);
       if (!slot) {
@@ -333,7 +347,7 @@ export class Torpedoes {
       const length = m.weapon?.id === 'fighter_torpedo' ? .078 : .115;
       slot.size = Math.min(distance*.58,Math.max(length,Math.min(.82,distance*.023)));
       slot.spill = Math.min(distance*.02,.12*missileScale(distance));
-      slot.field = m.weapon?.kind === 'disruptor_torpedo' ? 1 : 0;
+      slot.field = signature === 'javelin' ? 2 : m.weapon?.kind === 'disruptor_torpedo' ? 1 : 0;
       if (time > slot.stamp) slot.sample(prev,time,dt);
       slot.frame = this.serial;
       const steps = Math.min(slot.used,PERSIST/dt+1-alpha);
@@ -397,6 +411,7 @@ export class Torpedoes {
   clear() {
     for (const track of this.slots.values()) this.free.push(track);
     this.slots.clear();
+    this.signed.clear();
     this.casings.visible = this.trails.visible = false;
     this.casings.count = this.trails.geometry.instanceCount = 0;
     this.clock = -Infinity;

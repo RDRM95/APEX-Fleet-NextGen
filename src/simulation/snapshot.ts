@@ -18,6 +18,7 @@ import type { Vec3 } from '@/core/vec3';
  * copied. Nothing here steps or alters the simulation.
  */
 export interface SimSnapshot {
+  solDefence?: import('./apexObjectives').SolDefence;
   tick: number;
   time: number;
   finished: boolean;
@@ -280,14 +281,16 @@ export class SnapshotEncoder {
     for (const f of sim.flashes) {
       flashes[o++] = f.from.x; flashes[o++] = f.from.y; flashes[o++] = f.from.z;
       flashes[o++] = f.to.x; flashes[o++] = f.to.y; flashes[o++] = f.to.z;
-      flashes[o++] = f.kind === 'gardian' ? 0 : 1; flashes[o++] = f.ttl;
+      // Retain the type of each flash, including interceptions whose target is gone.
+      const style = f.signature === 'pulse_laser' ? 2 : f.signature === 'plasma_cannon' ? 4 : 0;
+      flashes[o++] = style + (f.kind === 'gardian' ? 0 : 1); flashes[o++] = f.ttl;
     }
 
     weapons = weapons.subarray(0, w);
     details = details.subarray(0, d);
     const events = sim.events.slice(this.sentEvents);
     this.sentEvents = sim.events.length;
-    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, spawned, definitions, orders, piercing, ships, details, weapons, projectiles, streams, missiles, flashes, events, fleets: [...sim.fleets.values()] };
+    return { tick: sim.tick, time: sim.time, finished: sim.finished, result: sim.result, solDefence: sim.solDefence, spawned, definitions, orders, piercing, ships, details, weapons, projectiles, streams, missiles, flashes, events, fleets: [...sim.fleets.values()] };
   }
 }
 
@@ -297,6 +300,7 @@ export class SnapshotEncoder {
  * `apply`. Ship, weapon and fleet objects keep their identity from one snapshot to the next.
  */
 export class SimMirror {
+  solDefence?: SimSnapshot['solDefence'];
   time = 0;
   tick = 0;
   finished = false;
@@ -307,7 +311,7 @@ export class SimMirror {
   projectiles: Projectile[] = [];
   streams: ReaperStreamView[] = [];
   missiles: Missile[] = [];
-  flashes: { from: Vec3; to: Vec3; kind: 'gardian' | 'reaper_pd'; ttl: number }[] = [];
+  flashes: BattleSimulation['flashes'] = [];
   readonly events: BattleEvent[] = [];
   /** Called for each event as its snapshot is applied, in order: what the simulation's own `onEvent` does inline. */
   onEvent?: (event: BattleEvent) => void;
@@ -329,7 +333,7 @@ export class SimMirror {
       ship.openingSlot = change.openingSlot;
     }
     this.definitions.push(...snapshot.definitions);
-    this.tick = snapshot.tick; this.time = snapshot.time; this.finished = snapshot.finished; this.result = snapshot.result;
+    this.tick = snapshot.tick; this.time = snapshot.time; this.finished = snapshot.finished; this.result = snapshot.result; this.solDefence = snapshot.solDefence;
 
     const a = snapshot.ships, b = snapshot.weapons, details = snapshot.details;
     let d = 0;
@@ -419,7 +423,10 @@ export class SimMirror {
     for (const item of this.flashes) {
       item.from.x = f[o++]; item.from.y = f[o++]; item.from.z = f[o++];
       item.to.x = f[o++]; item.to.y = f[o++]; item.to.z = f[o++];
-      item.kind = f[o++] === 0 ? 'gardian' : 'reaper_pd'; item.ttl = f[o++];
+      const style = f[o++];
+      item.kind = style & 1 ? 'reaper_pd' : 'gardian';
+      item.signature = style & 2 ? 'pulse_laser' : style & 4 ? 'plasma_cannon' : undefined;
+      item.ttl = f[o++];
     }
 
     for (const incoming of snapshot.fleets) {

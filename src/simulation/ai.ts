@@ -3,6 +3,7 @@ import { combatCourse, newTraversal, type Traversal } from './combatCourse';
 import { combatStride, crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
 import { bankToContact, fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
 import { STATIONS, WING_SIZE, WING_SPACING } from './squadrons';
+import { solTargetBias, type SolDefence } from './apexObjectives';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
 import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
@@ -23,6 +24,7 @@ import type { FleetState, ShipState } from './types';
 /** Fleet orders own translation; ship controllers trim their firing station and
  * track their target independently. No controller injects time-driven orbits. */
 export interface AiContext {
+  solDefence?: SolDefence;
   time: number;
   rng: Rng;
   rules: RuleSet;
@@ -357,6 +359,9 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
     const tgt = target.targetId ? ctx.getShip(target.targetId) : undefined;
     if (tgt && (tgt.role === 'dreadnought' || tgt.role === 'carrier') && tgt.side === shooter.side) score *= 1.8;
   }
+  if (ctx.solDefence && shooter.side === 'B' && shooter.faction === 'reaper' &&
+      fleet.orders.priority === 'default' && fleet.orders.order !== 'attack_target')
+    score *= solTargetBias(ctx.solDefence, shooter, target);
   score *= hardcoreReaperTargetFactor(ctx.rules, shooter, target, dist, mainRange);
   return score;
 }
@@ -802,7 +807,7 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
   // Protect the dreadnought gun line even under Advance/Intercept. Those orders
   // close the formation, not the physical hulls into torpedo range.
   const desiredRange = range * preferredFactor;
-  const slowest = Math.min(...core.map(s => s.maxSpeed * (0.25 + 0.75 * s.subsystems.engines)));
+  const slowest = core.reduce((v, s) => Math.min(v, s.maxSpeed * (0.25 + 0.75 * s.subsystems.engines)), Infinity);
   let desired: Vec3 | undefined;
   const travelling = !!fleet.travelSpeed;
   fleet.travelSpeed = undefined;
@@ -913,8 +918,8 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
     const target = normalize(v3(faceDir.x, 0, faceDir.z));
     const cur = fleet.heading;
     const angle = Math.atan2(cur.x * target.z - cur.z * target.x, cur.x * target.x + cur.z * target.z);
-    const radius = Math.max(1, ...core.map(s => Math.sqrt(lengthSq(s.slot))));
-    const rate = Math.min(0.12, ...core.map(s => s.turnRate * 0.5), slowest * 0.5 / radius);
+    const radius = core.reduce((v, s) => Math.max(v, Math.sqrt(lengthSq(s.slot))), 1);
+    const rate = core.reduce((v, s) => Math.min(v, s.turnRate * .5), Math.min(.12, slowest * .5 / radius));
     const a = Math.sign(angle) * Math.min(Math.abs(angle), rate * dt);
     const c = Math.cos(a), s = Math.sin(a);
     fleet.heading = normalize(v3(cur.x * c - cur.z * s, 0, cur.x * s + cur.z * c));
@@ -1371,7 +1376,9 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
   const released = noRetreat || fleet.openedAt === undefined ? 1 : Math.min(1, Math.max(0, (ctx.time - fleet.openedAt) / OPENING_RELEASE_SECONDS));
   const face = combatFacing(ship, target, position, battery, aspect, dist);
-  if (openLanes) position = combatStride(ship, position);
+  // Capital Reapers already have a dedicated press and cannot reverse.
+  // Clipping that vector again delays closure against longer-range dreadnoughts.
+  if (openLanes && ship.role !== 'reaper_capital') position = combatStride(ship, position);
   if (onStation && (ship.role === 'dreadnought' || ship.role === 'cruiser' || ship.role === 'carrier' || ship.role === 'reaper_capital')) {
     const course = trimHeavyCourse(ship, position);
     if (course !== position && (!noRetreat || dot(sub(course, ship.pos), sub(target.pos, ship.pos)) >= 0)) position = course;

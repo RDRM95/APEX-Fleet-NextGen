@@ -237,6 +237,7 @@ export function renderMenu(app: App): HTMLElement {
     el('div', { class: 'ops-position' }, [symbol('compass'), location]),
   ]);
   const tools = el('footer', {}, [
+    menuButton('APEX War', () => app.show('apex_war'), 'aw-open', 'timeline'),
     menuButton('AU Worlds & Civilizations', () => app.show('au_hub'), '', 'globe'),
     menuButton('Alternate Timelines', () => app.show('timelines'), '', 'timeline'),
     menuButton('Canon vs AU Comparison', () => app.show('comparison'), '', 'compare'),

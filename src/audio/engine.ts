@@ -1,3 +1,4 @@
+import { isSignatureSound, SIGNATURE_SOUNDS, SignatureSynth, type SignatureSound } from './signatures';
 import { MetalStream, type StreamPosition } from './stream';
 import { ConvergenceScore } from './convergence';
 import { activityAfter, Ambience, distanceCutoff, Exterior, exteriorGain, MIN_EVENT_LEVEL } from './field';
@@ -7,7 +8,7 @@ import { activityAfter, Ambience, distanceCutoff, Exterior, exteriorGain, MIN_EV
  * synthesised (noise bursts, filtered oscillators, modulated drones). Audio
  * starts only after a user gesture, per browser policy.
  */
-export type SoundId =
+export type SoundId = SignatureSound
   | 'oculus_pulse'
   | 'gunner_spinal'
   | 'gunner_beam'
@@ -73,11 +74,15 @@ export interface AudioSettings {
 const OUTSIDE: ReadonlySet<SoundId> = new Set<SoundId>(['oculus_pulse', 'ma_small', 'ma_large', 'hades_internal', 'nuclear_internal', 'nuclear_external', 'thanix', 'reaper_beam',
   'field_rupture', 'hades_entry', 'hull_rupture',
   'impact_barrier', 'impact_hull', 'explosion_small', 'explosion_large', 'reaper_death', 'reaper_death_small', 'gardian', 'torpedo', 'rail_fire', 'barrier_down', 'fighter_launch', 'fighter_pass',
-  'klendagon_charge', 'klendagon_release', 'klendagon_contact']);
+  'klendagon_charge', 'klendagon_release', 'klendagon_contact', ...SIGNATURE_SOUNDS]);
 
 // Preserve a few slots for contact cues even during a large simultaneous salvo.
 // Longer voices need time to decay before another can start.
 const MIN_INTERVAL: Partial<Record<SoundId, number>> = {
+  mac_charge: .28, mac_fire: .35, mac_fire_heavy: .6, mac_impact: .18,
+  projector_charge: .4, projector_fire: .55, pulse_laser: .15, plasma_cannon: .09, plasma_impact: .16,
+  archer_launch: .15, javelin_launch: .12, overload_launch: .12, overload_impact: .18,
+  plasma_torpedo_launch: .22, shield_hit: .15, shield_down: .3,
   klendagon_charge: 0.18, klendagon_release: 0.65, klendagon_contact: 0.58,
   field_rupture: 0.24, hades_entry: 0.145, hull_rupture: 0.205,
   impact_hull: 0.088, impact_barrier: 0.092, barrier_down: 0.31,
@@ -88,6 +93,7 @@ const MIN_INTERVAL: Partial<Record<SoundId, number>> = {
 const FOREGROUND: ReadonlySet<SoundId> = new Set<SoundId>([
   'klendagon_charge', 'klendagon_release', 'klendagon_contact',
   'field_rupture', 'hades_entry', 'hull_rupture',
+  'mac_fire_heavy', 'projector_fire', 'shield_down',
   'impact_hull', 'impact_barrier', 'barrier_down', 'explosion_large', 'reaper_death', 'reaper_death_small', 'fighter_pass',
 ]);
 
@@ -100,6 +106,10 @@ export function spaceOf(id: SoundId): number {
   if (id.startsWith('ui') || id === 'alert' || id === 'target_lock' || id === 'battery_ready' || id === 'gunner_glance' || id === 'gunner_warning' || id === 'console_blip') return 0;
   if (id === 'field_rupture' || id === 'hull_rupture') return 0.41;
   if (id === 'hades_entry') return 0.24;
+  if (id === 'mac_fire' || id === 'mac_fire_heavy') return 0.5;
+  if (id === 'pulse_laser' || id === 'overload_launch') return 0.06;
+  if (id === 'plasma_impact' || id === 'shield_down') return 0.42;
+  if (id === 'mac_impact' || id === 'projector_charge' || id === 'mac_charge' || id === 'shield_hit' || id === 'overload_impact' || id === 'plasma_torpedo_launch') return 0.32;
   if (id.startsWith('deck_')) return 0.09;
   if (id.startsWith('klendagon_')) return id === 'klendagon_charge' ? 0.26 : 0.5;
   if (id.startsWith('nuclear_') || id === 'explosion_large' || id === 'reaper_death' || id === 'rail_fire') return 0.5;
@@ -154,6 +164,7 @@ export class AudioEngine {
   private sfxBus?: GainNode;
   private musicBus?: GainNode;
   private noiseBuffer?: AudioBuffer;
+  private signatures?: SignatureSynth;
   private ambience?: Ambience;
   private ambienceRequested = false;
   private convergenceActive = false;
@@ -281,9 +292,9 @@ export class AudioEngine {
   }
 
   /** A sound's own way to the listener: placed left or right, and a share of it sent into the space. */
-  private voice(id: SoundId, pan: number, distance: number, endPan?: number, moving?: StreamPosition): AudioNode {
+  private voice(id: SoundId, pan: number, distance: number, endPan?: number, moving?: StreamPosition, aboard = false): AudioNode {
     const ctx = this.ctx!;
-    const field = OUTSIDE.has(id) ? this.exterior : undefined;
+    const field = !aboard && OUTSIDE.has(id) ? this.exterior : undefined;
     // A distant salvo loses brightness before it loses body. Substitute this
     // filter for the input gain, keeping the same per-event node count.
     let out: AudioNode;
@@ -397,9 +408,9 @@ export class AudioEngine {
    * with distance (not physically accurate — space is silent — but a
    * cinematic convention). `pan` places it, −1 left to 1 right (see panOf).
    */
-  play(id: SoundId, distance = 0, intensity = 1, pan = 0, endPan?: number): void {
+  play(id: SoundId, distance = 0, intensity = 1, pan = 0, endPan?: number, hold?: number, aboard = false): void {
     if (!this.ctx || !this.sfxBus || this.settings.muted || this.settings.master <= 0 || this.settings.sfx <= 0) return;
-    const outside = OUTSIDE.has(id);
+    const outside = !aboard && OUTSIDE.has(id);
     if (this.settings.vacuum && outside) return;
     let att = outside ? intensity * exteriorGain(distance) : intensity / (1 + Math.max(0, distance) / 25);
     // Inaudible events must not take a slot from the next nearby ship.
@@ -430,7 +441,13 @@ export class AudioEngine {
     this.played.set(id, count);
     // Each playing is tuned a little off the last (the interface is not: its tones are its own).
     const j = id.startsWith('ui') || id === 'alert' ? 1 : detuneOf(count);
-    const bus = this.voice(id, pan, distance, endPan);
+    const bus = this.voice(id, pan, distance, endPan, undefined, aboard);
+    if (isSignatureSound(id)) {
+      if (!this.noiseBuffer) return;
+      this.signatures ??= new SignatureSynth(this.ctx, this.noiseBuffer, this.tone.bind(this), this.noise.bind(this), detuneOf);
+      this.signatures.play(id, att, bus, j, count, hold);
+      return;
+    }
     switch (id) {
       case 'ui_open':
         // Soft command-terminal wake: low contact tone and delayed data chirp.

@@ -31,6 +31,8 @@ const sections: Section[] = [
     ['[ / ]', 'Slower or faster · one step below 1× is 0.75×'],
     ['Y', 'Watch battle or return to command'],
     ['P', 'Toggle command panels'],
+    ['U', 'Sensors plot · select a fleet, right-drag to adjust altitude, double-click to descend'],
+    ['Shift + U', 'Sol system map in multi-site battles'],
     ['H', 'Cycle full, minimal and hidden HUD'],
     ['O', 'Tactical overlay · cockpit IFF or theatre labels'],
     ['T', 'Enter or leave theatre'],

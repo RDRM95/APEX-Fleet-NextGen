@@ -68,6 +68,30 @@ describe('Real-time FTL passage', () => {
     fx.dispose();
   });
 
+  it('recovers the departure point and carries the map on a late first transit frame', () => {
+    const { sim, fx, rig, step, lead, wakes } = setup();
+    step(FTL_SPOOL_SECONDS);
+    rig.setMode('tactical');
+    const entry = new THREE.Vector3().copy(lead.pos).multiplyScalar(KM);
+    rig.focus.copy(entry);
+    rig.camera.position.copy(entry).add(new THREE.Vector3(0, 0, 24));
+    rig.camera.lookAt(entry);
+    rig.camera.updateMatrixWorld();
+    // A worker, seek or backgrounded tab skipped the first half of the jump.
+    step(FTL_TRANSIT_SECONDS / 2);
+    const at = new THREE.Vector3().copy(lead.prevPos).lerp(lead.pos, .25).multiplyScalar(KM);
+    fx.update(sim, rig, .25, undefined, 1);
+    const origin = wakes.geometry.getAttribute('aEntry');
+    expect(new THREE.Vector3().fromBufferAttribute(origin, 0).distanceTo(entry)).toBeLessThan(.001);
+    expect(rig.focus.distanceTo(at)).toBeLessThan(.001);
+    fx.update(sim, rig, .25, undefined, 1);
+    expect(rig.focus.distanceTo(at)).toBeLessThan(.001);
+    step(FTL_TRANSIT_SECONDS / 2);
+    fx.update(sim, rig, 1, undefined, 1);
+    expect(rig.focus.distanceTo(new THREE.Vector3().copy(lead.pos).multiplyScalar(KM))).toBeLessThan(.001);
+    fx.dispose();
+  });
+
   it('moves the occupied tactical frame once, bounds the effect and frees its geometry', () => {
     const { sim, fx, rig, wakes, corridor, step, lead } = setup(40);
     step(FTL_SPOOL_SECONDS);

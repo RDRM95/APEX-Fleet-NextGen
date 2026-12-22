@@ -96,6 +96,7 @@ export interface Orbit {
   radius: number
   position: T.Vector3
   moon?: boolean
+  satellite?: { position: T.Vector3; radius: number }
 }
 
 /**
@@ -122,11 +123,12 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
   const lite = quality === 'low'
   const defines = sceneDefines(hdr)
   if (lite) defines.ORBIT_LITE = ''
+  if (region >= 16) defines.SOL_SYSTEM = ''
 
   const toWorld = new T.Quaternion()
   const centre = profile.position.clone()
-  const sun = unit(.55, .35, -.75)
-  const moonCentre = moonPosition(region)
+  const sun = region === 18 || region === 19 ? unit(-.87,.42,.34) : unit(.55, .35, -.75)
+  const moonCentre = profile.satellite?.position ?? moonPosition(region)
   const moon = moonCentre.clone().normalize()
   const companionCentre = secondaryMoonPosition()
   let globeRadius = profile.radius
@@ -157,9 +159,9 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
     : region === 2 ? new T.Vector3(.102,.557,.713)
     : new T.Vector3(air.r, air.g, air.b).multiplyScalar(.72)
   const uniforms = {
-    ...chartUniforms(region === 0),
+    ...chartUniforms(region === 0 || region === 16),
     terrestrial: { value: earthFrame(!!portrait) },
-    lunar: { value: lunarFrame(centre,moonCentre) },
+    lunar: { value: region === 16 ? lunarFrame(moonCentre,centre) : lunarFrame(centre,moonCentre) },
     noiseMap: { value: makeField() }, screen: { value: 1 }, spin: { value: 0 },
     sun: { value: sun }, sunVisibility: { value: 1 }, planet: { value: planetDirection }, radius: { value: 0 },
     moon: { value: moonDirection }, companion: { value: companionCentre.clone().normalize() }, companionRadius: { value: .033 },
@@ -182,7 +184,7 @@ export function orbitalVista(profile: Orbit, hdr: boolean, quality: OrbitQuality
     }
     if (drawMoon && !portrait) {
       moonDirection.copy(moonCentre).sub(eye)
-      uniforms.moonRadius.value = Math.min(.99, moonRadius / Math.max(1, moonDirection.length()))
+      uniforms.moonRadius.value = Math.min(.99, (profile.satellite?.radius ?? moonRadius) / Math.max(1, moonDirection.length()))
       moonDirection.normalize()
       if (region === 1) {
         const other = uniforms.companion.value.copy(companionCentre).sub(eye)

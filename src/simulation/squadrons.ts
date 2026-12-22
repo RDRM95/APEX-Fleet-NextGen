@@ -63,6 +63,10 @@ export class SquadronRoster {
   private readonly open = new Map<string, Squadron>();
   private readonly serial = new Map<FactionId, number>();
 
+  forget(ships: ReadonlySet<string>): void {
+    for (const [key, wing] of this.open) if (wing.chain.some(id => ships.has(id))) this.open.delete(key);
+  }
+
   enlist(ship: ShipState): Squadron {
     // Autonomous Oculus coordinate across the entire Reaper line.
     // Only crewed flights and Geth belong to a specific flight deck.

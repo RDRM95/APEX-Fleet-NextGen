@@ -3,14 +3,14 @@ import { BELT_CALIBRE, HEAVY_CALIBRE, MAIN_CALIBRE, tracerShown } from './visual
 interface Round {
   id?: number;
   big?: boolean;
-  weapon?: { damage: number; blast?: unknown; pierce?: unknown };
+  weapon?: { signature?: string; damage: number; blast?: unknown; pierce?: unknown };
 }
 
 // Use the high bits so the one-in-four fighter belt still spreads across
 // the whole rank interval. Equal ranks keep simulation order (oldest first).
 function rank(shot: Round, index: number): number {
   const calibre = shot.weapon?.damage ?? (shot.big ? 900 : 50);
-  if (!tracerShown(calibre, shot.id ?? 0)) return -1;
+  if (!shot.weapon?.signature && !tracerShown(calibre, shot.id ?? 0)) return -1;
   const tier = shot.weapon?.pierce || shot.weapon?.blast || calibre > HEAVY_CALIBRE ? 0 :
     calibre >= MAIN_CALIBRE ? 1 : calibre >= BELT_CALIBRE ? 2 : 3;
   return (tier << 8) + (Math.imul(shot.id ?? index, 0x9e3779b1) >>> 24);

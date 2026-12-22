@@ -1,3 +1,6 @@
+import { WEAPONS } from '@/data/weapons';
+import { shieldStyle } from '@/rendering/visualWeight';
+import { signatureCues } from './signatures';
 import { KM } from '@/rendering/geometry';
 import type { Vec3 } from '@/core/vec3';
 import type { MetalStream } from './stream';
@@ -20,10 +23,11 @@ class Contact {
   get score(): number { return this.priority; }
   private aboard = false;
   private accent?: SoundId;
+  private hold?: number;
 
   constructor(private readonly exterior: SoundId, private readonly interior: SoundId) {}
 
-  offer(camera: Listener, position: Vec3, worldUnits: number, strength: number, aboard: boolean, accent?: SoundId) {
+  offer(camera: Listener, position: Vec3, worldUnits: number, strength: number, aboard: boolean, accent?: SoundId, hold?: number) {
     if (!(strength > 0) || !Number.isFinite(strength)) return;
     const x = position.x / worldUnits, y = position.y / worldUnits, z = position.z / worldUnits;
     const dx = x - camera.position.x / KM, dy = y - camera.position.y / KM, dz = z - camera.position.z / KM;
@@ -36,10 +40,11 @@ class Contact {
     this.level = strength;
     this.aboard = aboard;
     this.accent = accent;
+    this.hold = hold;
     this.x = x; this.y = y; this.z = z;
   }
 
-  flush(audio: Pick<AudioEngine, 'play'>, camera: Listener) {
+  flush(audio: Pick<AudioEngine, 'play'>, camera: Listener, speed = 1) {
     if (!this.priority) return;
     // The camera has moved since simulation/worker events were received.
     const x = this.x - camera.position.x / KM, y = this.y - camera.position.y / KM, z = this.z - camera.position.z / KM;
@@ -47,6 +52,7 @@ class Contact {
     const range = Math.sqrt(x * x + y * y + z * z);
     const pan = panOf(x * right[0] + y * right[1] + z * right[2], range);
     if (this.aboard) audio.play(this.interior, 0, this.level, pan * .35);
+    else if (this.hold) audio.play(this.exterior, range, this.level, pan, undefined, this.hold / Math.max(.1, speed));
     else audio.play(this.accent ?? this.exterior, range, this.level, pan);
     this.priority = 0;
   }
@@ -158,6 +164,19 @@ export class BattleAcoustics {
 
   constructor(private readonly audio: ListenerMix, private readonly camera: Listener) {}
 
+  signature(ship: ShipState, index: number, aboard = false): boolean {
+    const cue = signatureCues(ship.weapons[index]?.def);
+    if (!cue) return false;
+    if (aboard) this.audio.play(cue.fire, 0, cue.level * .54, 0, undefined, cue.hold, true);
+    else this.emit(cue.fire, ship.pos, cue.level, cue.hold);
+    return true;
+  }
+
+  charge(ship: ShipState, weapon: ShipState['weapons'][number]) {
+    const cue = signatureCues(weapon.def);
+    if (cue?.charge) this.emit(cue.charge, ship.pos, cue.level * .7);
+  }
+
   reaperStream(ship: ShipState, index: number, aboard: boolean) {
     const channel = ship.weapons[index]?.def.id === 'reaper_destroyer_beam' ? this.smallStream : this.largeStream;
     channel.offer(ship, index, aboard, this.camera);
@@ -171,20 +190,28 @@ export class BattleAcoustics {
   /** Projectile contacts use simulation coordinates. Beam contacts come from
    * the rendered field and are in scene units. A penetrating hit can sound
    * both the barrier response and the plating it reached underneath. */
-  impact(position: Vec3, field: number, hull: number, aboard: boolean, sceneUnits = false) {
+  impact(position: Vec3, field: number, hull: number, aboard: boolean, sceneUnits = false, faction = '') {
     const scale = sceneUnits ? KM : 1;
-    if (field > 0) this.field.offer(this.camera, position, scale, Math.min(1, Math.sqrt(field / 800)), aboard);
+    if (field > 0) this.field.offer(this.camera, position, scale, Math.min(1, Math.sqrt(field / 800)), aboard, shieldStyle(faction) === 'energy' ? 'shield_hit' : undefined);
     if (hull > 0) this.plate.offer(this.camera, position, scale, Math.min(1, Math.sqrt(hull / 600)), aboard);
   }
 
   /** Use the state at this hit. By the next render the target may have
    * taken an entire salvo. A reserved charge alone never implies entry. */
-  projectile(e: Extract<BattleEvent, { type: 'projectile_impact' }>, aboard: boolean) {
+  projectile(e: Extract<BattleEvent, { type: 'projectile_impact' }>, aboard: boolean, faction = '') {
+    const hit = e.weaponId && signatureCues(WEAPONS[e.weaponId])?.impact;
+    // A field that stops the shot gets a single response. Only genuine
+    // penetration produces both a shield response and a strike on plating.
+    const electrical = !aboard && hit === 'overload_impact' && shieldStyle(faction) === 'kinetic' && !e.barriersCollapsed;
     if (e.barriersCollapsed) {
       const energy = Math.max(e.damage, e.barrierDamage);
-      this.overload(e.pos, aboard ? 1 : Math.min(1, Math.sqrt(energy / 1800)), aboard, energy);
-    } else if (e.barrierDamage > 0) {
-      this.impact(e.pos, e.barrierDamage, 0, aboard);
+      this.overload(e.pos, aboard ? 1 : Math.min(1, Math.sqrt(energy / 1800)), aboard, energy, faction);
+    } else if (e.barrierDamage > 0 && !electrical) {
+      this.impact(e.pos, e.barrierDamage, 0, aboard, false, faction);
+    }
+    if (!aboard && hit && (e.hullDamage > 0 || (electrical && e.barrierDamage > 0))) {
+      this.emit(hit, e.pos, Math.min(1, Math.sqrt((e.hullDamage || e.barrierDamage) / 600)));
+      return;
     }
     // Klendagon already has a dedicated exterior impact at the strike point.
     if (!(e.hullDamage > 0) || (!aboard && e.weaponId === 'klendagon_rift')) return;
@@ -193,20 +220,20 @@ export class BattleAcoustics {
     this.plate.offer(this.camera, e.pos, 1, Math.min(1, Math.sqrt(e.hullDamage / 600)), aboard, accent);
   }
 
-  overload(position: Vec3, strength: number, aboard: boolean, damage = 0) {
-    this.collapse.offer(this.camera, position, 1, strength, aboard, damage >= 1200 ? 'field_rupture' : undefined);
+  overload(position: Vec3, strength: number, aboard: boolean, damage = 0, faction = '') {
+    this.collapse.offer(this.camera, position, 1, strength, aboard, shieldStyle(faction) === 'energy' ? 'shield_down' : damage >= 1200 ? 'field_rupture' : undefined);
   }
 
   /** Select before applying cooldowns. A thousand distant events of one
    * kind must not take the near event's only voice in this frame. */
-  emit(id: SoundId, position: Vec3, intensity: number) {
+  emit(id: SoundId, position: Vec3, intensity: number, hold?: number) {
     let slot = this.emissions.get(id);
     if (!slot) {
       slot = new Contact(id, id);
       this.emissions.set(id, slot);
     }
     const queued = slot.score > 0;
-    slot.offer(this.camera, position, 1, intensity, false);
+    slot.offer(this.camera, position, 1, intensity, false, undefined, hold);
     if (!queued && slot.score) this.volley.push(slot);
   }
 
@@ -217,7 +244,7 @@ export class BattleAcoustics {
     this.plate.flush(this.audio, this.camera);
     this.field.flush(this.audio, this.camera);
     if (this.volley.length > 1) this.volley.sort((a, b) => b.score - a.score);
-    for (const slot of this.volley) slot.flush(this.audio, this.camera);
+    for (const slot of this.volley) slot.flush(this.audio, this.camera, speed);
     this.volley.length = 0;
   }
 

@@ -26,6 +26,7 @@ import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMaratho
 import { ALLIANCE_EXPANSION_BUILDERS } from './allianceExpansion';
 import { CERBERUS_EXPANSION_BUILDERS } from './cerberusExpansion';
 import { UNSC_EXPANSION_BUILDERS } from './haloUnsc';
+import { buildCrucible } from './crucible';
 import { COVENANT_EXPANSION_BUILDERS } from './haloCovenant';
 import { buildPastCycleCruiser, buildPastCycleDreadnought, buildPlayerCivCruiser, buildPlayerCivDreadnought, buildProtheanCruiser, buildProtheanDreadnought, buildSkynetHarvester, buildSkynetHunter } from './auHumanity';
 
@@ -92,6 +93,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   reaper_transport: buildReaperTransport,
   reaper_processor: buildReaperProcessor,
   sovereign: buildSovereign,
+  crucible: buildCrucible,
   harbinger: buildHarbinger,
   unsc_marathon: buildUnscMarathon,
   unsc_infinity: buildUnscInfinity,

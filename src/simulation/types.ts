@@ -13,7 +13,7 @@ export type FormationType =
   | 'dispersed'
   | 'pincer'
   | 'carrier_shell'
-  | 'echelon';
+  | 'wall' | 'globe' | 'crescent' | 'echelon';
 
 export type FormationSpacing = 'close' | 'standard' | 'wide';
 export const FORMATION_SPACING: Record<FormationSpacing, number> = { close: 0.75, standard: 1, wide: 1.4 };
@@ -27,6 +27,7 @@ export const FORMATION_LABELS: Record<FormationType, string> = {
   dispersed: 'Dispersed formation',
   pincer: 'Pincer wings',
   carrier_shell: 'Carrier shell',
+  wall: 'Battle wall', globe: 'Escort globe', crescent: 'Crescent',
   echelon: 'Stepped echelon',
 };
 
@@ -119,7 +120,25 @@ export type Environment =
   | 'deep_space'
   | 'relay';
 
+export interface CarriedShip {
+  classId: string;
+  name?: string;
+  /** Unset for fresh deployments. Preserves the first SR-2's identity across sites. */
+  isNormandy?: boolean;
+  hull: number;
+  armour?: number;
+  barriers: number;
+  ammo: (number | undefined)[];
+  cooldowns?: number[];
+  travelSeconds?: number;
+  stats?: ShipState['stats'];
+  subsystems?: ShipState['subsystems'];
+  hangar?: number;
+}
+
 export interface BattleConfig {
+  /** A local engagement in a wider system. The system decides victory. */
+  openEnded?: boolean;
   /** The first SR-2 always carries Shepard. False removes both protection and Joker’s emergency escape. */
   normandyPlotArmour?: boolean;
   engagementRange?: 'standard' | 'extended' | 'deep';
@@ -420,6 +439,8 @@ export type BattleEvent =
   | { t: number; type: 'fighter_rearmed'; shipId: string; carrierId: string }
   | { t: number; type: 'fleet_withdraw'; fleetId: string; side: Side }
   | { t: number; type: 'ship_withdrawing'; shipId: string }
+  | { t: number; type: 'ftl_leave'; fleetId: string; side: Side; faction: FactionId; shipIds: string[];
+      direction: Vec3; wakes: { pos: Vec3; lengthKm: number }[] }
   | { t: number; type: 'reinforcement_arrival'; fleetId: string; side: Side }
   | { t: number; type: 'normandy_jump'; shipId: string; side: Side; origin: Vec3; direction: Vec3; lengthKm: number }
   | { t: number; type: 'ftl_arrival'; fleetId: string; side: Side; shipIds: string[]; origin: Vec3; delta: Vec3 }
@@ -451,6 +472,7 @@ export interface SideSummary {
 }
 
 export interface BattleResult {
+  solDefence?: import('./apexObjectives').SolDefence;
   configId: string;
   scenarioId: string;
   rulesId: string;
