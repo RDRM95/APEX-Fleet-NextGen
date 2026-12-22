@@ -16,7 +16,7 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '2da59e183457262a8205cd1fcaebafa65554164b82fc7de816db304b1661f97d'],
+  ['src/simulation/ai.ts', '3428968b4ff74885050bef815b6e77bf8097906c85cfd43409616ec4a7ff2cf3'],
   ['src/simulation/battle.ts', '6f46705777696f19e5185523c6ef2304b3b9afc5e4912e2a6addfb76d371c675'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
@@ -41,6 +41,8 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  ['tests/altitude-lanes.test.ts', '9b58dffec5eb7b93f3f7e019ce48868007d565bfdd56c7cd0899fbed72feddca'],
+  ['tests/alliance-expansion.test.ts', '2681804e0b9370273763f0da48ad6aabe215f0529acdd5560e3d0907c1c71ea6'],
   ['tests/formations.test.ts', '3412bcee3d5eef48285406bb7cf5c42f66138df8873b6bcbddcb5d9c13789c84'],
   ['src/simulation/results.ts', '66f7b6f7be174d90af3d94d817c61bc5311842949e59a9627e37179fb881ca6c'],
   ['src/simulation/manoeuvre.ts', 'bb55968001d754df272e3cc1e2ddc1368d1d9498b6467484d41d7c9db0536fa2'],
@@ -61,7 +63,7 @@ const atlas = new Map([
   ['src/campaign/engine.ts', 'd6c43b99adaab7ec27b6f0fb8063f5b5379cfb305c5af8eb491ddeb70ca9153c'],
   // Preserve both the 400-second attrition verdict and the later end by elimination.
   ['tests/nuclear-battery.test.ts', 'c51bc50d74652efdd346ec7737f2595e8c98e9539a46837686bb9c2b8305d212'],
-  ['tests/visual-weight.test.ts', '7ff181d97e9694c482fe9df25d37d63d3514add56b4d5835ef9eea0444ab74f7'],
+  ['tests/visual-weight.test.ts', 'df33208d23e98d5ddd26198091bb121a67484094b3ec646ef5b5daa55e4c4839'],
   ['tests/snapshot-mirror.test.ts', 'd7661aa62776a337e16c06a6ec4dfbe87ea1c7cd1dc7095e13cffe836eeb8389'],
   ['tests/ship-reference.test.ts', '6b16d011c91cc0de08ae6cddfd675a79484cbb6038f744acb485732d62e26ce5'],
   ['tests/reaper-carapace.test.ts', '359ce0bbe5587e74fa4b763011aa4ad5465999fb6261031c2fcb419eef6fb766'],
@@ -71,8 +73,8 @@ const atlas = new Map([
   ['tests/destruction.test.ts', 'f848fb0c902e8d1ade6db1f313d70d0ef397c8e6fd25d43482746bf1d25c9d68'],
   ['tests/damage.test.ts', '8fe42b14473d124fa0bf102d4f435e42cf7c1b409803a44db2975a2e6955f8c6'],
   ['tests/custom.test.ts', '40d53b7e48a7854e429a4a44f9c0185fb665f300f56c1484383e5206bc8d71e9'],
-  ['tests/combat-engagement.test.ts', '094f977788d9425e233969598afc410990b85a5a05a026736525b5cb19adb821'],
-  ['tests/cerberus-expansion.test.ts', '86850b294dec2415559c765b6475b2cfdf2fbc47a3da731f251890cf77788004'],
+  ['tests/combat-engagement.test.ts', 'f771159ff8ff47b9c61300943c9e71f8f93e163ede58b421709ba347dbc9a863'],
+  ['tests/cerberus-expansion.test.ts', '2a0b2d63bd1db1c209c2302cc74b4347ce89dd66b9dde05c7183afee9d7f68a1'],
   ['src/timelines/rules.ts', 'bcd73bf2fc12d9c56211ddde8ba2ffb859b7c6a85bdf66cf4f2b1433eecd0974'],
   ['src/simulation/quickBattle.ts', 'd2d7f8cb17880ed58d0b09fee4963d0aae8fe85209d04f8290b9b34ce67c3876'],
   ['src/simulation/impactGeometry.ts', 'd64ab093e75b1a4a35b1bbf1b3da69b69839df130f682f4415efa8d84f9556fc'],
@@ -98,7 +100,7 @@ const atlas = new Map([
   ['src/rendering/ships/humanLine.ts', '148db16e0a7a60b9799a9de74a3692412e8c48fd1a03131efd35f0ad8ee45236'],
   ['src/rendering/ships/oculus.ts', '318802b4535a88ce4668692ca0d0c670387c9f6ce86b41fc09060c7018fcb60b'],
   ['src/rendering/ships/quarian.ts', '37fbdd46aff5254c2419b24aa8a865a97b370ea3a2cc77527130ebc98b8c45ed'],
-  ['src/rendering/ships/reaper.ts', '315c1939ec5133b01bacc0d1436578c8201d4be216711055c11daffcbfd4906e'],
+  ['src/rendering/ships/reaper.ts', '6438bf46d7adab252a68f91a0bc556e3d1673fdeab25c8b709b7a743da0b0065'],
   ['src/rendering/ships/reaperAuxiliary.ts', '015d088f057da3a0bbf247960050a69f45480725ba308cb22231fba9e40810a2'],
   ['src/rendering/ships/salarian.ts', 'dc011331250c6bef52be9f74effbe80b8a168b0534044d9de2b7679ac059959c'],
   ['src/rendering/ships/turian.ts', 'cbc1cb5cf2a1b0e0bea3a587323ef6753a9628dc59753c4a0d7a21a4dd75066b'],

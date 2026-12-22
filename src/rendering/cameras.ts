@@ -1,3 +1,4 @@
+import { LENSES, type Lens } from './optics';
 import type { FlightFrame } from './longShot';
 import * as THREE from 'three';
 import type { ShipRole } from '@/data/types';
@@ -246,8 +247,11 @@ export class CameraRig {
   /** While the camera stands still for a flyby: what is left of the knocks it has taken. */
   private standing = false;
   private readonly knocked = new THREE.Vector3();
-  /** Whether the directed two-ship shot now showing is taken over a shoulder (1) or side-on (0). */
+  private readonly ends = [new THREE.Vector3(), new THREE.Vector3()];
+  lens: Lens='wide';
+  private lensFov=50;
   private steepPair = false;
+  /** Whether the directed two-ship shot now showing is taken over a shoulder (1) or side-on (0). */
   private shotShoulder: number | undefined;
   /** The shot the cinematic camera last showed, to know a cut when it comes. */
   private lastShot: number | undefined;
@@ -404,6 +408,11 @@ export class CameraRig {
    */
   update(dt: number, opts: { subject?: CameraSubject; film?: FilmShot; cinematic?: CinematicFrame; projectile?: FlightFrame; gunnery?: { position: THREE.Vector3; aim: THREE.Vector3; signalLost?: boolean }; fleetCentre: THREE.Vector3 }): void {
     const cam = this.camera;
+    // Seat glass, authored film, tactical ranges and the gunner's optics are calibrated.
+    // Framed duels can zoom, but their frustum test always uses the tighter lens.
+    const movable = this.mode==='follow'||this.mode==='free'||this.mode==='cinematic'||this.mode==='chase';
+    this.lensFov = !movable || opts.film || opts.cinematic?.move?.staging ? 50 :
+      this.mode==='chase' ? Math.max(42,LENSES[this.lens]) : LENSES[this.lens];
     if (opts.film && opts.subject && opts.film.frame.view !== 'auto' && filmMode(opts.film.frame.view) === this.mode) {
       const shot = this.film;
       shot.compose(dt, cam.aspect, opts.subject, opts.film);
@@ -455,8 +464,9 @@ export class CameraRig {
         // so dragging looks at it from any side, above or below; the wheel scales the chase distance.
         const fighter = s.role === 'fighter';
         // The old three-unit standoff was nine times the length of a fighter.
-        const standoff = fighter ? Math.min(3, s.size * 2.3) : 3;
-        const dist = (s.size * followLengths(s.size) + standoff) * THREE.MathUtils.clamp(this.distance / 320, 0.35, 5);
+        const standoff = fighter ? Math.min(3, s.size * 2.3) : Math.min(s.size, 3 - 1.6 * capitalScale(s.size));
+        const dist = s.size * followLengths(s.size) + standoff;
+        const zoom = THREE.MathUtils.clamp(this.distance / 320, 0.35, 5);
         let off: THREE.Vector3;
         if (fighter) {
           const frame = fighterFrame(s, .12);
@@ -471,8 +481,16 @@ export class CameraRig {
           cam.up.copy(UP);
         }
         this.desiredPos.copy(s.position).addScaledVector(off.normalize(), dist);
-        const lead = this.flagshipId && this.flagshipId === s.id ? .06 : .6;
+        // Lead the action when looking down the spine. From abeam, that same
+        // offset put the stern off screen even with the old wide lens.
+        const aft = Math.max(0, -off.dot(s.heading));
+        const lead = this.flagshipId === s.id ? .06 : .055 + .31 * aft ** 6;
         this.desiredLook.copy(s.position).addScaledVector(s.heading, s.size * lead);
+        this.ends[0].copy(s.position).addScaledVector(s.heading, -.51 * s.size);
+        this.ends[1].copy(s.position).addScaledVector(s.heading, .51 * s.size);
+        keepInPicture(this.desiredPos, this.desiredLook, this.ends, this.lensFov, cam.aspect, .86);
+        // Fit at the reset distance only. Wheel zoom can still inspect a turret.
+        this.desiredPos.lerp(s.position, 1 - zoom);
         return this.apply(dt, false, s);
       }
       case 'cockpit': {
@@ -682,7 +700,7 @@ export class CameraRig {
         const move = this.steepPair && c.move.kind !== 'arc' ? { ...c.move, kind:'arc' as const } : c.move;
         travel(this.desiredPos, this.desiredLook, move, c.age, foreground ? this.foreground : this.desiredLook);
         if (to && !c.group && !c.move.staging)
-          keepInPicture(this.desiredPos, this.desiredLook, [from.position,to.position], cam.fov, cam.aspect);
+          keepInPicture(this.desiredPos, this.desiredLook, [from.position,to.position], Math.min(this.lensFov,cam.fov), cam.aspect);
         return this.apply(dt, false, { id: `shot-${c.shot ?? 0}`, position: pivot, velocity: from.velocity, heading: from.heading, size: from.size }, cut);
       }
       case 'free': {
@@ -770,7 +788,7 @@ export class CameraRig {
     // the target reaches an exact 2x scale without moving the mounted camera.
     // A seat keeps its wider lens: every mode was eased to 50 degrees here, so the cockpit's 66 lasted a third of a
     // second after the cut.
-    const targetTangent = Math.tan(THREE.MathUtils.degToRad((this.mode === 'cockpit' ? COCKPIT_FOV : 50) / 2)) /
+    const targetTangent = Math.tan(THREE.MathUtils.degToRad((this.mode === 'cockpit' ? COCKPIT_FOV : this.lensFov) / 2)) /
       (this.mode === 'gunnery' && this.gunneryZoomed ? 2 : 1);
     const tangent = THREE.MathUtils.lerp(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)),
       targetTangent, 1 - Math.exp(-Math.max(0, dt) * 12));

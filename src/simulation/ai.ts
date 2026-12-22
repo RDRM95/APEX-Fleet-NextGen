@@ -728,6 +728,7 @@ export function closingSprint(ship: ShipState, gap: number, range: number): numb
 const lineKind = (s: ShipState): 0 | 1 | 2 =>
   s.role === 'dreadnought' || s.role === 'reaper_capital' ? 0 : s.role === 'cruiser' || s.role === 'reaper_destroyer' ? 1 : 2;
 const fullLines = new WeakMap<FleetState, (Vec3 | undefined)[]>();
+const isolatedWings = new WeakSet<FleetState>();
 
 /**
  * How far the middle of the places of the hulls still in a fleet's line has moved from the middle of the places of
@@ -801,8 +802,13 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
   // from the middle of all of them: a fleet reduced to a few hulls on one wing has its line a long way from the
   // anchor. Such a fleet used to judge its distance to the enemy, and steer, from the anchor: its survivors,
   // already in range, were marched sideways after a target that was manoeuvring round them, for minutes.
-  const line = add(fleet.anchor, slotToWorld(v3(), fleet.heading, lineShift(ctx, fleet, core)));
+  const shift = lineShift(ctx, fleet, core);
+  const line = add(fleet.anchor, slotToWorld(v3(), fleet.heading, shift));
   const range = fleet.engagementRange ?? fleetEngagementRange(mine);
+  // Only the last section stranded on a wide flank. A pair that deployed
+  // together has no shift, even when both slots are far from the anchor.
+  if (mine.length <= 2 && broad && Math.abs(shift.x) > range * .55) isolatedWings.add(fleet);
+  else isolatedWings.delete(fleet);
   const preferredFactor = core.reduce((sum, s) => { const r = shipEngagementRange(s); return sum + engagementBand(s, r).preferred / r; }, 0) / core.length;
   // Protect the dreadnought gun line even under Advance/Intercept. Those orders
   // close the formation, not the physical hulls into torpedo range.
@@ -874,6 +880,17 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
         // goes on as before, straight at its enemy.
         const altitude = altitudeLane(ctx, fleet);
         if (altitude.lane !== 0) desired.y = altitude.base + altitude.lane * range * ALTITUDE_LANE_STEP;
+      } else if (o.order === 'attack' && fleet.engagementMode === 'hold' && dist < desiredRange) {
+        // Closing range can be reached before adjacent fleets have separated
+        // vertically. Finish the climb without advancing or wheeling the line.
+        // Only use the height left inside the preferred engagement sphere.
+        const { lane, base } = altitudeLane(ctx, fleet);
+        const climb = base + lane * range * ALTITUDE_LANE_STEP - fleet.anchor.y;
+        if (lane * climb > 0) {
+          const extent = Math.sqrt(Math.max(0, desiredRange * desiredRange - delta.x * delta.x - delta.z * delta.z));
+          const rise = Math.max(delta.y - extent, Math.min(delta.y + extent, climb));
+          desired = v3(fleet.anchor.x, fleet.anchor.y + rise, fleet.anchor.z);
+        }
       }
     }
   } else if (o.order === 'defend_position') {
@@ -984,8 +1001,20 @@ function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
     // Geth translate their line as one instead of fanning out on independent
     // attack bearings. The formation itself still sets elevation and spacing.
     if (fleet.spec.faction !== 'geth') {
-      for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list))
-        byShip.get(id)!.bearing = bearing;
+      for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) {
+        const station = byShip.get(id)!;
+        const hull = ctx.getShip(id);
+        if (hull) {
+          // Preserve separate altitude bands through contact. A ship already
+          // a full length above its line can clear the middle by going over
+          // rather than cutting through the lower squadron (and conversely).
+          // Within one rank the alternating bearings still spread the line.
+          const height = hull.slot.y - station.reference.y;
+          if (Math.abs(height) > Math.max(hull.lengthKm, 2.5 * S))
+            bearing.up = Math.abs(bearing.up) * Math.sign(height);
+        }
+        station.bearing = bearing;
+      }
     }
     cached = { formation: fleet.orders.formation, spacing: fleet.orders.spacing, shipCount: ctx.ships.length, byShip };
     roleStations.set(fleet, cached);
@@ -1350,7 +1379,14 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // solution in an uncontested standoff. A hold, recall, withdrawal, guard
   // or helm order has already taken precedence above.
   const threatened = ctx.time - Math.max(ship.lastHitAt,target.lastHitAt) < 22;
-  if (station && threatened && dist < range && ship.role !== 'fighter' &&
+  // A depleted wing already in range can hold its spaced slots. Repeated
+  // crossing legs around the lost centre kept its last capitals circling.
+  // Resume the usual approach as soon as either firing solution fails.
+  if (ship.role === 'dreadnought' && !ship.forcedTargetId && fleet.engagementMode === 'hold' &&
+      dist <= band.max && isolatedWings.has(fleet) && distance(slotPos, target.pos) <= band.max) {
+    ship.engagementMode = 'hold';
+    position = slotPos;
+  } else if (station && threatened && dist < range && ship.role !== 'fighter' &&
       (ship.role !== 'frigate' || !onStation || ship.faction === 'geth') &&
       !(noRetreat && harvestAuxiliary(ship))) {
     const travel = station.travel ??= newTraversal(ship,ctx.time);

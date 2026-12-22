@@ -304,22 +304,29 @@ export class SystemBattle {
     // Those there at the start stand about the place's centre, the two sides either side of it. A fleet that
     // arrives comes in on the bearing it came from, well out, and heads for the centre.
     const starting = this.time === 0 || inPlace;
-    let x: number, z: number;
+    let x: number, z: number, y: number;
     if (starting) {
       const row = this.fleetsAt(site).filter((f) => f.spec.side === fleet.spec.side).length;
       x = (row % 2 ? 1 : -1) * Math.ceil(row / 2) * 16;
+      // Keep the first station on the reference plane. Separate the wings
+      // into high and low watches without tilting the player's map.
+      y = row === 0 ? 0 : (row % 2 ? 1 : -1) * (4 + 2 * (Math.floor((row - 1) / 2) % 3));
       z = (fleet.spec.side === this.config.perspectiveSide ? -1 : 1) * (STATION_RANGE + Math.floor(row / 2) * 6);
     } else {
       const here = sitePosition(site, this.config.year), there = from ? sitePosition(from, this.config.year) : { x: here.x, z: here.z + 1 };
       const bearing = Math.atan2(there.x - here.x, there.z - here.z) + (n % 5 - 2) * 0.16;
-      x = Math.sin(bearing) * ARRIVAL_RANGE;
-      z = Math.cos(bearing) * ARRIVAL_RANGE;
+      // Incoming task forces cross the orbital plane on different inclinations.
+      // Conserve the approach range and aim for the local origin in all axes.
+      y = (n % 2 ? -1 : 1) * (.07 + .035 * (n % 3)) * ARRIVAL_RANGE;
+      const planar = Math.sqrt(ARRIVAL_RANGE ** 2 - y ** 2);
+      x = Math.sin(bearing) * planar;
+      z = Math.cos(bearing) * planar;
     }
-    const length = Math.hypot(x, z) || 1;
+    const length = Math.hypot(x, y, z) || 1;
     const simFleetId = `${fleet.spec.id}@${fleet.arrivals}`;
     const spec: FleetSpec = {
       id: simFleetId, name: fleet.spec.name, faction: fleet.spec.faction, side: fleet.spec.side, ships: [], formation: fleet.spec.formation,
-      position: { x, y: 0, z }, heading: starting ? { x: 0, y: 0, z: z < 0 ? 1 : -1 } : { x: -x / length, y: 0, z: -z / length },
+      position: { x, y, z }, heading: starting ? { x: 0, y: 0, z: z < 0 ? 1 : -1 } : { x: -x / length, y: -y / length, z: -z / length },
       playerControlled: fleet.spec.playerControlled, techOverride: fleet.spec.techOverride,
       ...(fleet.spec.oculus !== undefined ? { oculus: fleet.spec.oculus } : {}),
     };

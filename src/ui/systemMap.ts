@@ -63,7 +63,27 @@ export function scaleBar(kmPerPx: number, width: number): { km: number; px: numb
 
 const SIDE = { ours: '#58b8ff', theirs: '#ff6a4a' };
 
+interface Box { x: number; y: number; w: number; h: number }
+
+/** A fixed, transparent sky tile over the map's CSS backdrop. No simulation random draws. */
+function stars(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 768;
+  const sky = tile.getContext('2d')!;
+  let seed = 2186;
+  const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  for (let i = 0; i < 410; i++) {
+    sky.fillStyle = random() < 0.8 ? '#b3d6ff' : '#ffe2c2';
+    sky.globalAlpha = .1 + random() * .49;
+    const size = .7 + random() ** 5;
+    sky.fillRect(random()*768, random()*768, size, size);
+  }
+  return ctx.createPattern(tile, 'repeat');
+}
+
 export class SystemMap {
+  private sky?: CanvasPattern | null;
+  private readonly labels: (Box & { id: string })[] = [];
   readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly panel: HTMLElement;
@@ -208,7 +228,11 @@ export class SystemMap {
     this.panelAt = -1;
   }
 
-  private siteAt(clientX: number, clientY: number): string | undefined { return this.siteNear(clientX, clientY, 18); }
+  private siteAt(clientX: number, clientY: number): string | undefined {
+    const r = this.canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    return this.labels.find(b => x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h)?.id
+      ?? this.siteNear(clientX, clientY, 18);
+  }
 
   /** Where a place is on the screen now (client pixels), for a pointer to be put on it. */
   screenOf(site: string): { x: number; y: number } {
@@ -396,11 +420,22 @@ export class SystemMap {
     if (!ctx) return;
     const W = r.width, H = r.height, view = this.view, sys = this.system, year = sys.config.year;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#04070c';
-    ctx.fillRect(0, 0, W, H);
+    ctx.clearRect(0, 0, W, H);
+    if (this.sky === undefined) this.sky = stars(ctx);
+    if (this.sky) { ctx.fillStyle = this.sky; ctx.fillRect(0, 0, W, H); }
     const at = (p: Flat) => toScreen(view, p, W, H);
     ctx.lineWidth = 1;
-    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    const font = Math.max(11, Math.min(15, Math.round(W / 95)));
+    ctx.font = font + 'px ui-monospace, Menlo, Consolas, monospace';
+    const sun = at({x:0,z:0});
+    const notes: {name:string;x:number;y:number;colour:string}[] = [];
+    this.labels.length = 0;
+    const occupied: Box[] = SOL_SITES.map(site => {
+      const p = at(siteOnMap(site.id, year));
+      return {x:p.x-11,y:p.y-11,w:22,h:22};
+    });
+    const available = (x:number, y:number, w:number, h:number) => x >= 5 && x+w <= W-5 && y >= 35 && y+h <= H-32
+      && !occupied.some(b => x < b.x+b.w+3 && x+w+3 > b.x && y < b.y+b.h+3 && y+h+3 > b.y);
     ctx.textBaseline = 'middle';
     // Orbits, each about the body it goes round, and the bodies at their true sizes (never under a dot).
     for (const b of SOL_BODIES) {
@@ -411,11 +446,30 @@ export class SystemMap {
       }
       const size = Math.max(b.id === 'sun' ? 4 : 2.2, b.radiusKm / view.kmPerPx);
       if (p.x < -size || p.y < -size || p.x > W + size || p.y > H + size) continue;
-      ctx.fillStyle = b.colour;
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(size, 60_000), 0, Math.PI * 2); ctx.fill();
+      const star = b.id === 'sun';
+      if (size > 3 || star) {
+        const r = size + Math.min(star ? 75 : 28, size * (star ? 10 : .4));
+        const glow = ctx.createRadialGradient(p.x,p.y,size,p.x,p.y,r);
+        glow.addColorStop(0,b.colour+'65'); glow.addColorStop(1,b.colour+'00');
+        ctx.fillStyle = glow; ctx.fillRect(p.x-r,p.y-r,2*r,2*r);
+        const angle = Math.atan2(sun.y-p.y,sun.x-p.x);
+        const offset = star ? 0 : .72 * size;
+        const shade = ctx.createRadialGradient(p.x+offset*Math.cos(angle),p.y+offset*Math.sin(angle),0,
+          p.x,p.y,size);
+        shade.addColorStop(0,star ? '#fffbed' : b.colour);
+        shade.addColorStop(.62,star ? '#ffe7a4' : b.colour);
+        shade.addColorStop(.85,star ? '#ffd885' : '#182942');
+        shade.addColorStop(1,star ? '#ffac48' : '#070e1b');
+        ctx.fillStyle = shade;
+      } else ctx.fillStyle = b.colour;
+      ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, Math.PI * 2); ctx.fill();
+      if (size > 3 && !star) { ctx.strokeStyle=b.colour+'7f';ctx.stroke(); }
       // A body that is not a place is named once its orbit is big enough on the screen to tell it from its neighbours.
       const isSite = SOL_SITES.some((s) => s.body === b.id);
-      if (!isSite && (b.id === 'sun' || b.orbitKm / view.kmPerPx > 40)) { ctx.fillStyle = 'rgba(190,205,225,0.6)'; ctx.fillText(b.name, p.x + size + 5, p.y); }
+      // Keep fleet readouts off the Sun and other small bodies, but allow
+      // labels over a planet whose disc fills the viewport at close zoom.
+      if (!isSite && size < W/6) occupied.push({x:p.x-size,y:p.y-size,w:2*size,h:2*size});
+      if (!isSite && (b.id === 'sun' || b.orbitKm / view.kmPerPx > 40)) notes.push({name:b.name, x:p.x+size+6, y:p.y, colour:'#9eafc5'});
     }
     // Crossings: a line from where the fleet left to where it is going, and the fleet as far along it as it has got.
     for (const f of sys.fleets.values()) {
@@ -429,33 +483,24 @@ export class SystemMap {
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
       ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y + 4); ctx.lineTo(x - 5, y + 4); ctx.closePath(); ctx.fill();
-      ctx.fillText(`${f.spec.name} ${Math.max(0, w.arriveAt - sys.time).toFixed(0)} s`, x + 9, y);
+      notes.unshift({name:`${f.spec.name} ${Math.max(0, w.arriveAt - sys.time).toFixed(0)} s`, x:x+9, y, colour});
     }
-    // The places: a ring, a name, and what each side has there. Names that would sit on one another step down.
-    const placed: { x: number; y: number }[] = [];
+    // The places: a ring, a name, and what each side has there. Names step around other sites.
     const here = this.actions.currentSite();
     for (const site of SOL_SITES) {
       const p = at(siteOnMap(site.id, year));
       if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
-      const ours = sys.holds(sys.config.perspectiveSide, site.id), theirs = sys.holds(sys.config.perspectiveSide === 'A' ? 'B' : 'A', site.id);
+      const sim = sys.simAt(site.id);
+      let mine = 0, other = 0;
+      if (sim) for (const s of sim.ships) if (s.alive && !s.escaped && s.role !== 'fighter') {
+        if (s.side === sys.config.perspectiveSide) mine++; else other++;
+      }
+      const ours = mine > 0, theirs = other > 0;
       ctx.strokeStyle = ours && theirs ? '#ffd24a' : theirs ? SIDE.theirs : ours ? SIDE.ours : 'rgba(170,185,205,0.7)';
       ctx.lineWidth = site.id === here ? 2.5 : 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.stroke();
       if (ours && theirs) { ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(performance.now() / 300)); ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
       ctx.lineWidth = 1;
-      let ly = p.y - 16;
-      while (placed.some((q) => Math.abs(q.x - p.x) < 110 && Math.abs(q.y - ly) < 26)) ly += 26;
-      placed.push({ x: p.x, y: ly });
-      if (Math.abs(ly - (p.y - 16)) > 1) { ctx.strokeStyle = 'rgba(170,185,205,0.35)'; ctx.beginPath(); ctx.moveTo(p.x + 9, p.y); ctx.lineTo(p.x + 14, ly); ctx.stroke(); }
-      ctx.fillStyle = '#dbe6f4';
-      ctx.fillText(site.name.toUpperCase(), p.x + 14, ly);
-      // Close in on a place that has a battle: the wheel's next turns go down into it.
-      if (view.kmPerPx < MAP_SCALE.min * 8 && sys.simAt(site.id)) { ctx.fillStyle = 'rgba(219,230,244,0.55)'; ctx.fillText(site.id === here ? 'WHEEL IN: BACK DOWN TO THE BATTLE' : 'WHEEL IN: GO DOWN TO THE BATTLE', p.x + 14, ly + 26); }
-      const count = (side: 'A' | 'B'): number => { const sim = sys.simAt(site.id); return sim ? sim.ships.filter((s) => s.side === side && s.alive && !s.escaped && s.role !== 'fighter').length : 0; };
-      const mine = count(sys.config.perspectiveSide), other = count(sys.config.perspectiveSide === 'A' ? 'B' : 'A');
-      let tx = p.x + 14;
-      if (mine) { ctx.fillStyle = SIDE.ours; ctx.fillText(`■ ${mine}`, tx, ly + 12); tx += ctx.measureText(`■ ${mine}`).width + 10; }
-      if (other) { ctx.fillStyle = SIDE.theirs; ctx.fillText(`■ ${other}`, tx, ly + 12); }
       // A fleet spinning up: a ring closing on the place.
       for (const f of sys.fleetsAt(site.id)) {
         const w = f.where;
@@ -463,6 +508,38 @@ export class SystemMap {
         const left = Math.max(0, w.leaveAt - sys.time) / 8;
         ctx.strokeStyle = f.spec.side === sys.config.perspectiveSide ? SIDE.ours : SIDE.theirs;
         ctx.beginPath(); ctx.arc(p.x, p.y, 12 + 14 * left, 0, Math.PI * 2); ctx.stroke();
+      }
+      // Reserve the whole readout, including both force counts and dive prompt.
+      const hint = view.kmPerPx < MAP_SCALE.min * 8 && sim ? 'WHEEL IN · ENTER BATTLE' : '';
+      const name = site.name.toUpperCase(), counts = [mine,other].filter(Boolean).map(n => '■ '+n).join('  ');
+      const w = Math.ceil(Math.max(...[name,counts,hint].map(t => ctx.measureText(t).width))) + 14;
+      const line = font+3, h = line * (1 + Number(!!counts) + Number(!!hint)) + 7;
+      for (let i = 0; i < 24; i++) {
+        const step = Math.floor(i/2);
+        const x = Math.round(i%2 ? p.x-18-w : p.x+18);
+        const y = Math.round(Math.max(35, Math.min(H-33-h, p.y - h/2 + Math.ceil(step/2)*(step%2 ? 1 : -1)*(h+6))));
+        if (!available(x,y,w,h)) continue;
+        const box = { id:site.id,x,y,w,h };
+        occupied.push(box); this.labels.push(box);
+        ctx.strokeStyle = '#91b8d580';ctx.beginPath();ctx.moveTo(p.x+(i%2 ? -9 : 9),p.y);
+        ctx.lineTo(i%2 ? x+w : x,y+h/2);ctx.stroke();
+        ctx.fillStyle = site.id === here ? '#102b46f0' : '#081626ee'; ctx.fillRect(x,y,w,h);
+        ctx.fillStyle = '#e4f2ff';ctx.fillText(name,x+7,y+4+line*.5);
+        let tx=x+7;
+        if (mine) { ctx.fillStyle=SIDE.ours;ctx.fillText('■ '+mine,tx,y+4+line*1.5);tx+=ctx.measureText('■ '+mine+'  ').width; }
+        if (other) { ctx.fillStyle=SIDE.theirs;ctx.fillText('■ '+other,tx,y+4+line*1.5); }
+        if (hint) { ctx.fillStyle='#a4c8ea';ctx.fillText(hint,x+7,y+h-3-line*.5); }
+        break;
+      }
+    }
+    // Active sites first, moving fleets next, then incidental bodies if room remains.
+    for (const note of notes) {
+      const w=ctx.measureText(note.name).width, h=font+4;
+      for (const x of [note.x,note.x-w-18]) {
+        const y=note.y-h/2;
+        if (!available(x,y,w,h)) continue;
+        occupied.push({x,y,w,h});
+        ctx.fillStyle=note.colour;ctx.fillText(note.name,x,note.y);break;
       }
     }
     // The scale, as a bar of a round length.

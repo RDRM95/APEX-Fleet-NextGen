@@ -1,3 +1,4 @@
+import type { FilmFinish } from './optics';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -127,7 +128,7 @@ export interface BloomPipeline {
   dispose(): void;
 }
 
-export function createBloomPipeline(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, config: BloomConfig): BloomPipeline {
+export function createBloomPipeline(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, config: BloomConfig, finish?: FilmFinish): BloomPipeline {
   const composer = new EffectComposer(renderer);
   composer.renderTarget1.samples = config.samples;
   composer.renderTarget2.samples = config.samples;
@@ -147,6 +148,7 @@ export function createBloomPipeline(renderer: THREE.WebGLRenderer, scene: THREE.
   highPass.fragmentShader = EMITTER_HIGH_PASS;
   highPass.needsUpdate = true;
   const outputPass = new OutputPass();
+  finish?.attach(outputPass);
   // The overlay. It cannot be drawn into the scene's own target after the scene: that target is multisampled, and
   // once it has been resolved for the next pass its samples may be thrown away, so a second scene drawn into it
   // may find nothing under it. It has its own target, and one full-screen pass lays it over the resolved scene.

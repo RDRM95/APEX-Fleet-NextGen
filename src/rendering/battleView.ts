@@ -1,3 +1,4 @@
+import { FilmFinish, lensOf, type Grade, type Lens } from './optics';
 import { LongShot } from './longShot';
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
@@ -97,6 +98,9 @@ export interface ShipVisual {
 }
 
 export interface GraphicsSettings {
+  lens?: Lens;
+  grade?: Grade;
+  gradeStrength?: number;
   /** `ultra` is for a strong discrete GPU: detail three times further out, native pixel density, 8x antialiasing. */
   quality: 'low' | 'medium' | 'high' | 'ultra';
   showEngineGlow: boolean;
@@ -327,6 +331,7 @@ export class BattleView {
   onBreakup?: (role: string, position: THREE.Vector3) => void;
   /** Post-processing chain when bloom is on; the scene renders straight to the canvas otherwise. */
   private bloom?: BloomPipeline;
+  private readonly finish = new FilmFinish();
   lodCounts = { full: 0, reduced: 0, point: 0 };
   /** The bridge the cockpit camera stands on: made the first time it is wanted. */
   private interior?: InteriorView;
@@ -349,6 +354,7 @@ export class BattleView {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = TONE_EXPOSURE;
     this.rig = new CameraRig(canvas.clientWidth / Math.max(1, canvas.clientHeight));
+    this.rig.lens=lensOf(settings.lens);
     // Image-based lighting so metallic hull plating reads as metal rather than
     // black: a neutral PMREM environment at low intensity.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -388,7 +394,7 @@ export class BattleView {
     this.farPoints.name = 'far-points';
     this.scene.add(this.farPoints);
     if (bloom) {
-      this.bloom = createBloomPipeline(this.renderer, this.scene, this.rig.camera, bloom);
+      this.bloom = createBloomPipeline(this.renderer, this.scene, this.rig.camera, bloom, this.finish);
       this.effects.setHdrScene(bloom.beamBoost);
     }
     this.effects.onDetonation = (moment) => this.detonationSeen(moment);
@@ -453,7 +459,10 @@ export class BattleView {
     for (const ship of sim.ships) if (ship.side === sim.config.perspectiveSide && ship.role !== 'fighter' && ship.alive && !ship.escaped) {
       deploymentRadius = Math.max(deploymentRadius, this.tmpA.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM).distanceTo(centre) + ship.lengthKm * KM * 0.6);
     }
-    this.rig.distance = Math.max(320, deploymentRadius * 2.6);
+    // Fit the actual patrol. The old 320-unit floor left 9 ships in
+    // the middle fifth of the screen. Preserve the wide legacy lens.
+    const floor = this.rig.lens==='wide'?320:this.rig.lens==='close'?52:88;
+    this.rig.distance = Math.max(floor, deploymentRadius * 2.6);
     this.rig.yaw = Math.PI + 0.6;
     this.rig.pitch = 0.42;
   }
@@ -2027,6 +2036,7 @@ export class BattleView {
   }
 
   render(): void {
+    this.finish.set(this.settings.grade,this.settings.gradeStrength);
     if (this.bloom) {
       this.bloom.render();
       this.drawCalls = this.bloom.sceneDrawCalls();
@@ -2044,9 +2054,11 @@ export class BattleView {
       this.renderer.render(this.interior.scene, this.interior.camera);
       this.renderer.autoClear = auto;
     }
+    this.finish.overlay(this.renderer);
   }
 
   dispose(): void {
+    this.finish.dispose();
     this.bloom?.dispose();
     this.interior?.dispose();
     this.arrivals?.dispose();

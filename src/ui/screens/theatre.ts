@@ -14,6 +14,9 @@ export interface TheatreHost {
   readonly speedIndex: number;
   readonly cameraMode: CameraMode;
   readonly tacticalVisible?: boolean;
+  readonly cameraLook?: string;
+  readonly cameraLens?: string;
+  cycleOptics?(changeLens:boolean):void;
   toggleOverlay?(): void;
   togglePause(): void;
   setSpeed(index: number): void;
@@ -48,6 +51,8 @@ export class Theatre {
   private readonly cameras: HTMLButtonElement[];
   private stamp = -1;
   private idle = false;
+  private readonly look = el('button',{class:'btn small','data-theatre':'look',title:'Image treatment (,)',onclick:()=>this.host.cycleOptics?.(false)});
+  private readonly lens = el('button',{class:'btn small','data-theatre':'lens',title:'Exterior lens (.)',onclick:()=>this.host.cycleOptics?.(true)});
   private readonly record = el('button',{class:'btn small','data-theatre':'record',title:'Record clean video or finish and save (Shift + I)',onclick:()=>this.host.studio?.toggleRecording()}, 'Record');
   private readonly tactical = el('button', { class: 'btn small', 'data-theatre': 'tactical',
     title: 'Tactical overlay (O) · only for this theatre session', onclick: () => this.host.toggleOverlay?.() }, 'Tactical · O');
@@ -75,7 +80,7 @@ export class Theatre {
       el('span', { class: 'theatre-gap' }),
       ...this.cameras,
       el('span', { class: 'theatre-gap' }),
-      this.tactical, this.barsButton,
+      this.tactical, this.barsButton, host.cycleOptics && this.look, host.cycleOptics && this.lens,
       host.studio && el('button',{class:'btn small','data-theatre':'studio',title:'Edit shots (I)',onclick:()=>host.studio?.open()},'Studio'),
       host.studio?.supported && this.record,
       el('button', { class: 'btn small', 'data-theatre': 'leave', title: 'Leave theatre mode (T or Esc)', onclick: () => host.leaveTheatre() }, 'Leave'),
@@ -142,6 +147,8 @@ export class Theatre {
   refresh(): void {
     if (!this.active) return;
     this.root.classList.toggle('bars', this.bars);
+    this.look.textContent=this.host.cameraLook??'Clean';
+    this.lens.textContent=this.host.cameraLens??'wide';
     this.tactical.classList.toggle('active', !!this.host.tacticalVisible);
     this.tactical.setAttribute('aria-pressed', String(!!this.host.tacticalVisible));
     this.barsButton.classList.toggle('active', this.bars);

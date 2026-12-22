@@ -23,13 +23,16 @@ export function renderArrival(app: App) {
   ]);
   let t=-20, burn:number|null=null, running=false, started=false, finished=false, last=0, prior=t;
   let scene: ReturnType<typeof createArrivalSequence>;
-  try { scene=createArrivalSequence(host); }
+  try { scene=createArrivalSequence(host,app.prefs.graphics.quality==='low'); }
   catch {
     controls.replaceChildren(el('h1',{},'Orbital display unavailable'),el('p',{},'WebGL could not initialise. Close other 3D tabs or check browser hardware acceleration.'),el('button',{onclick:back},'Return to war record'));
     return root;
   }
   function advance(now:number) {
-    if(running && !document.hidden) t+=Math.min(.25,Math.max(0,(now-last)/1000));
+    // A click can arrive after the next frame's RAF timestamp was sampled.
+    // Never count that interval twice when starting or resuming the clock.
+    if(now<=last)return;
+    if(running && !document.hidden) t+=Math.min(.5,(now-last)/1000);
     last=now;
   }
   pause.onclick=()=>{
@@ -38,9 +41,9 @@ export function renderArrival(app: App) {
   };
   launch.onclick=()=>{
     advance(performance.now());
-    if(!started) { started=running=true;pause.disabled=false;app.playUi('ui_confirm'); }
+    if(!started) { started=running=true;pause.disabled=false;launch.textContent='Commit burn';app.playUi('ui_confirm'); }
     else if(running && burn===null && t<=LAST_COMMAND) {
-      burn=t;launch.disabled=true;app.playUi('ma_large');
+      burn=t;launch.disabled=true;launch.textContent='Burn committed';app.playUi('ma_large');
       hint.textContent='Course locked. Asteroid on final approach.';
     }
   };
@@ -54,7 +57,7 @@ export function renderArrival(app: App) {
     if(prior<0 && t>=0 && elapsed===null)app.playUi('reaper_beam');
     if(state.impact!==null&&prior<state.impact&&elapsed!==null)app.playUi('nuclear_external');
     if(burn===null && t<0 && t>-6 && Math.floor(prior)!==Math.floor(t))app.playUi('ui_click');
-    if(prior!==t||t===-20)scene.update(state);
+    scene.update(state);
     prior=t;
     if(!finished) {
       phase.textContent=elapsed!==null?'Relay detonation':t<0?'First FTL exit':t<WAVE_CLEAR?'Vanguard emerging':t<=FIRST_TRANSIT?'Wave in realspace':'Relay passage';
@@ -75,7 +78,7 @@ export function renderArrival(app: App) {
           el('button',{class:'aw-start',onclick:()=>app.show('apex_war','kharshan')},'The Khar’shan Line  ›'));
       }
     }
-    if(finished && (elapsed??t-3.5)>=5) { running=false;scene.dispose();return; }
+    if(finished && (elapsed??t-FIRST_TRANSIT)>=5) { running=false;scene.dispose(true);return; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

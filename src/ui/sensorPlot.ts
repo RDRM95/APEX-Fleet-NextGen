@@ -6,6 +6,8 @@ import { CONTACT_MARKS, SIDE_COLOURS, contactKind, frameContacts, formatRange, l
   moveDestination, moveReadout, projectInto, ringLadder, summariseField, traceMark, type MoveDisc, type Point3 } from './sensors';
 
 interface Tag { x: number; y: number; w: number; id: string; at: Point3 }
+const MARK_LIMIT = 1800;
+interface Mark { x:number; y:number; wx:number; wy:number; wz:number; key:number; kind:ReturnType<typeof contactKind> }
 interface Drag { pointer: number; y: number; orders: string[]; disc: MoveDisc }
 const screen = () => ({ x: 0, y: 0, depth: 0 });
 const units = 10;
@@ -19,6 +21,8 @@ export class SensorPlot {
   readonly tags: Tag[] = [];
   private saved?: { mode: CameraMode; distance: number; pitch: number; yaw: number; at: Point3 };
   private centre: Point3 = { x: 0, y: 0, z: 0 };
+  // Reuse slots across frames. Each side can borrow any unused share of the plot.
+  private readonly contacts: Mark[][] = [[], []];
   private occupied = new Set<number>();
   private fit = 1;
   private drag?: Drag;
@@ -58,7 +62,7 @@ export class SensorPlot {
     this.centre = field.centre;
     const pose = frameContacts(field.points.map(p => ({x:p.x*units, y:p.y*units, z:p.z*units, r:p.r*units})),
       { yaw:r.yaw, pitch:.84, fovY:50*rad, aspect:r.camera.aspect, planeY:field.centre.y*units,
-        safe:{left:.1, right:.23, top:.19, bottom:.15}, minDistance:120 });
+        safe:{left:.235, right:.255, top:.235, bottom:.13}, minDistance:120 });
     r.pitch = .84; r.distance = this.fit = pose.distance; r.focus.copy(pose.focus);
     this.fitted = true;
   }
@@ -133,7 +137,11 @@ export class SensorPlot {
     ctx.save(); ctx.setTransform(this.overlay.width/w,0,0,this.overlay.height/h,0,0);
     ctx.clearRect(0,0,w,h);
     ctx.fillStyle='rgba(3,12,24,.70)';ctx.fillRect(0,0,w,h);
-    ctx.font='11px "IBM Plex Mono", monospace';ctx.textBaseline='middle';
+    ctx.font='11px "IBM Plex Mono", monospace';ctx.textBaseline='middle';ctx.textAlign='left';
+    const panels=this.ctrl.hudLevel==='full' && this.ctrl.hud.root.classList.contains('panels-open') && w>=900;
+    const left=panels ? Math.max(235,.21*w) : 10, right=w-(panels ? Math.max(300,.24*w) : 10);
+    const top=this.ctrl.hudLevel==='none' ? 24 : Math.max(100,.20*h);
+    let lastRange=-Infinity;
     const pixels=h*units/(2*Math.tan(cam.fov*rad/2)*view.rig.distance);
     const {major}=ringLadder(pixels*BATTLESPACE_SCALE,90);
     const ring=(p:Point3,r:number,colour:string)=>{
@@ -149,43 +157,62 @@ export class SensorPlot {
     for(let i=1;i<=7;i++) {
       const r=i*major*BATTLESPACE_SCALE;
       ring(plane,r,'rgba(110,203,255,.22)');
-      if(project(plane.x+r,plane.y,plane.z,a)){
-        ctx.fillStyle='#93b3c8';ctx.fillText(formatRange(major*i),a.x+5,a.y);
+      // Label the visible arc, even if its +X intersection sits behind the orders panel.
+      for(let j=0;j<16;j++){
+        const angle=Math.PI*j/8;
+        if(!project(plane.x+r*Math.cos(angle),plane.y,plane.z+r*Math.sin(angle),a)
+          || a.x<left || a.x>right-70 || a.y<top || a.y>h-50 || Math.abs(a.y-lastRange)<16)continue;
+        ctx.fillStyle='#93b3c8';ctx.fillText(formatRange(major*i),a.x+5,a.y);lastRange=a.y;break;
       }
     }
     this.occupied.clear();this.tags.length=this.marks=0;
     const size=Math.max(dense?13:6, Math.sqrt(w*h/3400));
     const groups=new Map<string,{strength:number;total:number;chosen:boolean}>();
-    let stalks=0;
+    const counts=[0,0];
     const fleets=summariseFleetLabels(sim.ships,view.alpha,(s,p)=>{
       let g=groups.get(s.fleetId);
       if(!g)groups.set(s.fleetId,g={strength:0,total:0,chosen:false});
       g.strength+=s.hull+s.barriers;g.total+=s.maxHull+s.maxBarriers;
       if(view.selectedIds.has(s.id))g.chosen=true;
-      if(this.marks>=1800 || !project(p.x,p.y,p.z,a) || a.x<0 || a.x>w || a.y<0 || a.y>h) return;
-      const cell=(a.x/size|0)+(a.y/size|0)*65536;
-      if(this.occupied.has(cell))return;
-      this.occupied.add(cell); this.marks++;
-      const kind=contactKind(s), colour=s.side===config.perspectiveSide?SIDE_COLOURS.friendly:SIDE_COLOURS.hostile;
-      if((kind==='capital'||kind==='carrier') && stalks<60 && project(p.x,plane.y,p.z,b) && Math.abs(b.y-a.y)>4){
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=colour+'70';
-        if(p.y<plane.y)ctx.setLineDash([3,3]);
+      const side=s.side===config.perspectiveSide ? 0 : 1;
+      if(counts[side]>=MARK_LIMIT || !project(p.x,p.y,p.z,a) || a.x<0 || a.x>w || a.y<0 || a.y>h) return;
+      const key=((a.x/size|0)+(a.y/size|0)*65536)*2+side;
+      if(this.occupied.has(key))return;
+      this.occupied.add(key);
+      const m=this.contacts[side][counts[side]++] ??= { x:0,y:0,wx:0,wy:0,wz:0,key,kind:'fighter' };
+      m.key=key;m.x=a.x;m.y=a.y;m.wx=p.x;m.wy=p.y;m.wz=p.z;m.kind=contactKind(s);
+    });
+    // Draw in pairs so a battle ordered by faction cannot consume the budget
+    // before the opposition. Split disputed cells instead of hiding a side.
+    let stalks=0;
+    for(let i=0;i<Math.max(...counts) && this.marks<MARK_LIMIT;i++)for(let side=0;side<2;side++){
+      if(i>=counts[side] || this.marks>=MARK_LIMIT)continue;
+      const m=this.contacts[side][i], {kind}=m, shared=this.occupied.has(m.key^1);
+      const x=shared ? (Math.floor(m.x/size)+(side ? .75 : .25))*size : m.x;
+      const colour=side ? SIDE_COLOURS.hostile : SIDE_COLOURS.friendly;
+      if((kind==='capital'||kind==='carrier') && stalks<60 && project(m.wx,plane.y,m.wz,b) && Math.abs(b.y-m.y)>4){
+        ctx.beginPath();ctx.moveTo(x,m.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=colour+'70';
+        if(m.wy<plane.y)ctx.setLineDash([3,3]);
         ctx.stroke();ctx.setLineDash([]);stalks++;
       }
-      ctx.beginPath();traceMark(ctx,kind,a.x,a.y,Math.min(size*.42,CONTACT_MARKS[kind].size));
-      ctx.fillStyle=colour;ctx.fill();
-    });
+      ctx.beginPath();traceMark(ctx,kind,x,m.y,Math.min(size*(shared ? .22 : .42),CONTACT_MARKS[kind].size));
+      ctx.fillStyle=colour;ctx.fill();this.marks++;
+    }
     for(const {fleetId:id,position:p,count} of fleets) {
       const fleet=sim.fleets.get(id), g=groups.get(id)!;
       if(!fleet || !project(p.x,p.y,p.z,a))continue;
       const label=fleet.spec.name.slice(0,24)+'   '+count+'  /  '+Math.round(100*g.strength/Math.max(1,g.total))+'%';
       ctx.font='600 13px Barlow, sans-serif';
       const width=ctx.measureText(label).width+22;
-      const x=Math.max(8,Math.min(w-width-8,a.x-width/2));
-      let y=Math.max(88,Math.min(h-64,a.y-28));
-      for(let i=0;i<16 && this.tags.some(t=>Math.abs(t.y-y)<29 && x<t.x+t.w && x+width>t.x);i++)
-        y=a.y-28+Math.ceil((i+1)/2)*(i%2?-30:30);
-      if(y<42||y>h-26||this.tags.some(t=>Math.abs(t.y-y)<29&&x<t.x+t.w&&x+width>t.x))continue;
+      const x=Math.max(left,Math.min(right-width,a.x-width/2));
+      const ideal=Math.max(top,Math.min(h-64,a.y-28));
+      let y=ideal;
+      for(let i=0;i<32;i++){
+        y=ideal+Math.ceil(i/2)*(i%2?30:-30);
+        if(y>=top && y<=h-32 && !this.tags.some(t=>Math.abs(t.y-y)<30 && x<t.x+t.w+12 && x+width+12>t.x))break;
+        y=-1;
+      }
+      if(y<0)continue;
       this.tags.push({x,y,w:width,id,at:p});
       const ink=fleet.spec.side===config.perspectiveSide?SIDE_COLOURS.friendly:SIDE_COLOURS.hostile;
       ctx.strokeStyle=ink;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(x+width/2,y);ctx.stroke();

@@ -1,16 +1,16 @@
-.system-map { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: rgba(3, 6, 11, 0.97); color: var(--text); font-size: 12px; }
+.system-map { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #050c17; color: var(--text); font-size: 12px; }
 .system-map-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .system-map-head .spacer { flex: 1; }
 .system-map-body { flex: 1; display: flex; min-height: 0; }
 .system-map-panel { width: 372px; max-width: 46vw; overflow-y: auto; padding: 10px 12px; border-right: 1px solid var(--line); }
-.system-map-view { flex: 1; position: relative; min-width: 0; }
+.system-map-view { flex: 1; position: relative; min-width: 0; background: radial-gradient(ellipse at 70% 74%, #0b1c30, #040b16 58%, #030710); }
 .system-map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
-.system-map-hint { position: absolute; left: 14px; top: 10px; font-size: 10px; pointer-events: none; }
+.system-map-hint { position: absolute; left: 14px; top: 10px; font-size: clamp(11px, .85vw, 14px); pointer-events: none; }
 .system-map-log { padding: 8px 14px; border-top: 1px solid var(--line); min-height: 20px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
 .system-map-log .ours { color: #9fd0ff; }
 .system-map-log .theirs { color: #ff9a84; }
 .system-map-intro { margin-bottom: 8px; }
-.system-site { border: 1px solid var(--line); padding: 8px 9px; margin-bottom: 8px; }
+.system-site { background: #081423; border: 1px solid var(--line); padding: 8px 9px; margin-bottom: 8px; }
 .system-site.fighting { border-color: #ffd24a; }
 .system-site.here { background: rgba(88, 184, 255, 0.06); }
 .system-site-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

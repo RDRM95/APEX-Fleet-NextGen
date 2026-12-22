@@ -144,14 +144,14 @@ function wavefront() {
 
 /** No private clock. Pausing or seeking the timed scenario also freezes
  * the lens, the relay bearings, the departure waves and blast debris. */
-export function createArrivalSequence(host: HTMLElement) {
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+export function createArrivalSequence(host: HTMLElement, light=false) {
+  const renderer = new T.WebGLRenderer({ antialias: !light, powerPreference: 'high-performance' });
   const canvas = renderer.domElement;
   canvas.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none';
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(38, 1, 1, 500_000);
-  const env = buildEnvironment('deep_space', false, 'high');
+  const env = buildEnvironment('deep_space', false, light?'low':'high');
   const group = env.group, map = corona();
   const rng = new Rng('Alpha Relay');
   const sun = new T.DirectionalLight(0xffe0bd, 3.5);
@@ -207,7 +207,7 @@ export function createArrivalSequence(host: HTMLElement) {
         height = Math.max(1, host.clientHeight);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3840 / width, 2160 / height));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, (light?1024:3840) / width, (light?576:2160) / height));
         renderer.setSize(width, height, false);
       }
       const t = frame.time, age = frame.sinceImpact;
@@ -276,10 +276,22 @@ export function createArrivalSequence(host: HTMLElement) {
       hulls.instanceMatrix.needsUpdate = flares.instanceMatrix.needsUpdate = true;
       renderer.render(scene, camera);
     },
-    dispose() {
+    dispose(holdLastFrame = false) {
+      // Read the last rendered frame before the browser composites it.
+      // The debrief can then stay up indefinitely without a live GL context
+      // or a second full-size drawing buffer during the intercept.
+      if (holdLastFrame && canvas.isConnected) {
+        const still = canvas.cloneNode(false) as HTMLCanvasElement;
+        const context = still.getContext('2d', { alpha: false });
+        if (context) {
+          context.drawImage(canvas, 0, 0);
+          canvas.replaceWith(still);
+        }
+      }
       hulls.dispose(); flares.dispose(); splinters.dispose();
       disposeEnvironment(env);
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

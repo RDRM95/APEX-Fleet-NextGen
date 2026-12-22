@@ -1,3 +1,4 @@
+import { cycle, GRADES, LENSES, gradeOf, lensOf } from '@/rendering/optics';
 import { renderApexWar } from './screens/apexWar';
 import { renderArrival } from './screens/arrival';
 import { APEX_CAMPAIGN } from '@/scenarios/apexCampaign';
@@ -174,80 +175,80 @@ export class BattleController {
     readonly system?: { battle: SystemBattle; site: string },
   ) {
     try {
-    this.isReplay = isReplay;
-    if (system) {
-      this.sim = system.battle.simAt(system.site)!;
-    } else if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
-      // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
-      const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
-      this.worker = worker;
-      const remote = new RemoteBattle(config, (message, transfer = []) => worker.postMessage(message, transfer), SIM_DT);
-      this.streamAtDeployment = remote.ships.length >= 256;
-      worker.onmessage = (event: MessageEvent<FromWorker>) => {
-        if (!this.pacer) remote.receive(event.data);
-        else if (event.data.advanced && (this.paused || document.hidden)) {
-          this.heldFrame = event.data;
-          this.resetWorkerClock();
-        }
-        else this.presentStream(event.data);
+      this.isReplay = isReplay;
+      if (system) {
+        this.sim = system.battle.simAt(system.site)!;
+      } else if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
+        // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
+        const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
+        this.worker = worker;
+        const remote = new RemoteBattle(config, (message, transfer = []) => worker.postMessage(message, transfer), SIM_DT);
+        this.streamAtDeployment = remote.ships.length >= 256;
+        worker.onmessage = (event: MessageEvent<FromWorker>) => {
+          if (!this.pacer) remote.receive(event.data);
+          else if (event.data.advanced && (this.paused || document.hidden)) {
+            this.heldFrame = event.data;
+            this.resetWorkerClock();
+          }
+          else this.presentStream(event.data);
+        };
+        this.remote = remote;
+        this.sim = remote;
+      } else {
+        this.sim = new BattleSimulation(config);
+      }
+      this.view = new BattleView(canvas, this.sim, app.prefs.graphics);
+      this.acoustics = new BattleAcoustics(audio, this.view.rig.camera);
+      this.view.onSignatureCharge = (ship, w) => {
+        if (this.view.rig.mode !== 'gunnery' || ship.id === (this.view.gunneryLockedShipId ?? this.view.followId)) this.acoustics.charge(ship, w);
       };
-      this.remote = remote;
-      this.sim = remote;
-    } else {
-      this.sim = new BattleSimulation(config);
-    }
-    this.view = new BattleView(canvas, this.sim, app.prefs.graphics);
-    this.acoustics = new BattleAcoustics(audio, this.view.rig.camera);
-    this.view.onSignatureCharge = (ship, w) => {
-      if (this.view.rig.mode !== 'gunnery' || ship.id === (this.view.gunneryLockedShipId ?? this.view.followId)) this.acoustics.charge(ship, w);
-    };
-    this.view.onBeamContact = (id, position, shielded, damage) => {
-      const aboard = this.listeningAboard(id);
-      if (!aboard && this.view.rig.mode === 'gunnery') return;
-      this.acoustics.impact(position, shielded ? damage : 0, shielded ? 0 : damage, aboard, true, this.sim.getShip(id)?.faction);
-    };
-    this.view.onDetonation = (moment, distance) => {
-      // Heard when it goes off, which for a penetrator is a beat after its strike. Distances as for every other sound.
-      const { plan } = moment;
-      if (plan.kind === 'external') audio.play('nuclear_external', distance / 10, Math.min(1, 0.6 + 0.12 * plan.tier));
-      else if (plan.tier >= 2) audio.play('nuclear_internal', distance / 10, Math.min(1, 0.35 + 0.2 * plan.tier));
-    };
-    this.view.onBreakup = (role, position) => {
-      const cue = deathSounds(role);
-      if (!cue.atBreakup) return;
-      const camera = this.view.rig.camera, eye = camera.position, right = camera.matrixWorld.elements;
-      const range = position.distanceTo(eye);
-      const across = (position.x - eye.x) * right[0] + (position.y - eye.y) * right[1] + (position.z - eye.z) * right[2];
-      audio.play(cue.atBreakup, range / KM, cue.intensity, panOf(across, range));
-    };
-    this.overlay = new TacticalOverlay(overlayCanvas);
-    this.overlay.visible = app.prefs.showOverlay;
-    this.overlay.detail = app.prefs.overlayDetail;
-    const prevOnEvent = this.sim.onEvent;
-    this.sim.onEvent = (e) => {
-      prevOnEvent?.(e);
-      this.pendingEvents.push(e);
-      this.onSimEvent(e);
-    };
-    this.sensors = new SensorPlot(this, overlayCanvas);
-    this.hud = createHud(app, this);
-    this.gunneryOverlay = new TargetTelemetry(app.ui);
-    this.cockpitOverlay = new CockpitOverlay(app.ui);
-    this.sensorWash = el('div', { class: 'sensor-interference', 'aria-hidden': 'true' });
-    app.ui.appendChild(this.sensorWash);
-    this.studio = new DirectorStudio(this, canvas);
-    this.theatre = new Theatre(app.ui, this);
-    this.areaBox.className = 'select-box';
-    this.areaBox.style.display = 'none';
-    app.ui.appendChild(this.areaBox);
-    this.helmBox.className = 'helm-readout';
-    this.helmBox.style.display = 'none';
-    app.ui.appendChild(this.helmBox);
-    this.resize();
-    this.bindInput();
-    this.loop = this.loop.bind(this);
-    this.raf = requestAnimationFrame(this.loop);
-    audio.startAmbience(config.scenarioId);
+      this.view.onBeamContact = (id, position, shielded, damage) => {
+        const aboard = this.listeningAboard(id);
+        if (!aboard && this.view.rig.mode === 'gunnery') return;
+        this.acoustics.impact(position, shielded ? damage : 0, shielded ? 0 : damage, aboard, true, this.sim.getShip(id)?.faction);
+      };
+      this.view.onDetonation = (moment, distance) => {
+        // Heard when it goes off, which for a penetrator is a beat after its strike. Distances as for every other sound.
+        const { plan } = moment;
+        if (plan.kind === 'external') audio.play('nuclear_external', distance / 10, Math.min(1, 0.6 + 0.12 * plan.tier));
+        else if (plan.tier >= 2) audio.play('nuclear_internal', distance / 10, Math.min(1, 0.35 + 0.2 * plan.tier));
+      };
+      this.view.onBreakup = (role, position) => {
+        const cue = deathSounds(role);
+        if (!cue.atBreakup) return;
+        const camera = this.view.rig.camera, eye = camera.position, right = camera.matrixWorld.elements;
+        const range = position.distanceTo(eye);
+        const across = (position.x - eye.x) * right[0] + (position.y - eye.y) * right[1] + (position.z - eye.z) * right[2];
+        audio.play(cue.atBreakup, range / KM, cue.intensity, panOf(across, range));
+      };
+      this.overlay = new TacticalOverlay(overlayCanvas);
+      this.overlay.visible = app.prefs.showOverlay;
+      this.overlay.detail = app.prefs.overlayDetail;
+      const prevOnEvent = this.sim.onEvent;
+      this.sim.onEvent = (e) => {
+        prevOnEvent?.(e);
+        this.pendingEvents.push(e);
+        this.onSimEvent(e);
+      };
+      this.sensors = new SensorPlot(this, overlayCanvas);
+      this.hud = createHud(app, this);
+      this.gunneryOverlay = new TargetTelemetry(app.ui);
+      this.cockpitOverlay = new CockpitOverlay(app.ui);
+      this.sensorWash = el('div', { class: 'sensor-interference', 'aria-hidden': 'true' });
+      app.ui.appendChild(this.sensorWash);
+      this.studio = new DirectorStudio(this, canvas);
+      this.theatre = new Theatre(app.ui, this);
+      this.areaBox.className = 'select-box';
+      this.areaBox.style.display = 'none';
+      app.ui.appendChild(this.areaBox);
+      this.helmBox.className = 'helm-readout';
+      this.helmBox.style.display = 'none';
+      app.ui.appendChild(this.helmBox);
+      this.resize();
+      this.bindInput();
+      this.loop = this.loop.bind(this);
+      this.raf = requestAnimationFrame(this.loop);
+      audio.startAmbience(config.scenarioId);
     } catch (error) {
       // No worker, event subscriptions or RAF should outlive a failed deployment.
       this.worker?.terminate();
@@ -1307,6 +1308,24 @@ export class BattleController {
     this.hud.toggleShortcuts();
   }
 
+  get cameraLook() { return GRADES[gradeOf(this.view.settings.grade)]; }
+  get cameraLens() { return lensOf(this.view.settings.lens); }
+
+  cycleOptics(changeLens:boolean): void {
+    const g=this.app.prefs.graphics;
+    if(changeLens){
+      const lens=cycle(LENSES,this.cameraLens);
+      this.view.rig.lens=this.view.settings.lens=g.lens=lens;
+      this.hud.toast('EXTERIOR LENS   /   '+lens.toUpperCase()+'   ·   '+LENSES[lens]+'°');
+    } else {
+      const grade=cycle(GRADES,gradeOf(g.grade));
+      this.view.settings.grade=g.grade=grade;
+      this.hud.toast('IMAGE   /   '+GRADES[grade].toUpperCase());
+    }
+    this.theatre.refresh();
+    void this.app.savePrefs();
+  }
+
   private onKeyDown(e: KeyboardEvent): void {
     if (this.studio?.isOpen) return;
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1331,6 +1350,10 @@ export class BattleController {
       return;
     }
     if (this.hud.menuOpen && k !== 'escape') return;
+    if (k === ',' || k === '.') {
+      if (!e.repeat) this.cycleOptics(k==='.');
+      return;
+    }
     if (k === 'u' && !this.theatre.active) {
       if (!e.repeat) {
         if (e.shiftKey && this.system) this.app.toggleSystemMap();
@@ -1790,22 +1813,22 @@ export class App {
     if (this.battle) this.battle.dispose();
     this.battle = undefined;
     try {
-    // A replay is the battle that was fought: it keeps the Oculus that battle had.
-    if (!opts.replay && !opts.system && !config.scenarioId.startsWith('apex-')) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
-    clear(this.ui);
-    this.screen = 'battle';
-    this.canvas.style.visibility = 'visible';
-    const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay, opts.system);
-    this.battle = controller;
-    this.ui.appendChild(controller.hud.root);
-    if (config.scenarioId === CONVERGENCE && config.worldState?.operation_view === 'cinematic') controller.toggleWatch();
-    controller.hud.setComparison(opts.comparison, opts.comparisonSide);
-    controller.campaignLink = opts.campaign;
-    controller.civilizationLink = opts.civilization;
-    if (!opts.system && !config.scenarioId.startsWith('apex-') && config.scenarioId !== 'campaign') {
-      this.prefs.lastScenarioId = config.scenarioId;
-      void this.savePrefs();
-    }
+      // A replay is the battle that was fought: it keeps the Oculus that battle had.
+      if (!opts.replay && !opts.system && !config.scenarioId.startsWith('apex-')) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
+      clear(this.ui);
+      this.screen = 'battle';
+      this.canvas.style.visibility = 'visible';
+      const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay, opts.system);
+      this.battle = controller;
+      this.ui.appendChild(controller.hud.root);
+      if (config.scenarioId === CONVERGENCE && config.worldState?.operation_view === 'cinematic') controller.toggleWatch();
+      controller.hud.setComparison(opts.comparison, opts.comparisonSide);
+      controller.campaignLink = opts.campaign;
+      controller.civilizationLink = opts.civilization;
+      if (!opts.system && !config.scenarioId.startsWith('apex-') && config.scenarioId !== 'campaign') {
+        this.prefs.lastScenarioId = config.scenarioId;
+        void this.savePrefs();
+      }
     } catch (error) {
       this.battle?.dispose();
       this.battle = undefined;

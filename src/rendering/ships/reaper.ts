@@ -1059,7 +1059,9 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   ) : () => 0;
   group.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(group);
-  const overall = destroyer ? 1.6 : opts.spines ? 24 : 20;
+  // Scale the inner skeleton once. Engine nodes, the aperture and refits
+  // are in outer-root coordinates, as are mounts supplied by the simulation.
+  const overall = destroyer ? 1.6 : ascendant ? 300 : opts.spines ? 24 : 20;
   const fit = overall / Math.max(1e-6, bounds.max.z - bounds.min.z);
   const centreZ = (bounds.max.z + bounds.min.z) / 2;
   // Normalise the *whole articulated skeleton* under a single internal
@@ -1101,13 +1103,6 @@ export const buildReaperDestroyer = (): BuiltShip => buildReaper({ length: 0.95,
  */
 export const buildReaperAscendant = (): BuiltShip => {
   const built = buildReaper({ length: 11, arms: 6, armLengthFactor: .87, bodyRadiusFactor: .105, anchorRadiusFactor: .12, spines: true, variant: 'ascendant', tint: 0x9c2932 });
-  // The catalogue says 30 km. The base rig normalises a spined Reaper to 24 units (2.4 km), so scale from that,
-  // not from the Sovereign's 20: the old 30000/2000 left the Ascendant at 360 units (36 km).
-  const scale = 300 / built.lengthUnits;
-  built.group.scale.multiplyScalar(scale);
-  built.lengthUnits *= scale;
-  built.engineNodes = built.engineNodes.map(p => p.clone().multiplyScalar(scale));
-  if (built.muzzle) built.muzzle.multiplyScalar(scale);
   built.glowColor = 0xb53439;
   built.group.name = 'Ascendant Reaper — extragalactic AU';
   return built;
