@@ -1,8 +1,8 @@
 {
   "format": 1,
   "channel": "atlas-live",
-  "source": "55ffa88a1a0f8f75fa16c28c5e30d77241612bdf",
-  "sequence": 28,
+  "source": "bfd432173cafd0831c5a004e0b0bf83d8e4946ea",
+  "sequence": 29,
   "files": [
     {
       "path": "assets/barlow-condensed-latin-500-normal-BZhxI-S8.woff2",
@@ -110,14 +110,14 @@
       "sha256": "58dbd3853a49adb7dcb441c4b8f5550deea3db10da11f6be92808f84a196c4b4"
     },
     {
-      "path": "assets/index-CLv42K14.js",
-      "bytes": 1765780,
-      "sha256": "fe604213897aeb4f4a2d536ddc67025aa2b7e64f2959d3153144f7319cb46738"
+      "path": "assets/index-DfU-VdVA.css",
+      "bytes": 122533,
+      "sha256": "6aa9277dca95f232c9321e6cb8cb39eba68d84df3a574c810daa2f962fe9ef9b"
     },
     {
-      "path": "assets/index-dkEmplsD.css",
-      "bytes": 122702,
-      "sha256": "856783846947d5c1bda41e79d6efde3d34e0f48762649abb6839036a84b5d1c3"
+      "path": "assets/index-DSwhThAW.js",
+      "bytes": 1768217,
+      "sha256": "1d0b8abc4f72ccb7f676eaf9d63128632dd6077795e35f45863db9ab2bfef02d"
     },
     {
       "path": "assets/luna-CsTbepP9.js",
@@ -145,9 +145,9 @@
       "sha256": "e505684ef0c4db9bbca727e8e15b5af9a43e88bf2649919763645255072fadb7"
     },
     {
-      "path": "assets/simWorker-C4ZBNeiA.js",
-      "bytes": 321694,
-      "sha256": "1e846d90cecdcd9aa83210c231e7d0d92d3b96079e56fa02e34fa1623b86acba"
+      "path": "assets/simWorker-DKfj0EB7.js",
+      "bytes": 321794,
+      "sha256": "c87f803fc59025304f9d25f7c288a53dd271070f170491e3e17a8dbadfc1935a"
     },
     {
       "path": "assets/surkesh-BP1oaJCj.webp",
@@ -172,7 +172,7 @@
     {
       "path": "index.html",
       "bytes": 1490,
-      "sha256": "7b753bb924059e3ea750d59fd7d3d055c7b75ac4bcfd59ae324bb55dd0b7a866"
+      "sha256": "aedc311f83c6bb3445b2b10b2122cb562aaaf87679d2e4769378d38f05d984fd"
     }
   ]
 }

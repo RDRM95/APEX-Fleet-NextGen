@@ -57,6 +57,12 @@ Choose **Klendagon vs Sovereign · AU**, set seed **52** and launch to see the 9
 
 Press **?** to find a shortcut. **Y** toggles Watch and **P** toggles panels. Cycle warships with **J** and **K** or chase a fighter with **N**. Hold **Shift** to browse opponents.
 
+### Watch a volley
+
+Start at **1×**. Press **[** once for **0.75×** or **]** to return to normal. The speed control changes playback for the whole battle. You can still pan a camera while paused. For a comparison, use the same seed and starting distance. More ships can reach combat together after a long approach.
+
+A mass round leaves a narrow streak. A guided torpedo carries a visible engine and wake. For Reaper streams, watch the leading edge reach its first contact and the last material travel on after the source cuts off.
+
 ### Read impacts
 
 A barrier is invisible at rest. A strike lights the armour contour at the point of impact. A widening ragged edge means the local field is failing. Subsequent bare hull hits heat the plating directly. A HADES round that gets inside produces a second, delayed burst at the entry wound. Its field and hull effects depend on how much of the strike actually reached each layer.
