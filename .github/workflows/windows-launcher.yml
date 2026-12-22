@@ -1,16 +1,16 @@
 name: Atlas Windows launcher
 on:
   push:
-    branches: ['feature/atlas-overhaul']
+    branches: ['feature/atlas-overhaul', 'feature/atlas-orbital-command']
 permissions:
   contents: read
 concurrency:
-  group: atlas-live
+  group: atlas-live-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   launch:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/atlas-overhaul'
+    if: github.event_name == 'push'
     name: Build and play the ZIP in Edge
     runs-on: windows-2025
     timeout-minutes: 20
@@ -155,7 +155,7 @@ jobs:
             }
             if (!$ready) { throw "The packaged game did not start" }
             $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts e2e/four-fleets.spec.ts e2e/battle-seed.spec.ts e2e/ftl-approach.spec.ts e2e/klendagon.spec.ts e2e/battle-controls.spec.ts --workers=1
+            & .\node_modules\.bin\playwright.cmd test e2e/local-gpu-profile.spec.ts e2e/sim-worker.spec.ts e2e/fighter-aperture.spec.ts e2e/orbital-encounters.spec.ts e2e/armada.spec.ts e2e/convergence.spec.ts e2e/atlas-poses.spec.ts e2e/four-fleets.spec.ts e2e/battle-seed.spec.ts e2e/ftl-approach.spec.ts e2e/klendagon.spec.ts e2e/battle-controls.spec.ts e2e/atlas-signatures.spec.ts --workers=1
             if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed' }
             if ($env:MEASURE_ARMADA -eq 'true') {
               & .\node_modules\.bin\playwright.cmd test e2e/armada-pace.spec.ts --workers=1
