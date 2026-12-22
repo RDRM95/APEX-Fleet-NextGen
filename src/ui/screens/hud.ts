@@ -717,7 +717,11 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     pauseBtn.title = ctrl.paused ? 'Resume (Space)' : 'Pause (Space)';
     pauseBtn.setAttribute('aria-label', pauseBtn.title);
     pauseBtn.textContent = ctrl.paused ? '▶' : '❚❚';
-    speedBtns.forEach((b, i) => b.classList.toggle('active', i === ctrl.speedIndex && !ctrl.paused));
+    speedBtns.forEach((b, i) => {
+      const active = i === ctrl.speedIndex && !ctrl.paused;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
     const rig = ctrl.view.rig;
     cameraBtns.forEach((b) => {
       const active = rig.mode === b.dataset.camera;

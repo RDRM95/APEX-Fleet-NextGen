@@ -14,7 +14,7 @@ import type { CameraMode } from '@/rendering/cameras';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import type { BattleLike } from '@/simulation/battleLike';
 import type { StreamMessage } from '../simulation/tickStream';
-import { cycleSubject } from './battleControls';
+import { cycleSubject, SPEEDS } from './battleControls';
 import { WorkerPacer } from './workerPacer';
 import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
@@ -82,8 +82,7 @@ export interface LastBattle {
   civilization?: CivilizationBattleLink;
 }
 
-/** Speed steps available to the player. */
-export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+export { SPEEDS };
 
 /**
  * Drives a live battle: fixed-step simulation at the chosen speed, the 3D
@@ -111,7 +110,7 @@ export class BattleController {
   private lastGunTarget?:string;
   private lastGunReady=false;
   private lastCritical=false;
-  speedIndex = 2;
+  speedIndex = SPEEDS.indexOf(1);
   paused = false;
   hudHidden = false;
   private accumulator = 0;

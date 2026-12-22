@@ -211,7 +211,8 @@ function camera(raw: string): Pick<FilmCue, 'view' | 'subject'> {
 }
 
 const speedWords: Record<string, FilmCue['rate']> = {
-  'quarter speed': .25, 'half speed': .5, 'slow motion': .5, 'slow mo': .5,
+  'quarter speed': .25, 'half speed': .5, 'three quarter speed': .75, 'three quarters speed': .75,
+  'slow motion': .5, 'slow mo': .5,
   'normal speed': 1, 'real time': 1, 'double speed': 2, 'quadruple speed': 4,
 };
 const trim = (s: string) => s.replace(/^[\s,:.]+|[\s,:.]+$/g, '').replace(/\s+/g, ' ');
@@ -220,7 +221,7 @@ function parseShot(line: string, previous?: FilmCue): FilmCue {
   let hold = 5, at: number | undefined, rate: FilmCue['rate'] = 1;
   let hasHold = false, hasRate = false;
   let text = trim(line.replace(/[“”]/g, '"').replace(/’/g, "'"));
-  text = text.replace(/\b(?:at |in )?(quarter speed|half speed|normal speed|double speed|quadruple speed|slow[ -](?:motion|mo)|real[ -]time|(?:\d*\.)?\d+\s*[x×](?: speed)?)(?=[\s,.:]|$)/gi, (_, speed: string) => {
+  text = text.replace(/\b(?:at |in )?(three[ -]quarters? speed|quarter speed|half speed|normal speed|double speed|quadruple speed|slow[ -](?:motion|mo)|real[ -]time|(?:\d*\.)?\d+\s*[x×](?: speed)?)(?=[\s,.:]|$)/gi, (_, speed: string) => {
     if (hasRate) throw new Error('Use one speed per shot.');
     hasRate = true;
     rate = choice(speedWords[key(speed)] ?? parseFloat(speed), RATES, 'Speed');

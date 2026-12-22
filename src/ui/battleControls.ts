@@ -1,6 +1,10 @@
+import { RATES } from '../director/types';
 import type { ShipState, Side } from '@/simulation/types';
 import { el } from './dom';
 import type { BattleController } from './app';
+
+/** All cinematic rates, plus fast-forward for manual playback. */
+export const SPEEDS: readonly number[] = [...RATES, 8];
 
 type Subject = Pick<ShipState, 'id' | 'alive' | 'escaped' | 'rearming' | 'role' | 'side'>;
 
@@ -24,7 +28,7 @@ type Section = { name: string; entries: [string, string][] };
 const sections: Section[] = [
   { name: 'Battle', entries: [
     ['Space', 'Pause or resume'],
-    ['[ / ]', 'Slower or faster'],
+    ['[ / ]', 'Slower or faster · one step below 1× is 0.75×'],
     ['Y', 'Watch battle or return to command'],
     ['P', 'Toggle command panels'],
     ['H', 'Cycle full, minimal and hidden HUD'],

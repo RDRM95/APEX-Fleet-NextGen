@@ -97,7 +97,8 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
 }
-.hud .hud-top .hud-speed { grid-template-columns: minmax(0, .74fr) minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, .89fr); }
+/* Pause and the three slow rates above real time and fast-forward. */
+.hud .hud-top .hud-speed { grid-template-columns: minmax(22px, .8fr) minmax(0, 1.12fr) minmax(0, .96fr) minmax(0, 1.12fr); }
 .hud .hud-top .display-tools { grid-template-columns: 1fr .9fr 1.12fr; }
 .hud .display-tools [data-action="director-studio"] { border-color: var(--line); color: var(--cyan); }
 .hud .display-tools [data-action="shortcuts"] { color: var(--cyan); font-family: var(--mono); }
@@ -106,8 +107,7 @@
 }
 .hud .display-tools .hud-panels-toggle { display: block; }
 .hud .hud-top .btn { padding: .25em .12em; letter-spacing: .02em; }
-.hud .hud-speed .btn { font: 500 .93em var(--mono); }
-.hud .hud-speed [data-action='pause'] { grid-row: span 2; }
+.hud .hud-top .hud-speed .btn { font-variant-numeric: tabular-nums; padding-inline: 0; }
 .hud .hud-top [data-action='menu'] { color: var(--orange); }
 .hud .camera-cue {
   font: 500 1.08em var(--sans);
@@ -524,8 +524,7 @@
   .hud .hud-top { grid-template-columns: 2fr 3fr; }
   .hud .hud-top .display-tools .btn { padding: .15em; line-height: 1.05; }
   .hud .hud-top .display-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .hud .hud-top .hud-speed { grid-template-columns: .72fr 1.32fr 1.1fr .86fr; }
-  .hud .hud-top .hud-speed .btn { font-size: .83em; padding-inline: 0; }
+  .hud .hud-top .hud-speed .btn { font-size: .9em; }
 }
 
 .hud.hidden:has(.signal-panel:not([hidden])) .radio-caption:not([hidden]) { display: none; }

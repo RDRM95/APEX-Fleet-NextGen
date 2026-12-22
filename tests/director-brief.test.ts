@@ -14,6 +14,13 @@ describe('offline shot directions', () => {
     expect(parseBrief('Track Earth').errors).toHaveLength(1);
   });
 
+  it.each(['three-quarter speed', 'three quarters speed', '0.75x', '0.75×'])('uses %s for a shot without moving later cues', speed => {
+    const plan = parseBrief('Open wide for 4s at ' + speed + ', then track Normandy for 5s at normal speed');
+    expect(plan.errors).toEqual([]);
+    expect(plan.cues).toMatchObject([{ rate: .75, hold: 4 }, { rate: 1, at: 3 }]);
+    expect(validatePlan({ ...FILM_PRESETS[0], cues: plan.cues }).cues).toEqual(plan.cues);
+  });
+
   it('separates the person watching an event from the ship causing it', () => {
     const plan = parseBrief([
       'Stay in a fighter cockpit and follow the battle',
