@@ -16,7 +16,7 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '3428968b4ff74885050bef815b6e77bf8097906c85cfd43409616ec4a7ff2cf3'],
+  ['src/simulation/ai.ts', '34026dc2a0e094ae61a6595109f30523b5ac13dcd8b8e5799f238b759f4b759d'],
   ['src/simulation/battle.ts', '6f46705777696f19e5185523c6ef2304b3b9afc5e4912e2a6addfb76d371c675'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
@@ -41,6 +41,7 @@ const convergence = new Map([
 ])
 // Atlas also changes geometry, fleet rendering, deployment, seed controls and tests.
 const atlas = new Map([
+  ['tests/helpers/separationReference.ts', 'dfce05fe941e15de67da00472ec9f2d732fba2144871851470895f96bcdf7675'],
   ['tests/altitude-lanes.test.ts', '9b58dffec5eb7b93f3f7e019ce48868007d565bfdd56c7cd0899fbed72feddca'],
   ['tests/alliance-expansion.test.ts', '2681804e0b9370273763f0da48ad6aabe215f0529acdd5560e3d0907c1c71ea6'],
   ['tests/formations.test.ts', '3412bcee3d5eef48285406bb7cf5c42f66138df8873b6bcbddcb5d9c13789c84'],
@@ -105,7 +106,7 @@ const atlas = new Map([
   ['src/rendering/ships/salarian.ts', 'dc011331250c6bef52be9f74effbe80b8a168b0534044d9de2b7679ac059959c'],
   ['src/rendering/ships/turian.ts', 'cbc1cb5cf2a1b0e0bea3a587323ef6753a9628dc59753c4a0d7a21a4dd75066b'],
   ['src/simulation/constants.ts', '592e31c1c917f3d1caf2898d9a5988ea534b38c23bf0984cd130843cfa2dea98'],
-  ['src/simulation/formations.ts', '1bc3f293d75bf7d3476be9b9e03ee8433b6d75233fca9f79ea21d59114bbc16f'],
+  ['src/simulation/formations.ts', 'd8f39b825ffe66a660ebb5c1a150761fbdd9c8c2b0622c1b134221bc0b07b6ad'],
   ['src/simulation/types.ts', '46cf0fc92b92721768c1fc810b3b55826c0e4e19b312cfff614980ff2fcda426'],
   ['tests/alliance-hulls.test.ts', 'd2b7f83f47074b72714ef0a9b9632a008d208ff93706f77a13b0f76fd05a6a07'],
   ['tests/apex-dual-omaha.test.ts', '6c0c9e1f98a5d51ec4b5b865ae20376eb3cdaeb91f8e2861988866a5c758a243'],

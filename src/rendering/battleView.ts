@@ -60,6 +60,18 @@ import { TONE_EXPOSURE } from './sceneColour';
  * and reacts to its events.
  */
 
+// A system site can already have fought for minutes when the player enters.
+// Keep historical casualties in the simulation, out of visual initialization.
+export function deploymentRoster<T extends Pick<ShipState, 'alive' | 'escaped' | 'side' | 'role'>>(
+  ships: readonly T[], side: ShipState['side'],
+) {
+  const live = ships.filter(s => s.alive && !s.escaped);
+  const own = live.filter(s => s.side === side && s.role !== 'fighter');
+  if (own.length) return { live, frame: own };
+  const line = live.filter(s => s.role !== 'fighter');
+  return { live, frame: line.length ? line : live };
+}
+
 export interface ShipVisual {
   ship: ShipState;
   built: BuiltShip;
@@ -95,6 +107,15 @@ export interface ShipVisual {
   reaperRig?: ReaperRig;
   /** Eased glow of the weapon emitter, 0 to 1 (render state). */
   emitterCharge?: number;
+}
+
+/** Release only allocations owned by this hull. The hull template, sprite
+ * texture and drive-colour material are shared by the remaining fleet. */
+function releaseVisual(v: ShipVisual): void {
+  v.built.group.removeFromParent();
+  for (const glow of v.glows) glow.material.dispose();
+  v.plume?.geometry.dispose();
+  if (v.damage) disposeHullDamage(v.damage);
 }
 
 export interface GraphicsSettings {
@@ -408,7 +429,7 @@ export class BattleView {
   bind(sim: BattleLike): void {
     this.sim = sim;
     this.combatClock.reset();
-    for (const v of this.visuals.values()) { this.scene.remove(v.built.group); if (v.damage) disposeHullDamage(v.damage); }
+    for (const v of this.visuals.values()) releaseVisual(v);
     this.visuals.clear();
     for (const f of this.fieldFrames.values()) f.node.removeFromParent();
     this.fieldFrames.clear();
@@ -439,7 +460,8 @@ export class BattleView {
     this.scene.add(this.sunLight.target);
     // Preserve the original small-battle rendering path and its close-up detail.
     // Only larger fleets lazily create hero hulls and batch the rest on the GPU.
-    if (sim.ships.length < 150) for (const ship of sim.ships) this.ensureVisual(ship);
+    const { live, frame } = deploymentRoster(sim.ships, sim.config.perspectiveSide);
+    if (live.length < 150) for (const ship of live) this.ensureVisual(ship);
     sim.onEvent = e => { if (this.sim === sim) this.eventQueue.push(e); };
     this.gunnerySignalUntilMs=0;
 
@@ -452,11 +474,12 @@ export class BattleView {
     this.shotNumber = 0;
     this.cineShot = 0;
     this.directorRng = new Rng(`director-${sim.config.seed}`);
-    // Frame the player's fleet.
-    const centre = this.sideCentre(sim.config.perspectiveSide);
-    this.rig.focus.copy(centre);
+    // On a lost front, show the occupying fleet instead of empty space.
+    const centre = this.rig.focus.set(0, 0, 0);
+    for (const ship of frame) centre.add(this.tmpA.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM));
+    if (frame.length) centre.multiplyScalar(1 / frame.length);
     let deploymentRadius = 0;
-    for (const ship of sim.ships) if (ship.side === sim.config.perspectiveSide && ship.role !== 'fighter' && ship.alive && !ship.escaped) {
+    for (const ship of frame) {
       deploymentRadius = Math.max(deploymentRadius, this.tmpA.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM).distanceTo(centre) + ship.lengthKm * KM * 0.6);
     }
     // Fit the actual patrol. The old 320-unit floor left 9 ships in
@@ -1469,8 +1492,7 @@ export class BattleView {
             for (const id of e.shipIds) {
               const visual = this.visuals.get(id);
               if (!visual) continue;
-              visual.built.group.removeFromParent();
-              if (visual.damage) disposeHullDamage(visual.damage);
+              releaseVisual(visual);
               this.visuals.delete(id);
             }
           }
@@ -2077,11 +2099,8 @@ export class BattleView {
     this.glowTex.dispose();
     disposeEnvironment(this.env);
     this.scene.environment?.dispose();
-    for (const v of this.visuals.values()) {
-      for (const glow of v.glows) glow.material.dispose();
-      v.plume?.geometry.dispose();
-      if (v.damage) disposeHullDamage(v.damage);
-    }
+    for (const v of this.visuals.values()) releaseVisual(v);
+    this.visuals.clear();
     this.farPoints.geometry.dispose();
     (this.farPoints.material as THREE.Material).dispose();
     // The next battle reuses this canvas/context. Clear texture unpack flags

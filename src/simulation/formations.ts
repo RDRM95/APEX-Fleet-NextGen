@@ -156,10 +156,18 @@ function assignRuled(ships: SlotShip[], formation: FormationType): Map<string, V
   return slots;
 }
 
-function mobileSlots(ships: SlotShip[], formation: FormationType, seed: number, spacing: FormationSpacing): Map<string, Vec3> {
+/** A small squadron has staggered rows, but no separate battlegroup altitude bands. */
+export function exceedsSquadronSize(ships: readonly SlotShip[]): boolean {
   const counts = [0, 0, 0, 0];
-  for (const ship of ships) counts[tier(ship.role)]++;
-  const large = counts.some((count, i) => count > CHUNK_LIMITS[i]);
+  for (const ship of ships) {
+    const i = tier(ship.role);
+    if (++counts[i] > CHUNK_LIMITS[i]) return true;
+  }
+  return false;
+}
+
+function mobileSlots(ships: SlotShip[], formation: FormationType, seed: number, spacing: FormationSpacing): Map<string, Vec3> {
+  const large = exceedsSquadronSize(ships);
   // Stack long ranks vertically. The outer silhouette takes priority over random local groups.
   const ruled = formation === 'wall' || formation === 'globe' || formation === 'crescent' || (large && formation === 'echelon');
   const raw = ruled ? assignRuled(ships, formation) : large ? assignBattleGroups(ships, formation, seed) : assignSlotsNominal(ships, formation, true);

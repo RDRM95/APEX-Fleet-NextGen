@@ -148,17 +148,30 @@ export class SystemMap {
       this.view = { ...this.view, cx: this.view.cx - dx * this.view.kmPerPx, cz: this.view.cz - dy * this.view.kmPerPx };
       this.drag.x = e.clientX; this.drag.y = e.clientY;
     });
+    let released = false, inspected: string | undefined;
+    this.canvas.addEventListener('pointercancel', () => { this.drag = undefined; released = false; });
     this.canvas.addEventListener('pointerup', (e) => {
       const d = this.drag;
       this.drag = undefined;
-      if (!d || d.moved) return;
-      const site = this.siteAt(e.clientX, e.clientY);
-      if (!site) return;
-      if (e.button === 2) this.send(site);
-      else this.frame([site]);
+      released = !!d && !d.moved;
+      if (released && e.button === 2) {
+        const site = this.siteAt(e.clientX, e.clientY);
+        if (site) this.send(site);
+      }
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.canvas.addEventListener('dblclick', (e) => { const site = this.siteAt(e.clientX, e.clientY); if (site) this.actions.viewSite(site); });
+    this.canvas.addEventListener('click', (e) => {
+      if (!released) { inspected = undefined; return; }
+      // The first click recentres the site immediately. A second hit test at
+      // the original pointer position would now point at somewhere else.
+      if (e.detail === 2 && inspected) {
+        this.actions.viewSite(inspected);
+        inspected = undefined;
+        return;
+      }
+      inspected = this.siteAt(e.clientX, e.clientY);
+      if (inspected) this.frame([inspected]);
+    });
   }
 
   // ------------------------------------------------------------------ showing

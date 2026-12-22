@@ -27,3 +27,43 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
       - run: npm test -- --testTimeout=180000 --shard=${{ matrix.shard }}/6
+
+  compare:
+    name: Same-runner simulation throughput
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: c7a3dccf682d5bcc7c729ad15e56e623f8a8e259
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Time cold workers with the same fleet presets, seeds, Chrome and CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          for tree in baseline .; do
+            (
+              cd "$tree"
+              npm ci --no-audit --no-fund
+              npx --no-install vite build > /dev/null
+              node scripts/worker-pace.mjs dist 360 | tee armada.json
+              node scripts/worker-pace.mjs dist 120 --four-fleets | tee four.json
+            )
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-comparison
+          path: |
+            armada.json
+            four.json
+            baseline/armada.json
+            baseline/four.json

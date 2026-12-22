@@ -15,7 +15,8 @@ import { isMassEffectFaction } from '@/data/types';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { RuleSet } from '@/timelines/rules';
 import { armourReduction, hitProbability, throughArmour } from './damage';
-import { slotToWorld } from './formations';
+import { exceedsSquadronSize, slotToWorld } from './formations';
+import { isFixedDefence } from './defence';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { assignAttackBearings, swingAmount, swingStation, type AttackBearing, type BearingMember } from './manoeuvre';
 import { carriesCapitalRounds, isCapitalShip, priorityMultiplier } from './fireControl';
@@ -619,21 +620,25 @@ function approachLane(fleet: FleetState): number {
 export const ALTITUDE_LANES = [0, 1, -1, 0.5, -0.5, 1.5, -1.5] as const;
 /** A lane's height is this share of the fleet's engagement range per unit of lane. */
 export const ALTITUDE_LANE_STEP = 0.45;
-const altitudeLanes = new WeakMap<FleetState, { lane: number; base: number }>();
+interface AltitudeLane { lane: number; base: number; mobileNeighbour: boolean }
+const altitudeLanes = new WeakMap<FleetState, AltitudeLane>();
 
 /** The lane a fleet holds for the battle, from its place among its side's fleets in order of deployment. */
-export function altitudeLane(ctx: AiContext, fleet: FleetState): { lane: number; base: number } {
+export function altitudeLane(ctx: AiContext, fleet: FleetState): AltitudeLane {
   let cached = altitudeLanes.get(fleet);
   if (!cached) {
     let index = 0;
+    let mobileNeighbour = false;
     for (const other of ctx.fleets.values()) {
       if (other === fleet) break;
-      if (other.spec.side === fleet.spec.side) index++;
+      if (other.spec.side !== fleet.spec.side) continue;
+      index++;
+      mobileNeighbour ||= other.spec.ships.some(s => s.count > 0 && !isFixedDefence(s.classId));
     }
     // The second side mirrors the first, so opposing fleets of the same rank do not climb together.
     const sign = fleet.spec.side === 'A' ? 1 : -1;
     const step = ALTITUDE_LANES[index % ALTITUDE_LANES.length];
-    cached = { lane: step === 0 ? 0 : sign * step, base: fleet.anchor.y };
+    cached = { lane: step === 0 ? 0 : sign * step, base: fleet.anchor.y, mobileNeighbour };
     altitudeLanes.set(fleet, cached);
   }
   return cached;
@@ -884,9 +889,11 @@ export function fleetDecision(ctx: AiContext, fleet: FleetState, dt: number): vo
         // Closing range can be reached before adjacent fleets have separated
         // vertically. Finish the climb without advancing or wheeling the line.
         // Only use the height left inside the preferred engagement sphere.
-        const { lane, base } = altitudeLane(ctx, fleet);
+        // A lone escort group covering stationary platforms has no other
+        // mobile line to clear. Keep covering the original approach.
+        const { lane, base, mobileNeighbour } = altitudeLane(ctx, fleet);
         const climb = base + lane * range * ALTITUDE_LANE_STEP - fleet.anchor.y;
-        if (lane * climb > 0) {
+        if (mobileNeighbour && lane * climb > 0) {
           const extent = Math.sqrt(Math.max(0, desiredRange * desiredRange - delta.x * delta.x - delta.z * delta.z));
           const rise = Math.max(delta.y - extent, Math.min(delta.y + extent, climb));
           desired = v3(fleet.anchor.x, fleet.anchor.y + rise, fleet.anchor.z);
@@ -978,7 +985,7 @@ const roleStations = new WeakMap<FleetState, RoleStations>();
 function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
   let cached = roleStations.get(fleet);
   if (!cached || cached.formation !== fleet.orders.formation || cached.spacing !== fleet.orders.spacing || cached.shipCount !== ctx.ships.length) {
-    const members = ctx.ships.filter(member => member.fleetId === fleet.spec.id && member.maxSpeed > 0);
+    const members = ctx.ships.filter(member => member.fleetId === fleet.spec.id && member.maxSpeed > 0 && member.role !== 'fighter');
     const sums = new Map<string, { centre: Vec3; count: number }>();
     for (const member of members) {
       const key = member.role;
@@ -1001,9 +1008,12 @@ function roleStationsOf(ctx: AiContext, fleet: FleetState): RoleStations {
     // Geth translate their line as one instead of fanning out on independent
     // attack bearings. The formation itself still sets elevation and spacing.
     if (fleet.spec.faction !== 'geth') {
+      // Small squadrons only stagger adjacent hulls. A defensive screen
+      // deliberately crosses the centre to cover both sides of its arc.
+      const layered = fleet.orders.formation !== 'defensive_screen' && exceedsSquadronSize(members);
       for (const [role, list] of byRole) for (const [id, bearing] of assignAttackBearings(role, list)) {
         const station = byShip.get(id)!;
-        const hull = ctx.getShip(id);
+        const hull = layered && ctx.getShip(id);
         if (hull) {
           // Preserve separate altitude bands through contact. A ship already
           // a full length above its line can clear the middle by going over
