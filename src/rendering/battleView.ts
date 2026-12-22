@@ -49,7 +49,7 @@ import { deathLight, deathList, isStagedDeath } from './deathSequence';
 import { DAMAGE_LEVELS, WOUND_THRESHOLD, damageLook, destructionPlan, woundWidth, type DeathCause, type DestructionBurst, type DestructionPlan, type FatalBlow, type HullBox } from './destruction';
 import { CORE_STRIKE_FRACTION, crossesCore, MAX_WOUNDS, addWound, coolWounds, createHullDamage, damageHull, disposeHullDamage, isPlating, woundCount, type HullDamage } from './hullDamage';
 import { DAMAGE_ONSET, REAPER_ARMOUR_MESHES, REAPER_SEAM_MESHES, reaperDamageGlow, type ReaperDamageGlow } from './damageGlow';
-import { EmitterLightPool, easeEmitterCharge, emitterTarget } from './emitterLights';
+import { EmitterLightPool, easeEmitterCharge, emitterGather, emitterTarget } from './emitterLights';
 import { bloomFor, createBloomPipeline, type BloomPipeline } from './bloom';
 import { TONE_EXPOSURE } from './sceneColour';
 
@@ -760,6 +760,31 @@ export class BattleView {
         }
       }
       if(v.refit)v.refit.visible=close;
+      let gather = 0, engaged = false;
+      if ((v.reaperRig || ship.classId === 'collector_cruiser') && v.built.muzzle) {
+        let firing = false, imminent = false, stream = false;
+        for (const w of ship.weapons) {
+          if (w.def.antiSmall || (w.def.kind !== 'reaper_beam' && w.def.kind !== 'thanix')) continue;
+          const kinetic = ship.faction === 'reaper' && isReaperStream(w.def.id);
+          stream ||= kinetic;
+          if (w.beamRemaining > 0) firing = true;
+          else if (kinetic && ship.targetId) {
+            gather = Math.max(gather, emitterGather(w.cooldown, ship.subsystems.weapons, (1-alpha)*SIM_DT));
+          } else if (ship.targetId && w.cooldown < 1.5) imminent = true;
+        }
+        engaged = this.reaperEngaged(ship);
+        if (!engaged || firing) gather = 0;
+        const targetLight = Math.max(gather, emitterTarget(firing, imminent && engaged));
+        const charge = easeEmitterCharge(v.emitterCharge ?? 0, targetLight, dt);
+        v.emitterCharge = charge;
+        if (charge > .02) {
+          const sight = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
+          this.emitterLights.offer({ id: ship.id, charge, distanceSq: distanceSquared, size: lengthUnits,
+            color: stream ? 0xff2436 : v.built.glowColor,
+            aperture: stream && !firing && !sight && onScreen ? charge : 0,
+            position: v.built.group.localToWorld(v.built.muzzle.clone()) });
+        }
+      } else if (v.reaperRig) engaged = this.reaperEngaged(ship);
       if (v.reaperRig) {
         const detailRange = Math.max(55, lengthUnits * 10);
         const detailed = articulatedHeroes < 24 && (priority ||
@@ -767,23 +792,8 @@ export class BattleView {
         selectReaperRigDetail(v.reaperRig, detailed);
         if (detailed) {
           articulatedHeroes++;
-          // Combat stance once the target is within reach of the main battery (render-side reading of the
-          // simulation; nothing is written back).
-          animateReaperRig(v.reaperRig, ship, sim.time, dt, this.reaperEngaged(ship));
+          animateReaperRig(v.reaperRig, ship, sim.time, dt, engaged, gather);
         }
-      }
-      if ((v.reaperRig || ship.classId === 'collector_cruiser') && v.built.muzzle) {
-        // Weapon light: full while the main beam fires, partial when a shot at a target is imminent.
-        let firing = false, imminent = false;
-        for (const w of ship.weapons) {
-          if (w.def.antiSmall || (w.def.kind !== 'reaper_beam' && w.def.kind !== 'thanix')) continue;
-          if (w.beamRemaining > 0) firing = true;
-          else if (ship.targetId && w.cooldown < 1.5) imminent = true;
-        }
-        const charge = easeEmitterCharge(v.emitterCharge ?? 0, emitterTarget(firing, imminent && this.reaperEngaged(ship)), dt);
-        v.emitterCharge = charge;
-        if (charge > 0.02) this.emitterLights.offer({ id: ship.id, charge, distanceSq: distanceSquared, size: lengthUnits, color: v.built.glowColor,
-          position: this.tmpA.copy(v.built.muzzle).applyQuaternion(v.built.group.quaternion).add(v.built.group.position).clone() });
       }
       const speedFrac = Math.min(1, Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z) / Math.max(.01, ship.maxSpeed));
       if (level === 'full') for (const gl of v.glows)
@@ -1018,7 +1028,9 @@ export class BattleView {
     const { sim, molten, streamStart: start, streamEnd: end } = this;
     const streams = sim.streams;
     const lag = (1 - alpha) * SIM_DT, now = sim.time - lag;
-    molten.begin((streams?.length ?? 0) + this.outflow.begin(now), now, !!this.settings.reducedFlash);
+    const eyes = this.emitterLights.visible;
+    molten.begin((streams?.length ?? 0) + this.outflow.begin(now) + eyes.length, now, !!this.settings.reducedFlash);
+    for (const eye of eyes) if (eye.aperture) molten.gather(eye.position, eye.size, eye.aperture);
     if (streams) for (const pulse of streams) {
       const ship = sim.getShip(pulse.shooterId);
       const weapon = ship?.weapons[pulse.weaponIndex];
@@ -1029,7 +1041,8 @@ export class BattleView {
       const from = pulse.prevStart, at = pulse.start;
       const visual = !pulse.detached && ship.alive ? this.visuals.get(ship.id) : undefined;
       if (visual?.built.group.visible && visual.built.muzzle) {
-        start.copy(visual.built.muzzle).applyMatrix4(visual.built.group.matrixWorld);
+        // The group moved this frame. matrixWorld may still reflect the last render.
+        visual.built.group.localToWorld(start.copy(visual.built.muzzle));
       } else {
         start.set(from.x + (at.x - from.x) * alpha, from.y + (at.y - from.y) * alpha,
           from.z + (at.z - from.z) * alpha).multiplyScalar(KM);
@@ -1508,6 +1521,7 @@ export class BattleView {
           if (t && ordnance?.kind === 'disruptor_torpedo' && !e.glancing) {
             this.breaches.disruptor(pos, incoming, t, e.barrierDamage + e.hullDamage, v?.built.group ?? field);
           } else if (t) this.breaches.impact(e, pos, barrierContact, incoming, t, v?.built.group ?? field);
+          this.effects.terminalTracer(e, pos, ordnance);
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;
         }

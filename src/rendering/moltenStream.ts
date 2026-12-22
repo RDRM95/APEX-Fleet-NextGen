@@ -59,12 +59,18 @@ void main() {
   vec2 along = span > .00001 ? axis / span : vec2(1.,0.);
   vec2 transverse = vec2(-along.y,along.x);
   vec3 eye = mix(a,b,x);
-  float size = max(radius, -eye.z * .0046 / projectionMatrix[1][1]);
-  if (style < .5) {
-    eye.xy += transverse * position.y * size;
+  float screen = max(.001,-eye.z) / projectionMatrix[1][1];
+  float size = max(radius, screen * .0062);
+  // A gathering lens occupies just the origin quad. Depth testing still
+  // lets the cowl and the limbs hide it. No shaft, tip or contact exists.
+  if (tipFlags.w > 3.5) {
+    size = style == 1. ? min(radius, screen * .42) : 0.;
+    eye.xy += position.xy * size;
+  } else if (style < .5) {
+    eye.xy += transverse * position.y * size * 2.25;
   } else {
     if (style < 1.5 && tipFlags.w < 1.5) size = 0.;
-    eye.xy += (along * position.x + transverse * position.y) * size * 1.86;
+    eye.xy += (along * position.x + transverse * position.y) * min(size * 2.65, screen * .47);
   }
   gl_Position = projectionMatrix * vec4(eye,1.);
   #include <logdepthbuf_vertex>
@@ -103,60 +109,59 @@ void main() {
   float seconds = flow.y;
   vec3 light;
   float opacity = 0.;
-  if (local.z < .5) {
-    // The big pressure fronts move at simulation speed. Smaller currents
-    // roll along the surface more slowly to stay readable at 30 Hz.
-    // Follow broad folds of slag. At 30 fps even the finest moving vein
-    // advances under half a noise cell per frame. The pressure fronts
-    // above still arrive at their simulated times.
+  if (packet.y > 3.5) {
+    // A dark ruby well, a pin of light about a quarter into the gather,
+    // then white light beneath the red mantle. No oscillating fireball.
+    float q = flow.y;
+    float r = length(local.xy) / (.39 + .61*q);
+    float lens = smoothstep(.16,.42,q);
+    float pin = r / (.033 + .142*q);
+    float haze = (1.-smoothstep(.28,1.,r)) * exp2(-4.7*r);
+    float iris = abs(r - (.22 + .028*cos(atan(local.y,local.x+.0001)*6.)));
+    float rim = 1.-smoothstep(.002,.041,iris);
+    light = vec3(1.95,.018,.051) * (haze + .13*rim*(1.-q)) * q
+          + vec3(2.7,1.99,1.74) * lens * exp2(-1.6*pin*pin);
+  } else if (local.z < .5) {
+    // The white spine stays continuous between pressure crests. Heat
+    // peels back to carmine over the final ~0.16 s of local emission.
     float t = flow.x / max(.08,packet.z) - seconds * 4.6;
-    // Average the fine ripples once the core is down to a pixel.
-    float pixel = min(1.,fwidth(local.y));
+    float pixel = min(1.,fwidth(local.y)*2.25);
     float distant = smoothstep(.13,.59,max(pixel, fwidth(t)*.43));
     float eddy = noiseAt(.34*t);
-    float grainy = mix(noiseAt(2.54*t + eddy),.54,distant);
     float ridge = noiseAt(1.06*t - .68*seconds + eddy);
-    float head = (1.-struck) * (1.-smoothstep(0.,.08,age));
-    // The cooler sheath retains heat between bright surges. Only the
-    // narrow inner current follows every peak of the pressure curve.
-    float sheath = (.44 + .42*beat) * (1. - .39*u) * fall;
-    float swell = mix(sheath, pressure, .42) + .21 * head;
-    float y = local.y - (.124*(eddy-.5) + .043*(grainy-.5) + .064*(ridge-.5)) * (1.12-.56*swell) * (1.-.77*distant);
-    // Solid red mantle with fissures of orange, breaking up into islands
-    // of dull metal in the last fifth of the discharge.
-    float width = (.091 + .212*swell + .04*ridge) * (.79 + .31*eddy + .16*grainy);
-    float extent = max(width, .81*pixel);
+    float grainy = mix(noiseAt(2.54*t + eddy),.54,distant);
+    float opening = 1. - smoothstep(.04,.28,age);
+    float white = smoothstep(.03,.205,packet.w-age);
+    float energy = (.80 + .25*pressure + .19*opening) * (1.-.13*u);
+    float y = local.y*2.25 - (.093*(eddy-.5)+.055*(ridge-.5)) * (1.-.81*distant);
+    float width = (.165 + .044*ridge + .045*pressure) * (.85+.23*eddy);
+    float extent = max(width, .78*pixel);
+    float fill = width/extent;
     float r = abs(y) / extent;
-    float body = (1.-smoothstep(.68,1.13,r)) * (width / extent)
-               * smoothstep(.53,.88,fall + .51*ridge + .28*grainy);
-    float vein = abs(y/extent + .85*(ridge-.5));
-    float hot = (1.-smoothstep(.12,.69,vein)) * (.18 + .82*grainy);
-    float seam = abs(vein + .24*grainy - .68);
-    float crust = (.4 + .6*smoothstep(.015,.19,seam)) * (1.-.28*smoothstep(.57,.95,r));
-    float heat = .31 + .69*swell;
-    light = body * heat * (vec3(1.04,.016,.001) * crust + vec3(1.82,.37,.018) * hot * (.65 + .55*pressure));
-    opacity = body * .88;
-    float aura = (1.-smoothstep(.2,.95,abs(y))) * exp2(-3.*abs(y));
-    // Burgundy edges outline a darker, continuous column. The molten
-    // centre shows through in long incandescent streaks at close range.
-    float slip = abs(y/extent - .5*(eddy-.5) + .32);
-    float filament = 1.-smoothstep(.04,.22 + .2*pixel,slip);
-    light += vec3(1.19,.34,.076) * filament * body * pressure * (1. - distant);
-    light += vec3(.205,.008,.001) * aura * heat;
-    float scatter = grain(floor(t*1.47)+8.);
-    float z = y - sign(scatter-.5) * (width + .37*abs(scatter-.5) + .13*eddy);
-    float fleck = (1.-smoothstep(0.,.049,abs(z))) * smoothstep(.3,.49,abs(scatter-.5))
-                * (1.-smoothstep(.16,.46,abs(fract(t*1.47)-.5)));
-    light += vec3(1.55,.19,.013) * fleck * (.32 + .68*swell) * (1.-distant);
+    float body = (1.-smoothstep(.60,1.18,r)) * fill;
+    float vein = abs(y/extent + .41*(ridge-.5)*(1.-distant));
+    float spine = (1.-smoothstep(.18,.85,vein)) * (.78 + .34*grainy);
+    float current = 1. - smoothstep(.05,.24+.3*pixel,abs(vein-.68+.25*(eddy-.5)));
+    float hot = max(spine,.39*current) * white;
     float joint = smoothstep(0.,.65,local.x * packet.x / max(.08,packet.z));
-    light *= mix(.46,1.,joint);
-    opacity *= joint;
+    float aura = exp2(-3.95*abs(y)) * (1.-smoothstep(.55,2.24,abs(y)));
+    vec3 fringe = vec3(.69,.010,.022) * aura * (.7+.37*energy);
+    vec3 mantle = vec3(1.65,.045,.046) + vec3(2.15,1.41,1.09) * hot;
+    light = (body*mantle*energy + fringe) * mix(.59,1.,joint);
+    opacity = body*.87*joint;
+    // Detached filaments are visible only when the column is resolved.
+    float fleck = abs(y - sign(eddy-.5) * (width + .19*ridge + .12*grainy));
+    light += vec3(.60,.041,.036) * (1.-smoothstep(.006,.043,fleck))
+           * smoothstep(.56,.9,grainy) * (1.-distant) * white;
   } else {
     float r = length(local.xy);
-    float glow = exp2(-9.*r) * (1. - smoothstep(.46,.95,r));
+    float glow = exp2(-8.*r) * (1. - smoothstep(.46,.98,r));
     if (local.z < 1.5) {
-      light = vec3(1.6,.064,.006) * glow * (.23 + 1.3*pressure)
-            + vec3(1.75,.35,.043) * exp2(-80.*r*r) * pressure;
+      float flash = 1.-smoothstep(.006,.10,age);
+      float ring = 1.-smoothstep(.018,.066,abs(r-.23-.61*(1.-flash)));
+      light = vec3(2.2,.027,.059) * glow * (.69 + .55*pressure + flash)
+            + vec3(3.4,2.38,2.01) * exp2(-105.*r*r) * (.65+.65*pressure)
+            + vec3(1.,.079,.031) * ring * flash;
     } else if (struck < .5) {
       // A blunt front pushed up against the authoritative leading edge.
       float fold = noiseAt(9.*local.x - seconds*3.);
@@ -164,8 +169,8 @@ void main() {
       float edge = length(nose);
       float mass = 1.-smoothstep(.092,.132+.035*fold,edge);
       float wake = smoothstep(0.,.098,-local.x);
-      light = vec3(2.36,.124,.008) * mass * (.54 + .46*pressure) * (1.-wake*.79*fold)
-            + vec3(.39,.02,.0)*glow;
+      light = vec3(2.48,.87,.71) * mass * (.54 + .46*pressure) * (1.-wake*.79*fold)
+            + vec3(.51,.018,.028)*glow;
       opacity = mass*.85;
     } else {
       // Oblique ejecta spray back along the incoming stream on contact.
@@ -176,11 +181,11 @@ void main() {
       float streak = (1.-smoothstep(.019,.10,spray)) * (1.-smoothstep(.12,.85,r))
                    * (1.-smoothstep(.016,.17,abs(flight*.84-r)))
                    * (1.-smoothstep(-.35,.27,local.x));
-      light = vec3(1.53,.072,.004)*glow + vec3(2.27,.49,.045)*(exp2(-63.*r*r) + streak);
-      light *= .41 + 1.21*pressure;
+      light = vec3(1.98,.12,.048)*glow + vec3(2.63,1.58,.95)*exp2(-76.*r*r) + vec3(2.1,.63,.14)*streak;
+      light *= .72 + .78*pressure;
     }
   }
-  float fade = range * smoothstep(0.,.34,fall);
+  float fade = packet.y > 3.5 ? 1. : range * smoothstep(0.,.16,packet.w-age);
   gl_FragColor = vec4(light * strength * fade,opacity * fade);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -233,6 +238,15 @@ export class MoltenStreams {
     this.count = 0;
     this.time = time;
     this.material.uniforms.strength.value = reduced ? .47 : .94;
+  }
+  /** Pre-discharge light uses an otherwise degenerate stream instance.
+   * Its flag is outside the four live/detached, hit/miss combinations. */
+  gather(at: THREE.Vector3, hullLength: number, charge: number): void {
+    if (!(charge > .02 && hullLength > 0)) return;
+    this.origins.setXYZW(this.count, at.x, at.y, at.z, hullLength*.135);
+    this.timing.setXYZ(this.count, Math.min(1,charge), 0, 1);
+    this.travel.setXY(this.count, 0, 0);
+    this.tips.setXYZW(this.count++, at.x, at.y, at.z, 4);
   }
   /** Distances (including detached offset from the original emitter) are
    * render units. The shot clock advances in simulated seconds. */

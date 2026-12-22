@@ -17,7 +17,7 @@ const entries = manifest.trimEnd().split('\n')
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
   ['src/simulation/ai.ts', '23ff2f03617b6ee538a2c2d0d33a3c14bfa8187ae03cf1ae818f9361b38e912b'],
-  ['src/simulation/battle.ts', '064a51ffcdb3d795bf652b0fe518946c87c741c3351e7cbd5f0f544d8a17dbcd'],
+  ['src/simulation/battle.ts', '4c563f7e0ffb11e31c0662fa74466cd2f966f75f26f1adfab65d0a67b2a32570'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
@@ -94,7 +94,7 @@ const atlas = new Map([
   ['src/rendering/ships/turian.ts', 'cbc1cb5cf2a1b0e0bea3a587323ef6753a9628dc59753c4a0d7a21a4dd75066b'],
   ['src/simulation/constants.ts', '592e31c1c917f3d1caf2898d9a5988ea534b38c23bf0984cd130843cfa2dea98'],
   ['src/simulation/formations.ts', 'e34a48e483f634f39fc7d703ed6c0ab24953a0f60576f71cddb78749aa06c41c'],
-  ['src/simulation/types.ts', '124abf5c032016ead75d6e583e6526d765d8e86e354b82f6d656d75c098c26b2'],
+  ['src/simulation/types.ts', '5f77e9e8b2081706f7213c93493db6fa604e5d4b968fd84eafa50a0810cb6a81'],
   ['tests/alliance-hulls.test.ts', 'd2b7f83f47074b72714ef0a9b9632a008d208ff93706f77a13b0f76fd05a6a07'],
   ['tests/apex-dual-omaha.test.ts', '6c0c9e1f98a5d51ec4b5b865ae20376eb3cdaeb91f8e2861988866a5c758a243'],
   ['tests/breakup.test.ts', '5f6894a3dd7ccf7d52c8341d3f4ab1a83b58e7c0cdfd0e5e410ef4c2d0d96783'],

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Torpedoes } from './torpedoes';
 export { missileScale } from './torpedoes';
 import { projectileBatch } from './projectileTrails';
+import { TracerSelection } from './tracerSelection';
 import { Rng } from '@/core/rng';
 import { KM } from './geometry';
 import { HullBarriers } from './barriers';
@@ -11,6 +12,21 @@ import { breakupVelocity } from './breakup';
 import { FragmentBatch, SparkBatch } from './effectBatches';
 import { NuclearDetonations, planDetonation, type DetonationMoment } from './nuclear';
 import { Wrecks } from './wrecks';
+import type { BattleEvent } from '@/simulation/types';
+import type { WeaponDef } from '@/data/types';
+
+const COOLING_LIFE = .20;
+const COOLING_LIMIT = 64;
+
+function tracerScale(calibre: number): number {
+  return calibre >= 10000 ? Math.min(2.7, 1.6 + Math.log10(calibre / 10000) * .55) : 1;
+}
+
+function wakeLength(speed: number, big: boolean, length: number, scale: number,
+                    weapon?: { pierce?: unknown; blast?: unknown }): number {
+  const seconds = weapon?.pierce ? .052 : big ? (weapon?.blast ? .067 : .098) : .083;
+  return Math.max(big ? 1.5 : .8, speed * seconds) * length * Math.sqrt(scale) * (weapon?.pierce ? RAIL_STREAK : 1);
+}
 
 /**
  * Pooled visual effects: tracer projectiles, beams, impact flashes, barrier
@@ -142,12 +158,21 @@ export class EffectsSystem {
 
   // Tracers (instanced).
   private readonly tracerMax = 1024;
+  private readonly tracerSelection = new TracerSelection(this.tracerMax);
   private readonly tracerMesh: THREE.InstancedMesh;
   private readonly tracerColour = new THREE.Color();
   private readonly tracerAxis = new THREE.Vector3();
   private readonly tracerRight = new THREE.Vector3();
   private readonly tracerUp = new THREE.Vector3();
   private readonly tracerFrame = new THREE.Matrix4();
+  // Stationary terminal wakes share the live batch. Only a transform and
+  // colour survive contact, never a reference to a projectile or hull.
+  private readonly coolingWakes = Array.from({ length: COOLING_LIMIT }, () => ({
+    frame: new THREE.Matrix4(), tint: new THREE.Color(), start: 0,
+  }));
+  private coolingNext = 0;
+  private coolingCount = 0;
+  private coolingTime = 0;
 
   // Beams.
   private readonly beamPool: { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite }[] = [];
@@ -516,23 +541,52 @@ export class EffectsSystem {
 
   // --------------------------------------------------------- per-frame sync
 
+  /** Place the positive end of the stroke exactly on the tip. */
+  private orientTracer(frame: THREE.Matrix4, px: number, py: number, pz: number, width: number, length: number): void {
+    const dir = this.tracerAxis, right = this.tracerRight, up = this.tracerUp;
+    if (Math.abs(dir.y) < .98) right.set(dir.z, 0, -dir.x);
+    else right.set(0, -dir.z, dir.y);
+    right.setLength(width);
+    up.crossVectors(dir, right);
+    dir.multiplyScalar(length);
+    frame.makeBasis(right, up, dir).setPosition(px - dir.x * .5, py - dir.y * .5, pz - dir.z * .5);
+  }
+
+  /** The worker removes a stopped round before presenting its final tick.
+   * Hold just the last length of hot wake, ending on the corrected surface.
+   * Never stretch a short flight back past its launch point. */
+  terminalTracer(e: Extract<BattleEvent, { type: 'projectile_impact' }>, pos: THREE.Vector3, weapon?: WeaponDef): void {
+    const origin = e.trailOrigin;
+    if (!origin || e.through !== undefined || weapon?.kind !== 'mass_accelerator' ||
+        weapon.pierce || weapon.damage < 600 || !(e.hullDamage > 0 || e.barrierDamage > 0)) return;
+    const dir = this.tracerAxis.set(pos.x - origin.x * KM, pos.y - origin.y * KM, pos.z - origin.z * KM);
+    const flight = dir.length();
+    if (!(flight > 1e-5)) return;
+    dir.multiplyScalar(1 / flight);
+    const size = tracerSize(weapon.damage), scale = tracerScale(weapon.damage);
+    const length = Math.min(flight, wakeLength(weapon.projectileSpeed * KM, true, size.length, scale, weapon));
+    const wake = this.coolingWakes[this.coolingNext];
+    this.orientTracer(wake.frame, pos.x, pos.y, pos.z, size.width * scale, length);
+    wake.tint.setHex(tracerColour(weapon));
+    wake.start = this.coolingTime;
+    this.coolingNext = (this.coolingNext + 1) % COOLING_LIMIT;
+    this.coolingCount = Math.min(this.coolingCount + 1, COOLING_LIMIT);
+  }
+
   /** Update tracers from simulation projectiles (positions in km). */
   setTracers(items: readonly { id?: number; prevPos?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number, pinnedId?:number): void {
     let n = 0;
-    const dir = this.tracerAxis, right = this.tracerRight, up = this.tracerUp;
+    const dir = this.tracerAxis;
     let lastTint = -1;
-    const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
-    // Keep the tracked round in the same batch even when a heavy battle
-    // thins ordinary tracers. Never draw a second copy or exceed capacity.
-    const pinned = pinnedId===undefined || stride===1 ? -1 : items.findIndex(item=>item.id===pinnedId);
-    for(let i=pinned<0 ? 0 : -stride;i<items.length;i+=stride){
-      if(i===pinned && i>=0) continue;
-      const it=items[i<0?pinned:i];
+    // Leave the common unsaturated path at one pass. A tracked round gets
+    // the first slot even when it would normally be skipped by the belt.
+    const selection = items.length > this.tracerMax || pinnedId !== undefined ? this.tracerSelection : undefined;
+    const count = selection ? selection.select(items, pinnedId) : items.length;
+    for (let i = 0; i < count; i++) {
+      const it = items[selection ? selection.indices[i] : i];
       const calibre=it.weapon?.damage??(it.big?900:50);
       const big=calibre>=600;
-      if (n >= this.tracerMax) break;
-      // A light cannon's rounds are drawn one in four, as tracer is loaded (see visualWeight.ts).
-      if (!tracerShown(calibre, it.id ?? 0)) continue;
+      if (!selection && !tracerShown(calibre, it.id ?? 0)) continue;
       // Match the hull interpolation interval. Extrapolating here drew
       // fast slugs through a deck before the next collision tick.
       const prev = it.prevPos ?? it.pos;
@@ -546,32 +600,40 @@ export class EffectsSystem {
       // Subtle calibre-dependent visual thickness: large HADES/NOVA
       // projectiles read as heavy axial slugs, not a global bloom flash.
       // Projectile origin, timing, trajectory and impact remain sim-owned.
-      const superHeavy=calibre>=10000?
-        Math.min(2.7,1.6+Math.log10(calibre/10000)*0.55):1;
+      const superHeavy = tracerScale(calibre);
       // Secondary guns are fine streaks, so the main batteries read first (see visualWeight.ts).
       const size = tracerSize(calibre);
       // A piercing round is drawn as a long lance of light: it is through the line before the eye has followed it.
-      const wakeSeconds = it.weapon?.pierce ? .052 : big ? (it.weapon?.blast ? .067 : .098) : .083;
-      let len = Math.max(big ? 1.5 : 0.8, speed * wakeSeconds) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
+      let len = wakeLength(speed, big, size.length, superHeavy, it.weapon);
       // Keep the tip on the simulated round, the entire wake behind it.
       if (it.weapon && it.ttl !== undefined)
         len = railStreak(len, speed, it.ttl + (it.prevPos ? (1 - alpha) * dt : 0), it.weapon);
       // Build the oriented frame directly. Thousands of lookAt calls would
       // also update world matrices and round-trip through Euler angles.
-      if (Math.abs(dir.y) < .98) right.set(dir.z, 0, -dir.x);
-      else right.set(0, -dir.z, dir.y);
-      right.setLength(size.width * superHeavy);
-      up.crossVectors(dir, right);
-      dir.multiplyScalar(len);
-      this.tracerFrame.makeBasis(right, up, dir).setPosition(px - dir.x * .5, py - dir.y * .5, pz - dir.z * .5);
+      this.orientTracer(this.tracerFrame, px, py, pz, size.width * superHeavy, len);
       const tint = tracerColour(it.weapon);
       if (tint !== lastTint) { this.tracerColour.setHex(tint); lastTint = tint; }
       this.tracerMesh.setColorAt(n, this.tracerColour);
       this.tracerMesh.setMatrixAt(n++, this.tracerFrame);
     }
+    const cooling = this.tracerMesh.geometry.getAttribute('cooling') as THREE.InstancedBufferAttribute | undefined;
+    if (cooling) {
+      cooling.array.fill(0, 0, n);
+      // Live tracks always win. Discard old or crowded-out wakes for good
+      // so they cannot flash back on when the next volley clears.
+      this.coolingCount = Math.min(this.coolingCount, this.tracerMax - n);
+      for (let i = 0; i < this.coolingCount; i++) {
+        const wake = this.coolingWakes[(this.coolingNext + COOLING_LIMIT - 1 - i) % COOLING_LIMIT];
+        const age = (this.coolingTime - wake.start) / COOLING_LIFE;
+        if (age >= 1) { this.coolingCount = i; break; }
+        cooling.setX(n, Math.max(.001, age));
+        this.tracerMesh.setColorAt(n, wake.tint);
+        this.tracerMesh.setMatrixAt(n++, wake.frame);
+      }
+    }
     this.tracerMesh.count = n;
     if (!n) return;
-    for (const a of [this.tracerMesh.instanceMatrix, this.tracerMesh.instanceColor]) {
+    for (const a of [this.tracerMesh.instanceMatrix, this.tracerMesh.instanceColor, cooling]) {
       if (!a) continue;
       a.clearUpdateRanges();
       a.addUpdateRange(0, a.itemSize * n);
@@ -661,6 +723,7 @@ export class EffectsSystem {
   }
 
   update(dt: number): void {
+    this.coolingTime += dt;
     const rings = [];
     for (const ring of this.nuclearRings) {
       ring.life -= dt;
@@ -775,6 +838,7 @@ export class EffectsSystem {
     this.setBeams([]);
     this.setPointDefence([]);
     this.tracerMesh.count = 0;
+    this.coolingCount = this.coolingNext = this.coolingTime = 0;
     this.torpedoes.clear();
     this.flashLight.intensity = 0;
   }

@@ -12,7 +12,20 @@ export const EMITTER_LIGHT_COUNT = 2;
 export const EMITTER_RISE_S = 0.45;
 export const EMITTER_FALL_S = 1.6;
 
+/** In the close pass over Earth, the red light gathers for about 2.3 s.
+ * Read the existing countdown. An arriving ship with a ready mount can
+ * still fire immediately, and a held shot cannot accumulate false flashes. */
+export const GATHER_SECONDS = 2.3;
+export function emitterGather(cooldown: number, health: number, lag: number): number {
+  const remaining = cooldown / (.4 + .6 * health) + lag;
+  if (remaining <= 0) return Math.max(0, 1 + remaining / .6);
+  const t = Math.max(0, 1 - remaining / GATHER_SECONDS);
+  return t * (.84 + .16 * t);
+}
+
 export interface EmitterCandidate {
+  /** A charging eye, separate from a confirmed stream. */
+  aperture?: number;
   id: string;
   /** Eased charge, 0 to 1. */
   charge: number;
@@ -70,6 +83,7 @@ export class EmitterLightPool {
   }
 
   begin(): void { this.candidates.length = 0; }
+  get visible(): readonly EmitterCandidate[] { return this.candidates; }
   offer(candidate: EmitterCandidate): void { this.candidates.push(candidate); }
   /** Assigns the pool; unused lights go dark but stay in the scene. */
   end(): void {

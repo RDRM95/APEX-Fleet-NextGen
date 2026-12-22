@@ -397,6 +397,8 @@ export type BattleEvent =
   | { t: number; type: 'primary_volley_issued'; fleetId: string; side: Side }
   | { t: number; type: 'weapon_fired'; shipId: string; weaponId: string; targetId: string; weaponIndex: number; kind: string }
   | { t: number; type: 'projectile_impact'; shipId: string; targetId: string; damage: number; damageType: DamageType; barrierDamage: number; hullDamage: number; pos: Vec3; glancing?: boolean; weaponId?: string;
+      /** Fixed launch point of a spent main round. Its shooter can have moved since firing. */
+      trailOrigin?: Vec3;
       /** Immediate post-impact state. A worker frame may contain later hits on the same ship. */
       barriersAfter?: number; barriersCollapsed?: boolean;
       /** Reserved HADES yield. Internal damage is present only for a confirmed detonation and is included in hullDamage. */

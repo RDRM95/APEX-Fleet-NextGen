@@ -1396,7 +1396,7 @@ export class BattleSimulation implements AiContext {
     }
   }
 
-  private applyHit(shooter: ShipState, target: ShipState, weapon: EffectiveWeapon, damage: number, pos: Vec3, glancing = false, through?: number): void {
+  private applyHit(shooter: ShipState, target: ShipState, weapon: EffectiveWeapon, damage: number, pos: Vec3, glancing = false, through?: number, trailOrigin?: Vec3): void {
     const out = applyProjectileDamage(target, damage, weapon, this.rng, this.time, this.watch.protected(target));
     if (target.isNormandy) {
       this.watch.evade(target, shooter.pos, this.time, !!out.heroGraze);
@@ -1422,6 +1422,7 @@ export class BattleSimulation implements AiContext {
       glancing,
       weaponId: weapon.id,
       ...(through === undefined ? {} : { through }),
+      ...(trailOrigin ? { trailOrigin } : {}),
     });
     if (out.internalDetonated) this.emit({ t: this.time, type: 'hades_detonation', shipId: shooter.id, targetId: target.id, weaponId: weapon.id,
       internalDamage: out.internalWarheadDamage ?? 0, payloadDamage: out.payloadDamage ?? 0, pos: clone(target.pos), entry: clone(pos) });
@@ -1506,7 +1507,16 @@ export class BattleSimulation implements AiContext {
         const shooter = this.shipById.get(p.shooterId), pierce = p.weapon.pierce, through = p.struck?.length ?? 0;
         if (shooter) {
           const fraction = glanceMultiplier(p.vel, hitPoint, struck);
-          this.applyHit(shooter, struck, p.weapon, p.weapon.damage * (p.power ?? 1) * fraction, hitPoint, fraction < 0.999, pierce ? through : undefined);
+          // Only stopped main rounds need a final visible track. Reconstruct
+          // the origin from the launch lifetime and constant velocity, so the
+          // normal projectile and snapshot arrays don't grow. The contact
+          // point already includes the fraction flown during this last tick.
+          let trailOrigin: Vec3 | undefined;
+          if (!pierce && p.weapon.kind === 'mass_accelerator' && p.weapon.damage >= 600 && p.weapon.projectileSpeed > 0) {
+            const launchLife = p.weapon.range * 1.6 / p.weapon.projectileSpeed + 0.5;
+            trailOrigin = addScaled(p.prevPos, p.vel, -Math.max(0, launchLife - (p.ttl + dt)));
+          }
+          this.applyHit(shooter, struck, p.weapon, p.weapon.damage * (p.power ?? 1) * fraction, hitPoint, fraction < 0.999, pierce ? through : undefined, trailOrigin);
         }
         if (!pierce || through + 1 >= pierce.hulls) { spent = true; break; }
         (p.struck ??= []).push(struck.id);
