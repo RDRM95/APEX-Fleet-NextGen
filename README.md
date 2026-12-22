@@ -61,7 +61,7 @@ Press **?** to find a shortcut. **Y** toggles Watch and **P** toggles panels. Cy
 
 Start at **1×**. Press **[** once for **0.75×** or **]** to return to normal. The speed control changes playback for the whole battle. You can still pan a camera while paused. For a comparison, use the same seed and starting distance. More ships can reach combat together after a long approach.
 
-A mass round leaves a narrow streak. A guided torpedo carries a visible engine and wake. For Reaper streams, watch the leading edge reach its first contact and the last material travel on after the source cuts off.
+A mass round leaves a white-blue streak. A guided torpedo carries a visible engine and wake. Watch a Reaper from slightly off its nose to see the aperture gather red light before a discharge. A ship that arrives ready to fire may skip the buildup. [Compare the effects and footage notes](atlas/earth-volley.md).
 
 ### Read impacts
 
