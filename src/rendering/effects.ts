@@ -1,3 +1,4 @@
+import { ruptureTexture } from './ruptureTexture';
 import { spallMaterial, tornFragments } from './spall';
 import { RAIL_STREAK, explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
 import * as THREE from 'three';
@@ -58,6 +59,10 @@ interface Spark {
   maxLife: number;
   startScale: number;
   endScale: number;
+  /** Time to ignition. The cloud keeps its parent hull's momentum. */
+  delay?: number;
+  /** Direction relative to the parent, for a cooling tail. */
+  ejecta?: THREE.Vector3;
   /** Linear colour. */
   r: number; g: number; b: number;
 }
@@ -136,8 +141,10 @@ export class EffectsSystem {
   private fragments: Fragment[] = [];
   readonly barriers = new HullBarriers();
   /** One batch per spark texture, then one for the HADES core, which shows through hulls. */
-  private readonly sparkTextures = [this.flashTex, this.fireTex, this.smokeTex, this.blueTex, this.redTex];
-  private readonly sparkBatches = [...this.sparkTextures.map(texture => new SparkBatch(texture)), new SparkBatch(this.blueTex, false)];
+  private readonly cloud = ruptureTexture();
+  private readonly sparkTextures: THREE.Texture[] = [this.flashTex, this.fireTex, this.smokeTex, this.blueTex, this.redTex, this.cloud];
+  private readonly cloudBatch = this.sparkTextures.indexOf(this.cloud);
+  private readonly sparkBatches = [...this.sparkTextures.map(texture => new SparkBatch(texture,true,1024,texture===this.cloud)), new SparkBatch(this.blueTex, false)];
   private readonly sparkColour = new THREE.Color();
   private nuclearRings: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; size: number; span: number }[] = [];
   private ringPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -241,7 +248,7 @@ export class EffectsSystem {
 
   private spark(pos: THREE.Vector3, vel: THREE.Vector3, life: number, startScale: number, endScale: number, tex: THREE.Texture, color: number): void {
     if (this.sparks.length > 900) return;
-    this.addSpark(this.sparkTextures.indexOf(tex as THREE.CanvasTexture), pos, vel, life, startScale, startScale, endScale, color);
+    this.addSpark(this.sparkTextures.indexOf(tex), pos, vel, life, startScale, startScale, endScale, color);
   }
 
   // ------------------------------------------------------------ event hooks
@@ -319,21 +326,23 @@ export class EffectsSystem {
     for (let i = 0; i < fires; i++) {
       const off = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.3);
       const s = size * (0.14 + this.rng.next() * 0.22);
-      this.spark(pos.clone().add(off), off.clone().multiplyScalar(0.5).add(velocity), 0.5 + this.rng.next() * 0.8, s * 0.3, s * 1.7, reaper && this.rng.chance(0.5) ? this.redTex : this.fireTex, 0xffffff);
+      this.spark(pos.clone().add(off), off.clone().multiplyScalar(0.5).add(velocity), 0.5 + this.rng.next() * 0.8, s * .45, s * 1.94, this.cloud, reaper ? 0xff7350 : 0xffffff);
     }
     // Molten metal, fast and bright, and plating, slower and for longer.
-    const streaks = Math.min(26, Math.round(8 * shards + size));
+    const streaks = Math.min(26, Math.round(8 * shards + size), 900 - this.sparks.length);
     for (let i = 0; i < streaks; i++) {
       const way = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).normalize();
-      this.spark(pos.clone().addScaledVector(way, size * 0.1), way.multiplyScalar(size * (0.5 + 1.1 * this.rng.next())).add(velocity), 0.6 + this.rng.next() * 1.1,
-        size * 0.11, size * 0.012, this.fireTex, reaper ? 0xff7a48 : i % 2 ? 0xffb060 : 0xfff0d0);
+      const start = pos.clone().addScaledVector(way, size * .055);
+      const ejecta = way.multiplyScalar(size * (.6 + 1.28 * this.rng.next()));
+      this.spark(start, ejecta.clone().add(velocity), .6 + this.rng.next() * 1.1,
+        size * .087, size * .007, this.fireTex, reaper ? 0xff7a48 : i % 2 ? 0xffb060 : 0xfff0d0);
+      this.sparks[this.sparks.length-1].ejecta = ejecta;
     }
-    const plates = Math.min(90, Math.floor(8 + size * 5 * shards));
+    const plates = Math.min(90, MAX_FRAGMENTS-this.fragments.length, Math.floor(8 + size * 5 * shards));
     for (let i = 0; i < plates; i++) {
       const way = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1));
       this.shard(pos.clone().addScaledVector(way, size * 0.14), way.multiplyScalar(size * 0.22).add(velocity), size * (0.012 + this.rng.next() ** 2 * 0.05), 8 + this.rng.next() * 9);
     }
-    this.drawFragments();
     if (big && 40 * size * flash > this.flashLight.intensity) {
       this.flashLight.position.copy(pos);
       this.flashLight.color.setHex(reaper ? 0xff6040 : 0xffb070);
@@ -499,28 +508,35 @@ export class EffectsSystem {
   /** A fireball of the given size (render units): fire, a core flash, a cloud, plating, and the pooled light for a big one. */
   private fireballOf(pos: THREE.Vector3, size: number, reaper: boolean, velocity: THREE.Vector3, flash: number): void {
     const big = size > 4;
-    const n = Math.round((big ? 30 : size > 1.5 ? 14 : 6) * flash);
+    const n = Math.min(899 - this.sparks.length, Math.round((big ? 24 : size > 1.5 ? 12 : 6) * flash));
     for (let i = 0; i < n; i++) {
       const off = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.45);
-      const delay = this.rng.next() * (big ? 1.4 : 0.4);
-      const life = 0.7 + this.rng.next() * 0.7 + delay;
-      const s = size * (0.2 + this.rng.next() * 0.35);
-      this.spark(pos.clone().add(off), velocity.clone().multiplyScalar(0.8), life, s * 0.3, s * 1.8, reaper && this.rng.chance(0.5) ? this.redTex : this.fireTex, 0xffffff);
+      const delay = i < 2 ? 0 : this.rng.next() ** 1.5 * (big ? .86 : .24);
+      const life = .58 + this.rng.next()*.85;
+      const s = size * (.23 + this.rng.next()*.35);
+      const jet = i%3 === 0;
+      const relative = off.clone().multiplyScalar(jet ? 2.35 : .27);
+      this.spark(pos.clone().addScaledVector(off,.34), velocity.clone().add(relative), life,
+        jet ? size*.11 : s*.3, jet ? size*.008 : s*1.55,
+        jet ? this.fireTex : this.cloud, jet ? 0xffc993 : reaper ? 0xff805f : 0xffffff);
+      const spark = this.sparks[this.sparks.length-1];
+      spark.delay = jet ? 0 : delay;
+      if (jet) spark.ejecta = relative;
     }
     // Core flash.
     this.spark(pos, velocity.clone(), 0.35, size * 0.8, size * 2.2, this.flashTex, 0xffffff);
     // Smoke / debris cloud.
-    for (let i = 0; i < explosionSmoke(size); i++) {
+    for (let i = 0; i < explosionSmoke(size) && this.sparks.length < 900; i++) {
       const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.5).add(velocity);
       this.spark(pos, v, 4 + this.rng.next() * 4, size * 0.4, size * 2.2, this.smokeTex, 0x9a9a9a);
     }
     // Plating thrown clear.
-    const fragments = Math.min(60, Math.floor(size * 5));
+    const fragments = Math.min(60, MAX_FRAGMENTS-this.fragments.length, Math.floor(size * 5));
     for (let i = 0; i < fragments; i++) {
       this.shard(pos.clone().add(new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.3)),
         new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.35).add(velocity), size * (0.02 + this.rng.next() ** 2 * 0.07), 12 + this.rng.next() * 10);
     }
-    if (fragments > 0) this.drawFragments();
+    // Fragments from all breakups are committed together in update().
     if (big) {
       this.flashLight.position.copy(pos);
       this.flashLight.color.setHex(reaper ? 0xff6040 : 0xffb070);
@@ -532,7 +548,7 @@ export class EffectsSystem {
   /** Secondary explosion along a dying capital ship (pre-destruction sequence). */
   /** A secondary explosion on a dying hull. `drift` is the hull's own velocity, so the burst stays with it. */
   secondary(pos: THREE.Vector3, size: number, drift = new THREE.Vector3()): void {
-    this.spark(pos, drift.clone(), 0.5, size * 0.3, size * 1.1, this.fireTex, 0xffffff);
+    this.spark(pos, drift.clone(), .61, size*.23, size*1.2, this.cloud, 0xffffff);
     for (let i = 0; i < 4; i++) {
       const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.5).add(drift);
       this.spark(pos, v, 0.8, size * 0.15, size * 0.03, this.fireTex, 0xffc080);
@@ -734,24 +750,50 @@ export class EffectsSystem {
     }
     this.nuclearRings = rings;
     // Sparks.
-    const keep: Spark[] = [];
+    let written = 0, tailBudget = 180;
     for (const batch of this.sparkBatches) batch.begin();
     for (const s of this.sparks) {
       // Newly queued sparks must survive their first presented frame,
       // even when a catch-up or accelerated tick spans the whole flash.
-      const step = s.life === s.maxLife ? Math.min(dt, s.maxLife * .25) : dt;
+      let elapsed = dt;
+      if (s.delay) {
+        const skip = Math.min(s.delay, elapsed);
+        s.delay -= skip;
+        elapsed -= skip;
+        s.pos.addScaledVector(s.vel, skip);
+        if (s.delay > 0) { this.sparks[written++] = s; continue; }
+      }
+      const step = s.life === s.maxLife ? Math.min(elapsed, s.maxLife * .25) : elapsed;
       s.life -= step;
       if (s.life <= 0) continue;
       const t = 1 - s.life / s.maxLife;
       s.pos.addScaledVector(s.vel, step);
-      this.sparkBatches[s.batch].push(s.pos.x, s.pos.y, s.pos.z, s.startScale + (s.endScale - s.startScale) * t, s.r, s.g, s.b,
-        t < 0.1 ? t / 0.1 : 1 - (t - 0.1) / 0.9);
-      keep.push(s);
+      const alpha = t < .1 ? t/.1 : (1-t)/.9;
+      if (s.batch === this.cloudBatch) {
+        const scale = s.startScale+(s.endScale-s.startScale)*t*(2-t);
+        this.sparkBatches[s.batch].push(s.pos.x,s.pos.y,s.pos.z,scale,s.maxLife+s.startScale,
+          s.g*(1-.9*t),s.b*(1-t)*(1-t),alpha*.84);
+      } else {
+        this.sparkBatches[s.batch].push(s.pos.x,s.pos.y,s.pos.z,s.startScale+(s.endScale-s.startScale)*t,s.r,s.g,s.b,alpha);
+      }
+      if (s.ejecta && tailBudget > 0) {
+        // Only the hot end of a fragment emits light. Sample its wake
+        // in the wreck's frame, so moving hulls do not trail backwards.
+        const e = s.ejecta;
+        const span = Math.min(s.maxLife - s.life,.135);
+        for (let i = 1; i <= 5 && tailBudget > 0; i++, tailBudget--) {
+          const k = i / 6, back = k * span;
+          const fade = (1-k)*(1-t);
+          this.sparkBatches[s.batch].push(s.pos.x-e.x*back,s.pos.y-e.y*back,s.pos.z-e.z*back,
+            s.startScale*(.82-.53*k)*(1-.76*t),s.r,s.g*(1-k),s.b*(1-k)*(1-k),fade*.71);
+        }
+      }
+      this.sparks[written++] = s;
     }
     for (const batch of this.sparkBatches) batch.commit();
-    this.sparks = keep;
+    this.sparks.length = written;
     // Generic fragments.
-    const keepF: Fragment[] = [];
+    let remaining = 0;
     for (const f of this.fragments) {
       f.life -= dt;
       if (f.life <= 0) continue;
@@ -760,9 +802,9 @@ export class EffectsSystem {
       f.rotation.y += f.spin.y * dt;
       f.rotation.z += f.spin.z * dt;
       if (f.life < 2) f.scale *= Math.max(0.6, 1 - dt * 0.3);
-      keepF.push(f);
+      this.fragments[remaining++] = f;
     }
-    this.fragments = keepF;
+    this.fragments.length = remaining;
     this.drawFragments();
     this.wrecks.update(dt);
     this.barriers.update(dt);
@@ -817,7 +859,7 @@ export class EffectsSystem {
     for (const geometry of geometries) geometry.dispose();
     for (const material of materials) material.dispose();
     for (const beam of this.beamPool) beam.impact.material.dispose();
-    for (const texture of [this.flashTex, this.fireTex, this.smokeTex, this.blueTex, this.redTex]) texture.dispose();
+    for (const texture of this.sparkTextures) texture.dispose();
     for (const batch of this.fragmentBatches) batch.dispose();
     for (const geometry of this.debrisGeo) geometry.dispose();
     this.debrisMat.dispose();

@@ -2,6 +2,15 @@ import { Vector3 } from 'three';
 import { STREAM_FADE_RANGE } from '@/core/streamProfile';
 import type { MoltenStreams } from './moltenStream';
 
+export const CONTACT_FADE = .16;
+interface ContactHeat {
+  start: Vector3;
+  end: Vector3;
+  width: number;
+  frame: number;
+  last: number;
+}
+
 interface Outflow {
   axis: Vector3;
   muzzle: Vector3;
@@ -19,6 +28,8 @@ interface Outflow {
  * more range, fading in the original draw. One recycled record per active
  * miss. No entity, hit query, particle emitter or work per passing round. */
 export class StreamRunout {
+  private readonly contacts = new Map<object, ContactHeat>();
+  private readonly spare: ContactHeat[] = [];
   private readonly live = new Map<object, Outflow>();
   private readonly pool: Outflow[] = [];
   private readonly start = new Vector3();
@@ -29,7 +40,25 @@ export class StreamRunout {
   begin(time: number): number {
     this.frame++;
     this.clock = time;
-    return this.live.size;
+    return this.live.size + this.contacts.size;
+  }
+
+  /** A kill can stop emission long before the scheduled falloff. Keep
+   * only the last measured segment. Never read a moving target again.
+   * A normal cutoff or continued miss already has its own tail. */
+  observe(key: object, start: Vector3, end: Vector3, width: number, hit: boolean, remaining: number): void {
+    let row = this.contacts.get(key);
+    if (!hit || remaining <= CONTACT_FADE || start.distanceToSquared(end)<.0001) {
+      if (row) { this.contacts.delete(key); this.spare.push(row); }
+      return;
+    }
+    if (!row) {
+      if (this.contacts.size >= 64) return;
+      row = this.spare.pop() ?? { start:new Vector3(), end:new Vector3(), width:0, frame:0, last:0 };
+      this.contacts.set(key, row);
+    }
+    row.start.copy(start); row.end.copy(end);
+    row.width = width; row.frame = this.frame; row.last = this.clock;
   }
 
   /** Called only for unblocked misses which reached the range boundary. */
@@ -59,7 +88,14 @@ export class StreamRunout {
   /** Once the last packet has left simulation space, keep drawing just
    * the free material. Pause, slow motion and skipped ticks share one clock. */
   private previous?: number;
-  finish(batch: Pick<MoltenStreams, 'add'>): void {
+  finish(batch: Pick<MoltenStreams, 'add'> & Partial<Pick<MoltenStreams,'cool'>>): void {
+    for (const [key,c] of this.contacts) {
+      if (c.frame === this.frame) continue;
+      const age = (this.clock - c.last)/CONTACT_FADE;
+      if (age >= 1 || age < 0) {
+        this.contacts.delete(key); this.spare.push(c);
+      } else batch.cool?.(c.start, c.end, c.width, age);
+    }
     const dt = Math.max(0, this.clock - (this.previous ?? this.clock));
     this.previous = this.clock;
     if (!this.live.size) return;
@@ -80,5 +116,5 @@ export class StreamRunout {
       batch.add(this.start,this.end,r.width,true,false,r.age,r.speed,r.duration,r.range,r.tail);
     }
   }
-  clear(): void { this.live.clear(); this.previous = undefined; }
+  clear(): void { this.contacts.clear(); this.live.clear(); this.previous = undefined; }
 }

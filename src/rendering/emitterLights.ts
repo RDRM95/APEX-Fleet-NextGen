@@ -23,6 +23,21 @@ export function emitterGather(cooldown: number, health: number, lag: number): nu
   return t * (.84 + .16 * t);
 }
 
+/** A ready emitter on approach can reach the range boundary long
+ * after its recharge timer went negative. Warm it on closing motion only.
+ * This is a dim cue, with no flash, trigger or change to shot timing. */
+type Motion = { pos: {x:number;y:number;z:number}; vel: {x:number;y:number;z:number} };
+export function approachHeat(source: Motion, target: Motion, range: number): number {
+  const x = target.pos.x-source.pos.x, y = target.pos.y-source.pos.y, z = target.pos.z-source.pos.z;
+  const d2 = x*x + y*y + z*z;
+  if (d2 <= range*range || d2 > range*range*1.21) return 0;
+  const closing = x*(source.vel.x-target.vel.x)+y*(source.vel.y-target.vel.y)+z*(source.vel.z-target.vel.z);
+  if (!(closing>0)) return 0;
+  const d = Math.sqrt(d2);
+  const eta = (d-range)*d/closing;
+  return .72 * emitterGather(eta,1,0);
+}
+
 export interface EmitterCandidate {
   /** A charging eye, separate from a confirmed stream. */
   aperture?: number;

@@ -1,7 +1,7 @@
 import { LongShot } from './longShot';
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
-import { cinematicWing, planShot, type ShotKind } from './director';
+import { cinematicWing, planCoverage, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
 import { StreamRunout } from './streamRunout';
@@ -49,7 +49,7 @@ import { deathLight, deathList, isStagedDeath } from './deathSequence';
 import { DAMAGE_LEVELS, WOUND_THRESHOLD, damageLook, destructionPlan, woundWidth, type DeathCause, type DestructionBurst, type DestructionPlan, type FatalBlow, type HullBox } from './destruction';
 import { CORE_STRIKE_FRACTION, crossesCore, MAX_WOUNDS, addWound, coolWounds, createHullDamage, damageHull, disposeHullDamage, isPlating, woundCount, type HullDamage } from './hullDamage';
 import { DAMAGE_ONSET, REAPER_ARMOUR_MESHES, REAPER_SEAM_MESHES, reaperDamageGlow, type ReaperDamageGlow } from './damageGlow';
-import { EmitterLightPool, easeEmitterCharge, emitterGather, emitterTarget } from './emitterLights';
+import { EmitterLightPool, approachHeat, easeEmitterCharge, emitterGather, emitterTarget } from './emitterLights';
 import { bloomFor, createBloomPipeline, type BloomPipeline } from './bloom';
 import { TONE_EXPOSURE } from './sceneColour';
 
@@ -619,7 +619,7 @@ export class BattleView {
     // Cull against this frame's lens and position, even on the first frame of a cut.
     if (this.arrivals) {
       const clock = this.sim.time - (1 - alpha) * SIM_DT;
-      this.arrivals.update(clock, this.settings.reducedFlash ? REDUCED_FLASH : 1);
+      this.arrivals.update(clock, this.settings.reducedFlash ? REDUCED_FLASH : 1, this.sim.finished ? realDt : 0);
       if (this.rig.mode !== 'cinematic') this.earthReplyAt = undefined;
       if (this.earthReplyAt !== undefined && clock >= this.earthReplyAt) {
         const at = this.earthReplyAt;
@@ -769,7 +769,9 @@ export class BattleView {
           stream ||= kinetic;
           if (w.beamRemaining > 0) firing = true;
           else if (kinetic && ship.targetId) {
-            gather = Math.max(gather, emitterGather(w.cooldown, ship.subsystems.weapons, (1-alpha)*SIM_DT));
+            const target = w.cooldown <= 0 && !ship.overheated ? sim.getShip(ship.targetId) : undefined;
+            const approach = target?.alive && !target.escaped ? approachHeat(ship,target,w.def.range) : 0;
+            gather = Math.max(gather, approach, emitterGather(w.cooldown, ship.subsystems.weapons, (1-alpha)*SIM_DT));
           } else if (ship.targetId && w.cooldown < 1.5) imminent = true;
         }
         engaged = this.reaperEngaged(ship);
@@ -1070,6 +1072,7 @@ export class BattleView {
       const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
       const width = ship.classId === 'reaper_ascendant' ? 1.75 : ship.role === 'reaper_capital' ? .92 : .39;
       const size = own ? width * OWN_BEAM_IN_SIGHT : width;
+      this.outflow.observe(weapon, start, end, size, contact, duration - age + offset / speed);
       if (!pulse.hit) this.outflow.extend(weapon, start, end, size, age, speed, duration, range, offset);
       molten.add(start, end, size, pulse.detached, contact, age, speed, duration, range, offset);
     }
@@ -1402,6 +1405,7 @@ export class BattleView {
     for (let index = 0; index < q.length; ++index) {
       const e = q[index];
       switch (e.type) {
+        case 'normandy_jump':
         case 'ftl_arrival':
         case 'reinforcement_arrival': {
           if (e.type === 'ftl_arrival' && !this.transit?.traversed(e.fleetId)) (jumps ??= []).push(e);
@@ -1793,12 +1797,12 @@ export class BattleView {
     if (this.rig.mode === 'cinematic' || (this.rig.mode==='projectile' && !projectile)) {
       if (this.cine.arrivalAt === undefined) this.cine.hold -= dt;
       const from = this.cine.fromId ? sim.getShip(this.cine.fromId) : undefined;
-      if (this.cine.hold <= 0 || !from || (!from.alive && !this.cine.wreck)) this.pickCinematicShot();
+      if (this.cine.hold <= 0 || !from || from.escaped || (from.rearmTimer ?? 0) > 0 || (!from.alive && !this.cine.wreck)) this.pickCinematicShot();
       const f = this.cine.fromId ? sim.getShip(this.cine.fromId) : undefined;
       const t = this.cine.toId ? sim.getShip(this.cine.toId) : undefined;
       const fs = this.subjectFor(f);
       if (fs) {
-        cinematic = { from: fs, to: this.subjectFor(t && t.alive ? t : undefined), age: this.cine.age, move: this.cine.move, shot: this.cine.shot };
+        cinematic = { from: fs, to: this.subjectFor(t && t.alive && !t.escaped ? t : undefined), age: this.cine.age, move: this.cine.move, shot: this.cine.shot };
         const members = (this.cine.members ?? []).map(id => sim.getShip(id)).filter((s): s is ShipState => !!s && s.alive && !s.escaped);
         if (members.length >= 3 || (this.cine.arrivalAt !== undefined && members.length > 0)) {
           // Where the hulls are drawn, between simulation steps: taken at the steps, the group's centre moved twenty
@@ -1853,10 +1857,10 @@ export class BattleView {
   }
 
   private pickCinematicShot(): void {
-    const plan = planShot(this.sim.ships, this.directorRng, { fromId: this.cine.fromId, move: this.cine.move?.kind, kind: this.cine.kind, count: this.cineShot++ }, this.timeScale);
+    const plan = planCoverage(this.sim.ships, this.directorRng, { fromId: this.cine.fromId, move: this.cine.move?.kind, kind: this.cine.kind, count: this.cineShot++ }, this.timeScale);
     if (!plan) return;
     const members = plan.wide ? cinematicWing(this.sim.ships, plan.fromId) : [];
-    const move: ShotMove = { kind: plan.move, side: plan.side, hold: plan.hold };
+    const move: ShotMove = { staging: plan.staging, kind: plan.move, side: plan.side, hold: plan.hold };
     if (plan.move === 'flyby') {
       // The camera stands beside where the hull will be halfway through the shot, a little above its level.
       const subject = this.subjectFor(this.sim.getShip(plan.fromId));

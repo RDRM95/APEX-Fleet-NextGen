@@ -69,7 +69,7 @@ void main() {
   } else if (style < .5) {
     eye.xy += transverse * position.y * size * 2.25;
   } else {
-    if (style < 1.5 && tipFlags.w < 1.5) size = 0.;
+    if (tipFlags.w < 0. || (style < 1.5 && tipFlags.w < 1.5)) size = 0.;
     eye.xy += (along * position.x + transverse * position.y) * min(size * 2.65, screen * .47);
   }
   gl_Position = projectionMatrix * vec4(eye,1.);
@@ -109,7 +109,18 @@ void main() {
   float seconds = flow.y;
   vec3 light;
   float opacity = 0.;
-  if (packet.y > 3.5) {
+  if (packet.y < 0.) {
+    // Residual heat after abrupt loss of contact. Neither end carries
+    // a flash. The white centre dies first, leaving a cooling red line.
+    float x = local.x, t = flow.y;
+    float along = smoothstep(t*.48-.10,t*.48+.18,x) * (1.-smoothstep(.89,1.,x));
+    float axis = abs(local.y);
+    float heat = (1.-smoothstep(0.,1.,t))*along;
+    float radius = max(.084, fwidth(local.y));
+    light = vec3(.84,.026,.018)*exp2(-5.5*axis)
+      + vec3(1.58,.65,.31)*(1.-smoothstep(.025,radius,axis))*(1.-smoothstep(.0,.46,t));
+    light *= heat;
+  } else if (packet.y > 3.5) {
     // A dark ruby well, a pin of light about a quarter into the gather,
     // then white light beneath the red mantle. No oscillating fireball.
     float q = flow.y;
@@ -124,7 +135,7 @@ void main() {
   } else if (local.z < .5) {
     // The white spine stays continuous between pressure crests. Heat
     // peels back to carmine over the final ~0.16 s of local emission.
-    float t = flow.x / max(.08,packet.z) - seconds * 4.6;
+    float t = flow.x / max(.08,packet.z) - seconds * 3.35;
     float pixel = min(1.,fwidth(local.y)*2.25);
     float distant = smoothstep(.13,.59,max(pixel, fwidth(t)*.43));
     float eddy = noiseAt(.34*t);
@@ -247,6 +258,13 @@ export class MoltenStreams {
     this.timing.setXYZ(this.count, Math.min(1,charge), 0, 1);
     this.travel.setXY(this.count, 0, 0);
     this.tips.setXYZW(this.count++, at.x, at.y, at.z, 4);
+  }
+  /** No emitter or impact cap, no tracking and no damage. */
+  cool(start: THREE.Vector3, end: THREE.Vector3, width: number, age: number): void {
+    this.origins.setXYZW(this.count, start.x, start.y, start.z, width);
+    this.timing.setXYZ(this.count, age, 0, 2);
+    this.travel.setXY(this.count, 0, 0);
+    this.tips.setXYZW(this.count++, end.x, end.y, end.z, -1);
   }
   /** Distances (including detached offset from the original emitter) are
    * render units. The shot clock advances in simulated seconds. */
