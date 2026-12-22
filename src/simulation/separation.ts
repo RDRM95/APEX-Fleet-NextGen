@@ -247,7 +247,7 @@ export class SeparationField {
     else { this.px = 0; this.py = 0; this.pz = 1; }
   }
 
-  acceleration(ship: ShipState): Vec3 {
+  acceleration(ship: ShipState, openLanes = false): Vec3 {
     const self = this.index.get(ship.id);
     if (self === undefined || this.ids[self] !== ship.id) return v3();
     const posX = this.posX, posY = this.posY, posZ = this.posZ, velX = this.velX, velY = this.velY, velZ = this.velZ;
@@ -263,6 +263,7 @@ export class SeparationField {
     // For a Reaper advancing on its target, what its own side asks of it is kept apart and may brake it; the rest
     // is made lateral below.
     let ownX = 0, ownY = 0, ownZ = 0;
+    let laneX = 0, laneY = 0, laneZ = 0;
     const split = this.reaper[self] === 1 && this.aimed[self] === 1
       && svx * this.aimX[self] + svy * this.aimY[self] + svz * this.aimZ[self] > 0;
     const selfSide = this.side[self];
@@ -310,6 +311,18 @@ export class SeparationField {
         // If separation is already increasing, closestAt is zero. Only the immediate
         // clearance pressure can matter. Keep the original square root at the boundary.
         const approach = -(dx * rx + dy * ry + dz * rz);
+        // Hold a little extra passing room while on a firing run. Reuse
+        // the existing neighbours. Only friendly line hulls contribute,
+        // weighted by size so an escort yields to its capital.
+        if (openLanes && size > 0 && dist < 4.8 * clearance && this.side[this.order[j]] === selfSide) {
+          const width = Math.min(reach, 4.8 * clearance);
+          const near = Math.min(1, (width - dist) / (width - clearance));
+          const share = Math.min(1.6, 2 * size / (size + selfRadius));
+          const closing = Math.max(0, Math.min(1, approach / Math.max(.001, ship.maxSpeed * dist)));
+          const request = near * near * share * (1.7 + 1.5 * closing);
+          this.passingDirection(self, this.order[j], dx, dy, dz);
+          laneX += this.px * request; laneY += this.py * request; laneZ += this.pz * request;
+        }
         if (approach <= 0 && dist >= influence) continue;
         const horizon = Math.min(6, Math.max(1.5, (selfResponse + neighbour[row + 7]) * 0.5));
         // Project the entire approach onto the current line of centres. If
@@ -345,6 +358,14 @@ export class SeparationField {
       }
     }
     this.pairChecks += checks - 1; // Exclude the querying hull itself.
+    if (openLanes && (laneX || laneY || laneZ)) {
+      // Urgent avoidance gets priority over discretionary spacing.
+      const demand = Math.sqrt(laneX * laneX + laneY * laneY + laneZ * laneZ);
+      const ax = fx + ownX, ay = fy + ownY, az = fz + ownZ;
+      const spare = Math.max(0, selfThrust * .82 - Math.sqrt(ax * ax + ay * ay + az * az));
+      const gain = Math.min(selfThrust, spare / demand);
+      ownX += laneX * gain; ownY += laneY * gain; ownZ += laneZ * gain;
+    }
     // Several neighbours may cancel one another into an away component. Keep
     // Reaper avoidance tactical and lateral even in a crowded capital line.
     if (this.reaper[self] === 1 && this.aimed[self] === 1) {
@@ -352,6 +373,6 @@ export class SeparationField {
       const away = fx * tx + fy * ty + fz * tz;
       if (away < 0) { fx = fx - tx * away; fy = fy - ty * away; fz = fz - tz * away; }
     }
-    return split ? v3(fx + ownX, fy + ownY, fz + ownZ) : v3(fx, fy, fz);
+    return split || openLanes ? v3(fx + ownX, fy + ownY, fz + ownZ) : v3(fx, fy, fz);
   }
 }

@@ -1,6 +1,6 @@
 import { travelAllowed, travelGap, travelLimit, TRAVEL_SPEED, TRAVEL_THRUST } from './travel';
 import { combatCourse, newTraversal, type Traversal } from './combatCourse';
-import { crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
+import { combatStride, crossScreen, trimHeavyCourse, type ScreenLeg } from './lineFlight';
 import { bankToContact, fighterRun, flightFor, flyWing, mobileCapital, screenSweep, transitSight, usesPilotControls, type Flight } from './fighterFlight';
 import { STATIONS, WING_SIZE, WING_SPACING } from './squadrons';
 import { TARGET_BLOCK, type TargetBlocks } from './targetBlocks';
@@ -54,6 +54,8 @@ export interface MovementGoal {
   sprint?: number;
   /** A powered approach, limited by remaining distance to engagement. */
   travelSpeed?: number;
+  /** In-range warships reserve passing room as they cross the firing line. */
+  openLanes?: boolean;
 }
 
 /** How far off a bay's mouth a returning fighter holds, as a share of its carrier's length. */
@@ -1349,17 +1351,27 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const travel = station.travel ??= newTraversal(ship,ctx.time);
     combatCourse(ship,target,position,travel,ctx.time,range,dist,fleet.openedAt ?? 0);
   }
+  // Strict Lore's Sovereign and destroyer matchups depend on exposure
+  // time in the firing arc. Retain those calibrated manoeuvres as well
+  // as the dedicated Annihilation assault doctrine.
+  const openLanes = onStation && !ctx.rules.strictLore && !ctx.rules.special.reaperHardcore &&
+    !ship.isNormandy && ship.role !== 'fighter' && !ship.travel && !ship.braking &&
+    !harvestAuxiliary(ship) && ship.maxSpeed > 0;
   ship.firingOffset = sub(position, slotPos);
   if (noRetreat) {
-    // A station behind the enemy must not turn into a reverse thrust command
-    // or a tangential orbit. Brake in place until forward pressure is needed.
+    // On a destroyer's close pass, discard only the retreat component
+    // of the order. Removing the whole crossing leg made escorts park
+    // abruptly when their assigned station fell behind them.
     const toEnemy = normalize(sub(target.pos, ship.pos));
-    if (dot(sub(position, ship.pos), toEnemy) < -1e-6) position = ship.pos;
+    const advance = dot(sub(position, ship.pos), toEnemy);
+    if (advance < -1e-6) position = openLanes && ship.role === 'reaper_destroyer'
+      ? addScaled(position, toEnemy, -advance) : ship.pos;
   }
   // A fleet that has just opened lets its screen go by degrees. Released all at once from the close order of the
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
   const released = noRetreat || fleet.openedAt === undefined ? 1 : Math.min(1, Math.max(0, (ctx.time - fleet.openedAt) / OPENING_RELEASE_SECONDS));
   const face = combatFacing(ship, target, position, battery, aspect, dist);
+  if (openLanes) position = combatStride(ship, position);
   if (onStation && (ship.role === 'dreadnought' || ship.role === 'cruiser' || ship.role === 'carrier' || ship.role === 'reaper_capital')) {
     const course = trimHeavyCourse(ship, position);
     if (course !== position && (!noRetreat || dot(sub(course, ship.pos), sub(target.pos, ship.pos)) >= 0)) position = course;
@@ -1378,7 +1390,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     const limit = approachLimit(ship, target, dist, range);
     if (limit > ship.maxSpeed * sprint) return { position, speedFraction: 1, face, sprint, travelSpeed: limit };
   }
-  return { position, speedFraction: 1, face, sprint };
+  return { position, speedFraction: 1, face, sprint, openLanes };
 }
 
 function approachLimit(ship: ShipState, target: ShipState, dist: number, range: number): number {

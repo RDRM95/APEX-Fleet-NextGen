@@ -886,7 +886,7 @@ export class BattleSimulation implements AiContext {
       goal.travelSpeed = undefined;
       goal.sprint = 1;
     }
-    goal.avoidanceAcceleration = this.separationField?.acceleration(ship);
+    goal.avoidanceAcceleration = this.separationField?.acceleration(ship, goal.openLanes);
     if (ship.isNormandy) {
       const freeToJump = !fleet.orders.ftlWait && fleet.ftl?.phase !== 'charging' &&
         (fleet.orders.order === 'attack' || fleet.orders.order === 'retreat') &&

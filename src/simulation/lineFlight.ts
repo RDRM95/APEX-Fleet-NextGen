@@ -83,3 +83,31 @@ export function trimHeavyCourse(ship: ShipState, station: Vec3): Vec3 {
   const limit = ship.acceleration * response * response * .25 * fraction;
   return side <= limit ? station : addScaled(station, sideways, limit / side - 1);
 }
+
+/** A firing station is a destination, not permission to make flank speed
+ * backwards. Limit the requested cross-track and astern velocity separately
+ * in hull space. The normal arrival controller still spends acceleration to
+ * brake, and nearby hulls keep full authority to demand urgent separation. */
+export function combatStride(ship: ShipState, station: Vec3): Vec3 {
+  if (ship.maxSpeed <= 0 || ship.acceleration <= 0) return station;
+  const offset = sub(station, ship.pos);
+  const fore = dot(offset, ship.heading);
+  const side = addScaled(offset, ship.heading, -fore);
+  const beam = length(side);
+  const light = ship.role === 'frigate' || ship.role === 'reaper_destroyer';
+  // A moving hull coasts when the station is one response time ahead.
+  const stride = ship.maxSpeed * Math.max(.4, ship.maxSpeed / ship.acceleration);
+  const astern = stride * (light ? .28 : .18);
+  const sideways = stride * (light ? .66 : ship.role === 'cruiser' ? .55 : .43);
+  if (fore >= -astern && beam <= sideways) return station;
+  if (fore < 0 && ship.faction !== 'reaper') {
+    // Keep sliding through the formation on the chosen flank while
+    // the weaker forward thrusters open a little more range.
+    return addScaled(addScaled(ship.pos, ship.heading, Math.max(-astern, fore)), side,
+      beam > sideways ? sideways / beam : 1);
+  }
+  // Preserve the bearing. Clipping each axis independently makes
+  // adjacent tracks converge and can send a Reaper into reverse.
+  const factor = Math.max(beam / sideways, -fore / astern);
+  return addScaled(ship.pos, offset, 1 / factor);
+}
