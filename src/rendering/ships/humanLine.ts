@@ -223,6 +223,11 @@ function kilimanjaro(b: Builder) {
       [-336, 48, 54, 8, 19], [-408, 44, 62, 6, 9], [-454, 40, 67, 2, 4]);
     rail('accent', [-213, 51, 55, 2, 3], [-288, 57, 49, 3, 5],
       [-353, 55, 50, 2, 4], [-395, 51, 57, 1.8, 2]);
+    // Low, swept returns on the dorsal blade continue the rails toward
+    // the visor without moving the main hull or obscuring its windows.
+    rail('hullDark', [44, 45, 81, 4, 2], [136, 34, 78, 7, 4],
+      [248, 29, 74, 6, 4], [391, 20, 70, 3, 2]);
+    rail('accent', [102, 38, 81, 2, 1], [226, 30, 78, 2, 1], [352, 23, 73, 1.4, 1]);
     // The forward cap frames a dark, inset sensor band. An embedded
     // centre strip turns the deck overhang into a pair of trailing blades.
     rail('hullDark', [442, 9, 41, 6, 7], [429, 11, 43, 11, 11], [400, 16, 48, 12, 13]);
@@ -328,16 +333,23 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkP
         [-0.394, 0.061, 0.008, 0.014]);
     }
     sideHull(b, c, 0.038, ribs, (place, sign) => {
-      // A glazed gallery down the hull's back, toward its outer edge, and a blister inboard of it.
+      // A glazed gallery with a faceted armour runner inboard of it.
       const gallery: LoftStation[] = [];
       for (const [z, f, w] of [[0.15, 0.62, 0.003], [0.09, 0.62, 0.011], [-0.04, 0.66, 0.015], [-0.12, 0.7, 0.012], [-0.15, 0.72, 0.004]] as const) {
         const r = ribAt(ribs, z);
         gallery.push({ z, w, x: sign * (0.038 + (r[1] - 0.038) * f), top: 0.0028, bottom: 0.002, y: c.y0 + r[2] });
       }
       place('accent', slab(gallery, 0.3));
-      const pod: LoftStation[] = [];
-      for (const [z, w, top] of [[-0.02, 0.002, 0.002], [-0.06, 0.012, 0.011], [-0.17, 0.013, 0.012], [-0.215, 0.003, 0.003]] as const) pod.push({ z, w, x: sign * 0.062, top, bottom: 0.004, y: c.y0 + ribAt(ribs, z)[2] });
-      place('hull', loft(pod, { sides: 8, power: 2.4 }));
+      // The old domed blister sat directly in the dorsal service strip.
+      // Key the primary armour to the tilted wing. A black Cerberus insert
+      // and the narrower Alliance shoulder have different sweeps.
+      const runner = livery.cerberus
+        ? [[0.052, 0.057, 0.003, 0.003], [-0.072, 0.061, 0.010, 0.007],
+          [-0.178, 0.066, 0.012, 0.010], [-0.243, 0.068, 0.004, 0.003]]
+        : [[0.008, 0.059, 0.002, 0.002], [-0.043, 0.061, 0.008, 0.006],
+          [-0.175, 0.063, 0.009, 0.008], [-0.213, 0.063, 0.004, 0.003]];
+      place(livery.cerberus ? 'hullDark' : 'hull', slab(runner.map(([z, x, w, top]) =>
+        ({ z, w, x: sign * x, top, bottom: 0.004, y: c.y0 + ribAt(ribs, z)[2] })), 0.63));
       // The drive housings at the after end: a large one outboard, a lesser one inboard.
       place('hullDark', slab([{ z: -0.36, w: 0.024, top: 0.02, bottom: 0.027, x: sign * 0.106, y: c.y0 - 0.003 }, { z: -0.485, w: 0.022, top: 0.018, bottom: 0.025, x: sign * 0.106, y: c.y0 - 0.003 }], 0.25));
       place('hullDark', slab([{ z: -0.4, w: 0.013, top: 0.014, bottom: 0.02, x: sign * 0.062, y: c.y0 - 0.002 }, { z: -0.478, w: 0.012, top: 0.012, bottom: 0.018, x: sign * 0.062, y: c.y0 - 0.002 }], 0.25));
@@ -365,7 +377,18 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE, yorkP
       { z: -0.43, w: 0.005, top: 0.004, bottom: 0.005, x: side * 0.175, y: -0.032 },
     ], 0.32));
   }
-  if (livery.cerberus) conversionPlates(add, false);
+  if (livery.cerberus) {
+    conversionPlates(add, false);
+    for (const side of [-1, 1]) {
+      const plate = rails(b, side);
+      // The black outboard shoe has a pale leading edge and a narrow
+      // amber lip. It steps away from the white plating towards the tail.
+      plate('hull', [246, 90, -11, 3, 3], [110, 131, -10, 9, 6],
+        [-84, 171, -16, 10, 7], [-294, 170, -25, 4, 4]);
+      plate('accent', [142, 125, -6, 1, 2], [-81, 175, -11, 3, 3],
+        [-206, 173, -19, 1.5, 2]);
+    }
+  }
   // The drives, in the outboard housings.
   const nodes: THREE.Vector3[] = [];
   for (const side of [1, -1] as const) {
@@ -442,14 +465,14 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
   add('hullDark', at(new THREE.BoxGeometry(0.012, 0.002, 0.34), 0, 0.0845, -0.22));
   const houses = fit.gunHouses ?? 4;
   for (const side of [-1, 1]) for (let i = 0; i < houses; i++) {
-    if (fit.kilimanjaroProfile) {
+    if (fit.kilimanjaroProfile || livery.cerberus) {
       // Sloped shoulders replace the square blocks along the blade.
       const z = -360 + 90 * i;
-      rails(b, side)('hullDark', [z - 17, 34, 84, 6, 1], [z - 8, 34, 86, 8, 3],
+      rails(b, side)(livery.cerberus ? 'hull' : 'hullDark', [z - 17, 34, 84, 6, 1], [z - 8, 34, 86, 8, 3],
         [z + 8, 34, 86, 8, 3], [z + 18, 34, 84, 6, 1]);
       continue;
     }
-    add(livery.cerberus ? 'hull' : 'hullDark', at(new THREE.BoxGeometry(0.012 * Math.sqrt(g), 0.005 * g, 0.02 * g), side * 0.034, 0.084 + 0.0025 * g, -0.36 + 0.27 * i / Math.max(1, houses - 1)));
+    add('hullDark', at(new THREE.BoxGeometry(0.012 * Math.sqrt(g), 0.005 * g, 0.02 * g), side * 0.034, 0.084 + 0.0025 * g, -0.36 + 0.27 * i / Math.max(1, houses - 1)));
   }
   // Cerberus: a black blade raked forward over the bow.
   if (livery.cerberus) add('hullDark', slab([{ z: 0.14, w: 0.03, top: 0.004, bottom: 0.004, y: 0.079 }, { z: 0.3, w: 0.02, top: 0.004, bottom: 0.004, y: 0.082 }, { z: 0.47, w: 0.004, top: 0.002, bottom: 0.002, y: 0.088 }], 0.2));
@@ -590,11 +613,22 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, f
   }
   if (livery.cerberus) add('hullDark', slab([
     { z: 0.30, w: 0.013, top: 0.015, bottom: 0.019, y: -0.043 },
-    { z: 0.12, w: 0.027, top: 0.02, bottom: 0.038, y: -0.06 },
-    { z: -0.18, w: 0.034, top: 0.024, bottom: 0.045, y: -0.06 },
+    { z: 0.12, w: 0.019, top: 0.02, bottom: 0.038, y: -0.06 },
+    { z: -0.18, w: 0.021, top: 0.024, bottom: 0.045, y: -0.06 },
     { z: -0.32, w: 0.012, top: 0.014, bottom: 0.02, y: -0.045 },
   ], 0.32));
-  if (livery.cerberus) conversionPlates(add, true);
+  if (livery.cerberus) {
+    conversionPlates(add, true);
+    for (const side of [-1, 1]) {
+      const plate = rails(b, side);
+      // A long black chine sweeps down to the twin forward shoes. Seat
+      // the orange blade inside the chine instead of stacking white pods.
+      plate('hullDark', [-179, 152, 3, 6, 6], [-56, 160, 8, 11, 8],
+        [116, 141, 9, 10, 7], [289, 104, 5, 7, 5], [405, 70, -4, 3, 3]);
+      plate('accent', [-88, 164, 13, 2, 2], [116, 145, 14, 3, 3],
+        [287, 106, 9, 2, 2], [368, 81, 1, 1, 1]);
+    }
+  }
   fit.extra?.(b);
   const built = assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
   if (fit.name) built.group.name = fit.name;

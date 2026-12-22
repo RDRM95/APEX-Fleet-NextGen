@@ -1,6 +1,6 @@
 import { NORMANDY_SHIPS } from './normandy';
 import { canon, estimate, inferred } from '@/core/provenance';
-import type { ShipClassDef } from './types';
+import type { HardpointDef, ShipClassDef } from './types';
 import { CROSSOVER_SHIPS } from './crossover';
 import { SANDBOX_SHIPS } from './auFactions';
 import { ALLIANCE_EXPANSION_SHIPS } from './allianceExpansion';
@@ -10,6 +10,14 @@ import { COVENANT_EXPANSION_SHIPS } from './haloCovenant';
 
 /** Invented tuning for an explicitly alternate-universe hull, not a lore measurement. */
 const auEstimate = (value: number) => ({ value, provenance: 'AU_MODIFIED' as const, note: 'AU simulation estimate; not a canonical specification.' });
+
+// Matching apertures on the two outer keels. The close camera takes
+// its aperture positions from these same local offsets, in metres.
+function thanixPair(x: number, y: number, z: number, yaw = 76): HardpointDef[] {
+  return [-1, 1].map((side): HardpointDef => ({
+    weaponId: 'apex_thanix_casemate', offset: [side * x, y, z], facing: side * yaw, count: 1,
+  }));
+}
 
 const capital: ShipClassDef = {
   id: 'reaper_capital',
@@ -257,7 +265,7 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0, 48, 300], facing: 0, count: 12 },
     ],
     pointValue: 850,
-    description: 'AU-only spinal-gun super-dreadnought. Omaha holds a distant firing station with its bow trained on the target; heavy armour and screening batteries compensate for slow acceleration and turning. All numerical specifications are simulation estimates.',
+    description: 'Alliance super-dreadnought. Keep the bow on distant targets and let the paired broadsides cover crossing ships. The armoured keels carry six drives, but Omaha still turns slowly.',
   },
   alliance_aegis_command: {
     id: 'alliance_aegis_command',
@@ -289,9 +297,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
       { weaponId: 'nuclear_battery', offset: [0, 40, 90], facing: 0, count: 4 },
       { weaponId: 'gardian', offset: [0, 38, 250], facing: 0, count: 10 },
+      ...thanixPair(348, -44, -389),
     ],
     pointValue: 2750,
-    description: 'Repeatable mass-production Apex command dreadnought: Valkyrie-derived spinal system, reinforced armour, long-range sensors and modestly higher fleet coordination. Configure 1, 10, 50 or more; the named Normandy Valkyrie remains a separate experimental ship.',
+    description: 'Production command dreadnought derived from the Valkyrie. Swept sensor wings and a low forward bridge coordinate the fleet. Two Thanix casemates guard the flanks while the NOVA array cycles.',
   },
   alliance_valkyrie: {
     id: 'alliance_valkyrie',
@@ -325,7 +334,7 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'gardian', offset: [0, 50, 290], facing: 0, count: 12 },
     ],
     pointValue: 6400,
-    description: 'Apex super-dreadnought. A rare NOVA spinal strike can overwhelm intact Reaper kinetic barriers and penetrate the core; long recharge, narrow firing arc and limited ammunition prevent rapid repeat fire.',
+    description: 'Experimental NOVA dreadnought. Its split prow frames a strike capable of penetrating an intact Reaper. The array has few shots and a long recharge.',
   },
   alliance_titan: {
     id: 'alliance_titan',
@@ -359,9 +368,11 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
       { weaponId: 'nuclear_battery', offset: [0, 130, 200], facing: 0, count: 8 },
       { weaponId: 'gardian', offset: [0, 120, 600], facing: 0, count: 24 },
+      ...thanixPair(842, -273, -1004),
+      ...thanixPair(705, -241, -208),
     ],
     pointValue: 16000,
-    description: 'Apex hyper-dreadnought. Its KRONOS Lance destroys a capital ship with one round and strips the barriers and armour of everything near the impact; five rounds, more than a minute to reload, and a firing arc of five degrees.',
+    description: 'Apex hyper-dreadnought. The KRONOS Lance can kill a capital Reaper in one shot and strip nearby barriers and armour. Five rounds, over a minute to reload, a five-degree arc. Four Thanix casemates guard the drive keels between shots.',
   },
   alliance_agincourt: {
     id: 'alliance_agincourt',
@@ -1004,10 +1015,11 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
       { weaponId: 'nuclear_battery', offset: [0, 50, 60], facing: 0, count: 4 },
       { weaponId: 'gardian', offset: [0, 47, 300], facing: 0, count: 16 },
+      ...thanixPair(389, -27, -283, 62),
     ],
     pointValue: 1450,
     description:
-      'APEX Cerberus super-dreadnought: independent Black Fleet Omaha variant with HADES internal penetrators, Omega heavy broadsides, dense point defence and a distinct stealth-armour silhouette. Not a canonical trilogy ship.',
+      'Black Fleet super-dreadnought. Cerberus pairs its HADES penetrators with Omega broadsides and dense point defence. Forward-raked Thanix casemates cover ships cutting across the bow.',
   },
 
   cerberus_dreadnought: {
