@@ -1,6 +1,8 @@
 // Compare the same fleets in two independent simulation engines. From a clean
 // checkout with npm ci, run git worktree add --detach ../build11 5e87e3e
 // then node scripts/atlas-replay.mjs ../build11
+// Against Build 35, --reserves adds early arrivals. --sustained extends
+// the four-fleet run to 30 simulated seconds without altering the forces.
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
@@ -61,7 +63,7 @@ try {
   const custom = spec => current.withOculus(current.buildCustomBattle(spec), current.OCULUS_DEFAULT);
   const cases = [
     ['Armada', custom(current.fleetPreset(spec, 2048)), 300],
-    ['Four fleets', custom(spec), 120],
+    ['Four fleets', custom(spec), process.argv.includes('--sustained') ? 600 : 120],
   ];
   if (process.argv.includes('--reserves')) {
     // Compress the wait for late fleets in the test fixture only. Exercise

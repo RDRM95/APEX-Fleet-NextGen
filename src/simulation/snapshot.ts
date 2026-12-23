@@ -116,7 +116,6 @@ function activeMask(weapon: WeaponState): number {
 export class SnapshotEncoder {
   private sentShips = 0;
   private sentEvents = 0;
-  private readonly mounts: WeaponState[] = [];
   // Per-mount scalar history, separate from any recycled/detached frame.
   private readonly active: number[] = [];
   private readonly lastFacing: number[] = [];
@@ -149,7 +148,6 @@ export class SnapshotEncoder {
       for (const weapon of s.weapons) {
         // New mounts arrive whole. Save the scalar fields for the next
         // frame, including -0. Beam vectors may change in place.
-        this.mounts.push(weapon);
         this.lastFacing.push(weapon.facing);
         this.lastAmmo.push(weapon.ammo);
         this.lastBurst.push(weapon.burstLeft);
@@ -165,42 +163,48 @@ export class SnapshotEncoder {
   }
 
   private packMounts(recycled?: ArrayBuffer[]): Float64Array {
-    const { lastFacing, lastAmmo, lastBurst, mounts } = this;
-    const initial = mounts.length + Math.ceil(mounts.length / 4) + MAX_MOUNT;
+    const { lastFacing, lastAmmo, lastBurst } = this;
+    const count = lastFacing.length;
+    const initial = count + Math.ceil(count / 4) + MAX_MOUNT;
     let weapons = storage(recycled?.[1], Math.max(initial, (recycled?.[1]?.byteLength ?? 0) / 8));
-    let w = mounts.length;
-    for (let ordinal = 0; ordinal < mounts.length; ordinal++) {
-      const weapon = mounts[ordinal];
-      weapons[ordinal] = weapon.cooldown;
-      const ammo = weapon.ammo, burst = weapon.burstLeft;
-      // Send active vectors even if rewritten in place and one final
-      // row for a cleared beam or recovery timer.
-      const active = activeMask(weapon);
-      let mask = active;
-      if (!Object.is(weapon.facing, lastFacing[ordinal])) { mask |= TURN; lastFacing[ordinal] = weapon.facing; }
-      if (!Object.is(ammo, lastAmmo[ordinal])) { mask |= AMMO; lastAmmo[ordinal] = ammo; }
-      if (!Object.is(burst, lastBurst[ordinal])) { mask |= BURST; lastBurst[ordinal] = burst; }
-      const prior = this.active[ordinal];
-      if (!mask && !prior) continue;
-      this.active[ordinal] = active;
-      mask |= prior & BURST;
-      if (w + MAX_MOUNT > weapons.length) {
-        const grown = new Float64Array(weapons.length * 2);
-        grown.set(weapons);
-        weapons = grown;
-      }
-      weapons[w++] = ordinal * MOUNT_TAG + mask;
-      if (mask & TURN) weapons[w++] = weapon.facing;
-      if (mask & BEAM) weapons[w++] = weapon.beamRemaining;
-      if (mask & AMMO) weapons[w++] = optional(ammo);
-      if (mask & BURST) { weapons[w++] = optional(weapon.burstLeft); weapons[w++] = weapon.burstRecover; }
-      if (mask & CONTACT) {
-        weapons[w++] = this.ref(weapon.beamTargetId);
-        const hit = weapon.beamLocalHit, end = weapon.beamEnd, start = weapon.beamStart;
-        weapons[w++] = hit?.x ?? NaN; weapons[w++] = hit?.y ?? NaN; weapons[w++] = hit?.z ?? NaN;
-        weapons[w++] = optional(weapon.beamGlance);
-        weapons[w++] = end?.x ?? NaN; weapons[w++] = end?.y ?? NaN; weapons[w++] = end?.z ?? NaN;
-        weapons[w++] = start?.x ?? NaN; weapons[w++] = start?.y ?? NaN; weapons[w++] = start?.z ?? NaN;
+    // Restoring state may replace an entire mount list or just one item.
+    // The order is stable, but the objects behind those slots can change.
+    let w = count, next = 0;
+    for (const ship of this.sim.ships) {
+      const list = ship.weapons;
+      for (let i = 0; i < list.length; i++) {
+        const weapon = list[i], ordinal = next++;
+        weapons[ordinal] = weapon.cooldown;
+        const ammo = weapon.ammo, burst = weapon.burstLeft;
+        // Send active vectors even if rewritten in place and one final
+        // row for a cleared beam or recovery timer.
+        const active = activeMask(weapon);
+        let mask = active;
+        if (!Object.is(weapon.facing, lastFacing[ordinal])) { mask |= TURN; lastFacing[ordinal] = weapon.facing; }
+        if (!Object.is(ammo, lastAmmo[ordinal])) { mask |= AMMO; lastAmmo[ordinal] = ammo; }
+        if (!Object.is(burst, lastBurst[ordinal])) { mask |= BURST; lastBurst[ordinal] = burst; }
+        const prior = this.active[ordinal];
+        if (!mask && !prior) continue;
+        this.active[ordinal] = active;
+        mask |= prior & BURST;
+        if (w + MAX_MOUNT > weapons.length) {
+          const grown = new Float64Array(weapons.length * 2);
+          grown.set(weapons);
+          weapons = grown;
+        }
+        weapons[w++] = ordinal * MOUNT_TAG + mask;
+        if (mask & TURN) weapons[w++] = weapon.facing;
+        if (mask & BEAM) weapons[w++] = weapon.beamRemaining;
+        if (mask & AMMO) weapons[w++] = optional(ammo);
+        if (mask & BURST) { weapons[w++] = optional(weapon.burstLeft); weapons[w++] = weapon.burstRecover; }
+        if (mask & CONTACT) {
+          weapons[w++] = this.ref(weapon.beamTargetId);
+          const hit = weapon.beamLocalHit, end = weapon.beamEnd, start = weapon.beamStart;
+          weapons[w++] = hit?.x ?? NaN; weapons[w++] = hit?.y ?? NaN; weapons[w++] = hit?.z ?? NaN;
+          weapons[w++] = optional(weapon.beamGlance);
+          weapons[w++] = end?.x ?? NaN; weapons[w++] = end?.y ?? NaN; weapons[w++] = end?.z ?? NaN;
+          weapons[w++] = start?.x ?? NaN; weapons[w++] = start?.y ?? NaN; weapons[w++] = start?.z ?? NaN;
+        }
       }
     }
     return weapons.subarray(0, w);

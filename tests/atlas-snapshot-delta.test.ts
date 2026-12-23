@@ -87,3 +87,15 @@ it('restores an initially active mount that fell silent between deployment and t
   send();
   expect(send().mounts).toBe(mounts.length);
 });
+
+it('reads a replaced mount in the same slot after a restore', () => {
+  const { sim, mirror, send } = fixture();
+  send();
+  const ship = sim.ships[0], original = ship.weapons[1];
+  ship.weapons[1] = { ...original, cooldown: 42, facing: -0, ammo: 7, burstRecover: -1 };
+  send();
+  expect(mirror.ships[0].weapons).toEqual(ship.weapons);
+  ship.weapons[1] = original;
+  send();
+  expect(mirror.ships[0].weapons).toEqual(ship.weapons);
+});

@@ -24,7 +24,7 @@ const revised = new Map([
   ['src/simulation/separation.ts', '5fea56baf4dfe7db51d113178297c5597bb0a99b278fc2a1cdc435c9ba3b7653'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', '4330d5b4867a3167aac993bee4cc90b22e5c66065dc6fb8fe1e69fea9a1f344d'],
+  ['src/simulation/snapshot.ts', '32dd6bf090dba8f5ebe5b1357a864767e78dc449e4fa749fa1abf992cada5515'],
   ['src/simulation/weaponTargetField.ts', '113c5fc29b67b2e14a314be1993d0f71c42357762e723c1706bbe3785294ea41'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.

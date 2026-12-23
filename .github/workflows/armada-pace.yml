@@ -39,7 +39,7 @@ jobs:
           npx --no-install vite build > /dev/null
           node scripts/compare-armada.mjs ${{ matrix.check }}
       - if: matrix.check == 'replay'
-        run: node scripts/atlas-replay.mjs baseline --reserves
+        run: node scripts/atlas-replay.mjs baseline --reserves --sustained
       - if: matrix.check == 'browser'
         name: Verify source hashes, types, production WebGL and worker integration
         run: |
