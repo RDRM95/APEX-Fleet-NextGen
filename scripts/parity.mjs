@@ -27,10 +27,10 @@ const revised = new Map([
   ['src/simulation/snapshot.ts', 'fc65e3f32fb0752910cc95768971cfd280281bfc3dc39e87a5870149db112ee5'],
   ['src/simulation/weaponTargetField.ts', '01306aa3fdd5d2abf58aa59ed439a1b64f990ace103a07af6e173adfe4212463'],
 ])
-// Pin the V3 hull program key and the four-seed cruiser rate fixture.
+// Pin the V3 hull program key and the eight-seed combat fixture.
 const visualTests = new Map([
   ['tests/destruction.test.ts', '391cbd2f2536f41408511239b58dc502e3ea6c9384a78696eb52783af07e6aff'],
-  ['tests/combat-engagement.test.ts', '47b7b4ac998729c1414f134e60987faf6abe90e8978a2a0ed9910ec08ed5b6ab'],
+  ['tests/combat-engagement.test.ts', '5bb60dd3287eaf26b9ae5c34c46d52f24f4d2c6da328e7317661b2155f14c9d1'],
 ])
 let checkedRevisions = 0
 let failures = 0
