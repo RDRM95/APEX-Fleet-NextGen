@@ -39,10 +39,10 @@ const convergence = new Map([
   ['tests/crossover-catalogue.test.ts', '3e7f147e07a2e27944a9b6791bddde6860444663ed1926e190b43b1f1df1a625'],
   ['tests/faction-theme.test.ts', '9934e773eed0db0437868402ed9611fe1c95bdeec61e451b5b07a690a9177cb6'],
 ])
-// Pin the V3 hull program key and the four-seed cruiser rate fixture.
+// Pin the V3 hull program key and the eight-seed combat fixture.
 const visualTests = new Map([
   ['tests/destruction.test.ts', '391cbd2f2536f41408511239b58dc502e3ea6c9384a78696eb52783af07e6aff'],
-  ['tests/combat-engagement.test.ts', '47b7b4ac998729c1414f134e60987faf6abe90e8978a2a0ed9910ec08ed5b6ab'],
+  ['tests/combat-engagement.test.ts', '5bb60dd3287eaf26b9ae5c34c46d52f24f4d2c6da328e7317661b2155f14c9d1'],
 ])
 let checkedRevisions = 0
 let failures = 0

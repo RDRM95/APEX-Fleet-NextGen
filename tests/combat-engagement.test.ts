@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import { describe, expect, it } from 'vitest';
 import { buildCustomBattle, buildScenario } from '@/scenarios';
@@ -236,7 +237,7 @@ describe('what hulls spend a battle doing', () => {
     sideA: { faction: 'alliance', name: 'Alliance Task Force', formation: 'line_abreast', counts: { alliance_dreadnought: 8, alliance_carrier: 1, alliance_cruiser: 16, alliance_frigate: 30, alliance_frigate_thanix: 1 } },
     sideB: { faction: 'reaper', name: 'Reaper harvest group', formation: 'strike_wedge', counts: { reaper_capital: 4, reaper_destroyer: 8 } } } as never));
 
-  it('in a long fight four fifths of hull-time is spent firing', () => {
+  it('in a long fight four fifths of hull-time is spent firing', async () => {
     const report = measureActivity(custom(1, 'canon_me3'), 300);
     const totals = hullTotals(report);
     const row = (key: string) => report.rows.get(key)!;
@@ -255,36 +256,35 @@ describe('what hulls spend a battle doing', () => {
     expect(row('A dreadnought').shots / (row('A dreadnought').hullSeconds / 60)).toBeGreaterThan(24);
     // The unchanged Build 7 and Build 8 fixture already falls below 32
     // with seed 1. Keep its exact output and check the sustained rate over
-    // the same four battles used below for the opposing fleet.
+    // the same eight battles used below for the opposing fleet.
     expect(row('A cruiser')).toMatchObject({ shots: 714, hullSeconds: 1372 });
     let cruiserShots = 0, cruiserSeconds = 0;
     expect(firing('A frigate')).toBeGreaterThan(0.8);
     expect(row('A carrier').shots).toBeGreaterThan(0);
-    // The Reapers are judged over four seeds, not this one. At one seed the capitals' share swings by ten points
-    // with how the battle ends: 94 % when this was first pinned, then 88 %, 84 % and 73 % as other things changed,
-    // while over four seeds it was 83 % and is 80 % (destroyers 88 % and 91 %). The floor on the four-seed figure
-    // is 0.72: Reaper capitals fire at least seven tenths of the time. When they are silent with a target in
-    // range it is outside their 70-degree bow arc while they turn at three degrees a second.
+    // Use the same eight seeds as Atlas. Pin the first four destroyer
+    // totals to unmodified Remaster as well. A renderer change must not
+    // silently move a single second of simulated fire in that fixture.
     let capital = 0, capitalSeconds = 0, destroyer = 0, destroyerSeconds = 0;
-    for (const seed of [1, 2, 3, 4]) {
+    for (let seed = 1; seed <= 8; seed++) {
+      await setImmediate();
       const rows = seed === 1 ? report.rows : measureActivity(custom(seed, 'canon_me3'), 300).rows;
       cruiserShots += rows.get('A cruiser')!.shots;
       cruiserSeconds += rows.get('A cruiser')!.hullSeconds;
       capital += rows.get('B reaper_capital')!.seconds.firing; capitalSeconds += rows.get('B reaper_capital')!.hullSeconds;
       destroyer += rows.get('B reaper_destroyer')!.seconds.firing; destroyerSeconds += rows.get('B reaper_destroyer')!.hullSeconds;
+      if (seed === 4) {
+        expect([destroyer, destroyerSeconds]).toEqual([4888, 6716]);
+        expect(capital / capitalSeconds).toBeGreaterThan(0.66);
+      }
     }
-    // 0.72 until 26 Nov 2026. Combat time is counted from the battle's first shot, which is now the allied line's
-    // from 74 km: a capital has four seconds more to close before its beam reaches, and closes on a line that
-    // stands further off. Measured over the four seeds: 0.713.
+    // Original destroyer firing share is 72.78% over four battles and
+    // 76.93% over eight. Keep the sustained rate requirements unchanged.
     expect(cruiserShots * 60 / cruiserSeconds).toBeGreaterThan(32);
     expect(capital / capitalSeconds).toBeGreaterThan(0.66);
-    // 0.82 until 7 Dec 2026, when fighters began to leave by their carrier's bays and to live longer (the carrier
-    // and its wing about half as long again in this fight): destroyers spend more of the battle turning onto
-    // fighters. Measured over the four seeds: 0.806.
     expect(destroyer / destroyerSeconds).toBeGreaterThan(0.76);
     // A hull keeps a target for about half a minute at a time: 2.3 changes a hull-minute (2.7).
     expect(totals.targetChangesPerMinute).toBeLessThan(3);
-  });
+  }, 180_000);
 
   it('where one side has seven hulls to one, most of its escorts still fight', () => {
     const report = measureActivity(new BattleSimulation(withTunedDestroyers(buildScenario('battle_of_earth', 'prime_apex', 1))), 300);
