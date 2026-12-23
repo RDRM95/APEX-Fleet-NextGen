@@ -2,7 +2,7 @@
 
 The Windows launcher tracks [atlas-live](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/atlas-live). On 23 December 2026 the channel moved to Build 35 from source `503bd01`. The [Windows verification](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51222860993/job/158216917927) exercised the existing Build 31 updater, the seven changed files, offline launch and rollback.
 
-See the [latest sustained combat comparison](targeting/README.md) for results against both Build 35 and the preceding performance branch. The original measurements below are for `d66fce3`.
+See the [movement and collision results](movement/README.md) for the latest Windows test player, the full-minute comparison and raw trials. The [targeting comparison](targeting/README.md) covers the earlier round. The original measurements below are for `d66fce3`.
 
 To try the latest source candidate, run `npm ci`, `npm run build` and `npm run preview` from this branch. Open the local address printed by Vite and select **Settings → Benchmark → Four fleets (12,351 ships)**. The direct query is `/?profile=local-gpu&benchmark=four-fleets`. Keep the tab active for the full minute. The initial worker handshake and first draw happen before the timer starts. No saved fleet or graphics settings are replaced.
 

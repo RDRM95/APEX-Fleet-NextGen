@@ -4,7 +4,7 @@
 
 [**Shipyard comparisons**](docs/atlas/README.md) · [**113-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
-**Armada performance branch.** The public Windows launcher delivers Build 35. This branch adds a [Four fleets benchmark and measured optimisations](docs/armada/four-fleets/README.md) for 12,351 ships. Run the source build to test those changes.
+**Armada performance branch.** The public Windows launcher delivers Build 35. This branch adds a [Four fleets benchmark and measured optimisations](docs/armada/four-fleets/README.md) for 12,351 ships. For the latest test player, [download P9 for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51362857233/artifacts/17676130758) while signed in to GitHub. Extract it into a new folder and run **PLAY_ATLAS_PERFORMANCE.cmd**. Look for **Atlas / Build P9** and port **5195**. The test player uses its own saves and stays on P9. [Measurements and setup](docs/armada/four-fleets/movement/README.md)
 
 ## Play on Windows
 
