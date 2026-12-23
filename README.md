@@ -1,12 +1,24 @@
 # APEX Fleet · Atlas
 
+## Play Atlas P10 · Cinematic candidate
+
+[**Download the portable Atlas P10 player**](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51379263436/artifacts/17682121735) while signed into GitHub. Extract the ZIP and open **PLAY ATLAS CINEMATIC.html** in Chrome or Edge. This player comes from `6bc56fafa53d`. Keep the location fixed for browser saves.
+
+Follow a warship with **3**, enter its bridge with **9** or open its gun camera with **8**. Use **O** to toggle tactical markings. The open brackets designate the current target. The two short arcs show charge. **TRACK** means the designated ship is in the firing arc and range. **AWAY** records a launch. Only a confirmed contact produces the inner hit marks. A separate battery can engage another ship.
+
+This edition shares [the cinematic graphics pass](https://github.com/RDRM95/RDRM95-APEX-Fleet-Eclipse/tree/feature/eclipse-cinematic/docs/cinematic) with Eclipse 02. It includes curved command decks, solid damage surfaces, sealed wreck sections, drifting core discharges and distinct guided exhaust. Eclipse uses its own lighting and display options.
+
+**Checks** include 2,093 unit tests, parity, type checking and offline browser launches with both the worker and main thread. GitHub retains the portable artifact for 60 days. To rebuild after expiry, use Node 24, run `npm ci` and then `node scripts/standalone-build.mjs`. Open `dist-standalone/reaperwar-standalone.html`.
+
 **Atlas** is a ship overhaul built on [Convergence Build 8](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/62e77b768de9783358755e110c4484f3d6a2386a). Play the same defence of Earth or inspect individual ships under four lighting setups. In the Shipyard, a Reaper can unfold its limbs, curl its claws and open its shutters while you orbit the hull.
 
 [**Shipyard comparisons**](docs/atlas/README.md) · [**113-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
-**Armada performance branch.** The public Windows launcher delivers Build 35. This branch adds a [Four fleets benchmark and measured optimisations](docs/armada/four-fleets/README.md) for 12,351 ships. For the latest test player, [download P9 for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51362857233/artifacts/17676130758) while signed in to GitHub. Extract it into a new folder and run **PLAY_ATLAS_PERFORMANCE.cmd**. Look for **Atlas / Build P9** and port **5195**. The test player uses its own saves and stays on P9. [Measurements and setup](docs/armada/four-fleets/movement/README.md)
+**Large battles.** The public Windows launcher delivers Build 35. This branch adds a [Four fleets benchmark and measured optimisations](docs/armada/four-fleets/README.md) for 12,351 ships. For the latest test player, [download P9 for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51362857233/artifacts/17676130758) while signed in to GitHub. Extract it into a new folder and run **PLAY_ATLAS_PERFORMANCE.cmd**. Look for **Atlas / Build P9** and port **5195**. The test player uses its own saves and stays on P9. [Measurements and setup](docs/armada/four-fleets/movement/README.md)
 
-## Play on Windows
+## Original live edition on Windows
+
+The launcher below stays on the earlier live build. Use the portable download above for the cinematic candidate.
 
 1. [Download Atlas for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
 2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5194/?profile=local-gpu).
