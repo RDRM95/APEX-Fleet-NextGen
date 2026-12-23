@@ -127,7 +127,14 @@ try {
           }
           clearTimeout(timer);
           if (!sim.ships.every(s => Number.isFinite(s.pos.x+s.pos.y+s.pos.z))) throw Error('Nonfinite position');
-          resolve({ deployed, byFleet, setupMs: round(start - setupStart), ticks: sim.tick,
+          // Split after the last timed mirror update. This separates cold
+          // launch and first contact from the second half of sustained combat.
+          const split = Math.floor(ticks / 2);
+          const late = intervals.slice(split);
+          const lateMs = late.reduce((total, ms) => total + ms, 0);
+          const secondHalf = { fromTick: split + 1, ticks: late.length, wallMs: round(lateMs),
+            pace: round(late.length * dt * 1000 / lateMs), roundTrip: stats(late) };
+          resolve({ deployed, byFleet, secondHalf, setupMs: round(start - setupStart), ticks: sim.tick,
             snapshots: intervals.length, simulatedSeconds: round(sim.time), wallMs: round(now - start),
             pace: round(sim.time * 1000 / (now - start)), roundTrip: stats(intervals),
             mirrorAndRequest: stats(apply), snapshotArrayBytes: snapshotBytes, snapshotBufferBytes: bufferBytes, aliveAtEnd: counts(),

@@ -25,6 +25,12 @@ jobs:
           persist-credentials: false
           ref: 503bd01c38b85107f4bce556935422c9b8c8bf8e
           path: baseline
+      - uses: actions/checkout@v4
+        if: matrix.check == 'opening' || matrix.check == 'sustained'
+        with:
+          persist-credentials: false
+          ref: 94b23df2f1e5e53ceb59a690df59e3c5ad9523ac
+          path: previous
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -34,10 +40,12 @@ jobs:
         run: |
           set -euo pipefail
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
-          cp scripts/worker-pace.mjs baseline/scripts/worker-pace.mjs
-          (cd baseline && npm ci --no-audit --no-fund && npx --no-install vite build > /dev/null)
+          for tree in baseline previous; do
+            cp scripts/worker-pace.mjs "$tree/scripts/worker-pace.mjs"
+            (cd "$tree" && npm ci --no-audit --no-fund && npx --no-install vite build > /dev/null)
+          done
           npx --no-install vite build > /dev/null
-          node scripts/compare-armada.mjs ${{ matrix.check }}
+          node scripts/compare-armada.mjs ${{ matrix.check }} --previous
       - if: matrix.check == 'replay'
         run: node scripts/atlas-replay.mjs baseline --reserves --sustained
       - if: matrix.check == 'browser'
