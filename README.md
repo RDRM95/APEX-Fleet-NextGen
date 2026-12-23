@@ -4,6 +4,8 @@
 
 [**Shipyard comparisons**](docs/atlas/README.md) · [**113-class inventory**](docs/atlas/roster.md) · [**Controls and recovery**](docs/PLAYER.md)
 
+**Armada performance branch.** The public Windows launcher delivers Build 35. This branch adds a [Four fleets benchmark and measured optimisations](docs/armada/four-fleets/README.md) for 12,351 ships. Run the source build to test those changes.
+
 ## Play on Windows
 
 1. [Download Atlas for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/atlas-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
