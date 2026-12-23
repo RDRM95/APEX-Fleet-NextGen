@@ -47,14 +47,15 @@ export function collectBreakupPieces(group: THREE.Object3D, max = MAX_BREAKUP_PI
 
 /**
  * The parts of a Reaper that come away whole when it breaks up: each limb (its pivot's whole subtree), each
- * mandible, and the merged stand-in for the limbs where that is what is shown. The body stays: it is torn into
- * sections (destruction.ts), not flung apart mesh by mesh. Materials are left as they are.
+ * mandible. At distance the arm mesh represents every arm at once, with a second mesh for their seams.
+ * Leave both welded to the carapace so a single rigid halo of lights cannot fly away from the limbs.
+ * The body stays to be torn into sections. Materials are left as they are.
  */
 export function collectLimbs(group: THREE.Object3D): THREE.Object3D[] {
   const limbs: THREE.Object3D[] = [];
   const visit = (o: THREE.Object3D): void => {
     if (!o.visible) return;
-    if (o !== group && (isLimb(o) || o.name.startsWith('reaper-static'))) { limbs.push(o); return; }
+    if (o !== group && isLimb(o)) { limbs.push(o); return; }
     for (const child of o.children) visit(child);
   };
   visit(group);

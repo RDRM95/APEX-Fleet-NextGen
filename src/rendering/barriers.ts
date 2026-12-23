@@ -1,116 +1,276 @@
+import { shieldStyle } from './visualWeight';
 import * as THREE from 'three';
+import { SHIP_CLASSES } from '@/data/ships';
+import type { FactionId } from '@/data/types';
+import { BarrierEnvelope } from './barrierEnvelope';
 import { SCENE_COLOUR_GLSL, sceneDefines } from './sceneColour';
-import { merge } from './geometry';
 import { getShipTemplate, type BuiltShip } from './ships';
 
-/** Copy opaque hull geometry only. Template geometry is shared by every ship
- * and must never be inflated, disposed or otherwise mutated by an effect. */
 export function buildBarrierGeometry(built: BuiltShip): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  built.group.updateWorldMatrix(true, true);
-  const inverse = built.group.matrixWorld.clone().invert();
-  built.group.traverse(object => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh || !['hull', 'hullDark', 'plates', 'arms', 'accent', 'carapace'].includes(mesh.name)) return;
-    parts.push(mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)));
-  });
-  const geometry = merge(parts);
-  for (const part of parts) part.dispose();
-  geometry.computeBoundingBox();
-  const centre = geometry.boundingBox!.getCenter(new THREE.Vector3());
-  geometry.translate(-centre.x, -centre.y, -centre.z).scale(1.065, 1.065, 1.065).translate(centre.x, centre.y, centre.z);
-  geometry.computeBoundingSphere();
-  return geometry;
+  return new BarrierEnvelope(built).geometry;
 }
+
+// Display-referred barrier light. Citadel fleets share a cool blue family.
+// Alien fields take the colour of their own drive or carapace highlights.
+const COLOURS: Partial<Record<FactionId, [number, number, number]>> = {
+  alliance: [.27, .68, 1], turian: [.41, .6, 1], cerberus: [.52, .81, 1],
+  geth: [.14, .9, 1], quarian: [.26, .84, .91], salarian: [.32, .96, .8],
+  asari: [.56, .51, 1], reaper: [.52, .34, 1], prothean: [.94, .68, .34],
+  covenant: [.62, .37, 1], sangheili: [.49, .58, 1], chaos: [1, .22, .24],
+  axiom_guard: [1, .68, .23], skynet: [1, .28, .18], starfleet: [.21, .81, 1],
+};
 
 function shieldMaterial(hdr: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { colour: { value: new THREE.Color(0x79bbff) }, opacity: { value: 0 }, impact: { value: new THREE.Vector3() }, age: { value: 0 }, extent: { value: 1 }, collapse: { value: 0 } },
-    vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vV;
-      void main(){ vP=position; vN=normalize(normalMatrix*normal);
-        vec4 mv=modelViewMatrix*vec4(position,1.0); vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
+    uniforms: {
+      colour: { value: new THREE.Color() }, centre: { value: new THREE.Vector3() },
+      radii: { value: new THREE.Vector3() }, extent: { value: 1 }, collapse: { value: 0 },
+      energy: { value: 0 }, spread: { value: 0 }, priorSpread: { value: 0 },
+      incident: { value: new THREE.Vector3() }, priorIncident: { value: new THREE.Vector3() },
+      impact: { value: new THREE.Vector3() }, age: { value: 0 }, opacity: { value: 0 },
+      priorImpact: { value: new THREE.Vector3() }, priorAge: { value: 0 }, priorOpacity: { value: 0 },
+    },
+    // Ship materials use logarithmic depth. Their near side would otherwise
+    // hide the front of the field, leaving only a halo against empty sky.
+    vertexShader: `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vP, vN, vV;
+      void main() {
+        vP = position;
+        vN = normalMatrix * normal;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vV = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
+      }`,
     fragmentShader: `${SCENE_COLOUR_GLSL}
-      uniform vec3 colour; uniform float opacity; uniform vec3 impact;
-      uniform float age; uniform float extent; uniform float collapse;
-      varying vec3 vP; varying vec3 vN; varying vec3 vV;
-      void main(){
-        // No pow() here: its result is undefined for a negative base, and on a graphics card that is "not a
-        // number", which the bloom then spreads into a black square. Squares are taken by multiplying, and a
-        // normal of no length is not normalised.
-        vec3 n=vN/max(length(vN),0.00001), v=vV/max(length(vV),0.00001);
-        float f=clamp(1.0-abs(dot(n,v)),0.0,1.0);
-        float rim=f*f;
-        float d=length(vP-impact)/max(extent,0.01);
-        float t=(d-age*1.5)/0.035;
-        float wave=exp(-min(t*t,60.0));
-        vec2 q=abs(mod(vP.xz/max(extent,0.01)*28.0,vec2(1.0,1.732))-vec2(0.5,0.866));
-        float hex=smoothstep(0.38,0.47,max(dot(q,vec2(0.866,0.5)),q.y));
-        float alpha=opacity*(0.12+rim*0.65+wave*(0.35+hex*0.45)+collapse*0.25);
-        gl_FragColor=additiveOut(mix(colour,vec3(0.85,0.95,1.0),wave*0.65+collapse*0.25),min(0.8,alpha));
+      #include <logdepthbuf_pars_fragment>
+      uniform vec3 colour, centre, radii, impact, priorImpact, incident, priorIncident;
+      uniform float extent, collapse, age, opacity, priorAge, priorOpacity, spread, priorSpread;
+      varying vec3 vP, vN, vV;
+
+      uniform float energy;
+      float bell(float x) { return exp(-min(x*x, 60.)); }
+      vec3 unit(vec3 v) { return v / max(length(v), .00001); }
+
+      // Measure radial distance from a strike in hull units. A second,
+      // transverse test keeps a hit on the far flank from painting this one.
+      vec4 pulse(vec3 at, vec3 bearing, float time, float width, float broken, vec3 radial, float rim) {
+        vec3 offset = (vP - at) / extent;
+        float arc = .5 * length(radial - unit((at - centre) / radii));
+        // A grazing strike runs farther along its incoming bearing,
+        // shearing across the curved hull instead of expanding as a disk.
+        // No bearing (e.g. area effects) retains the radial response.
+        float axial = dot(offset,bearing);
+        float chord = sqrt(max(0., dot(offset,offset) - .37 * axial * axial));
+        float d = (chord + .058*arc - .14*axial) / max(width, .001);
+        float aa = clamp(fwidth(d), .003, .14);
+        // The unstruck surface contributes exactly zero colour and opacity.
+        if (d >= 1.0 || arc > .91) return vec4(0.);
+        float mask = (1. - smoothstep(.48,1.,d)) * (1. - smoothstep(.62,.91,arc));
+        float resolved = 1. - smoothstep(.035,.13,aa);
+        float grain = sin(dot(offset,vec3(53.,-69.,127.)) + time*11.) *
+                      sin(dot(offset,vec3(86.,107.,-45.)) - time*7.) * resolved;
+        float front = .06 + (1. - exp(-time * 6.4)) * .81;
+        float phase = d - front + .013 * grain + broken * .066 * grain;
+        // A cold refracting edge, a narrow trailing caustic and a
+        // slower field wash. Dampen fine detail below a pixel.
+        float arcLight = bell(phase / (.014 + aa));
+        float haze = bell(phase / (.104 + aa));
+        float wake = bell((phase + .071 + .036*grain) / (.012 + aa));
+        float flash = bell(d / (.123 + aa)) * exp(-time * 12.);
+        float surface = bell(d / .66) * exp(-time * 5.3);
+        vec3 cold = mix(colour, vec3(.79,.94,1.), .69);
+        float forward = clamp(.5 + .5*axial / max(.0001,length(offset)),0.,1.);
+        float crest = .54 + .38*forward + .18*grain;
+        vec3 light = colour * (.33*haze + .37*wake + (.43 + rim*.86)*surface)
+                   + cold * (1.24*flash + crest*arcLight);
+        // A diffuse blue-green patch spreads along the hull. Keep the
+        // exact same contact, occlusion, prior hit and rupture masks.
+        if (energy > .5) {
+          float field = bell(d / (.17 + front * .63)) * (.85 + .15 * grain);
+          light = vec3(.25,1.,.85) * (field * (.68 + rim * .5) + .36 * haze)
+                + vec3(.8,.97,1.) * (flash * 1.2 + .54 * arcLight);
+        }
+        float dim = .42 * bell((phase + .046) / (.056 + aa)) + .22 * wake + .18 * surface;
+        if (broken > .5) {
+          // The centre is punched out first. A short ragged edge runs off
+          // the surface, revealing the live armour under the fracture.
+          float tear = sin(dot(offset,vec3(-159.,131.,201.)) - grain * 2.) * resolved;
+          float edge = d - time * 4.55 + .046 * grain + .016 * tear;
+          float seam = bell(edge / (.033 + aa));
+          float failure = smoothstep(-.22,.62,tear + grain);
+          light = light*(.44 + .36*failure) + cold * seam * (.36 + .62*failure);
+          mask *= smoothstep(-.062,.0,edge);
+        }
+        return vec4(light * (1. + grain * .14), dim) * mask;
+      }
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec3 radial = unit((vP - centre) / radii);
+        float rim = clamp(1. - abs(dot(unit(vN),unit(vV))),0.,1.);
+        vec4 result = pulse(impact,incident,age,spread,collapse,radial,rim*rim) * opacity;
+        if (priorOpacity > .001)
+          result += pulse(priorImpact,priorIncident,priorAge,priorSpread,0.,radial,rim*rim) * priorOpacity;
+        if (max(max(result.r,result.g),max(result.b,result.a)) < .0001) discard;
+        float extinction = min(.6, result.a);
+        vec3 light = result.rgb;
+        gl_FragColor = additiveOut(min(light, vec3(1.)), 1.);
+        gl_FragColor.a = extinction;
       }`,
     defines: sceneDefines(hdr),
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
+    transparent: true, depthWrite: false, side: THREE.FrontSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
 }
 
+type BarrierMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 interface Shell {
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  mesh: BarrierMesh;
   source: THREE.Object3D;
   life: number;
   duration: number;
   strength: number;
+  priorStrength: number;
 }
 
-/** One shell per affected ship, at most forty active shells, cached geometry
- * per hull class. Only actual damage/collapse events make shields visible. */
+const MAX_SHELLS = 40;
+const PULSE_SECONDS = .41;
+const TEAR_SECONDS = .23;
+
+/** Radius of the response as a fraction of envelope length. No fleet-wide
+ * flash, even for the largest AU impact. */
+export function fieldReach(drain: number, failed: boolean): number {
+  const yieldScale = Math.log2(1 + Math.max(0, drain)) / 16;
+  return Math.min(.39, .085 + .225 * yieldScale * yieldScale + (failed ? .078 : 0));
+}
+
+/** One mesh per affected ship. A second pulse can finish travelling while the
+ * next hit lights up another part of the same shell. Only hits reveal it. */
 export class HullBarriers {
-  /** Set before the first shell is made: the scene is drawn into the HDR target (bloom on). */
   hdr = false;
   readonly group = new THREE.Group();
-  private cache = new Map<string, THREE.BufferGeometry>();
+  private cache = new Map<string, BarrierEnvelope>();
   private active = new Map<string, Shell>();
-  private pool: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  private pool: BarrierMesh[] = [];
+  private inverse = new THREE.Matrix4();
+  private origin = new THREE.Vector3();
   get activeCount(): number { return this.active.size; }
   get cachedClasses(): number { return this.cache.size; }
 
-  hit(id: string, classId: string, source: THREE.Object3D, position: THREE.Vector3, damage: number, collapse = false): void {
-    if (!(damage > 0) && !collapse) return;
-    let shell = this.active.get(id);
-    if (!shell && this.active.size >= 40) return;
-    let geometry = this.cache.get(classId);
-    if (!geometry) { geometry = buildBarrierGeometry(getShipTemplate(classId)); this.cache.set(classId, geometry); }
+  private shape(classId: string): BarrierEnvelope {
+    let shape = this.cache.get(classId);
+    if (!shape) {
+      shape = new BarrierEnvelope(getShipTemplate(classId));
+      this.cache.set(classId, shape);
+    }
+    return shape;
+  }
+
+  prewarm(classId: string): void { this.shape(classId); }
+
+  /** Return the rendered world-space contact without firing a pulse, e.g.
+   * for a continuous beam. Passing the beam's endpoint as out is safe. */
+  surface(classId: string, source: THREE.Object3D, position: THREE.Vector3, origin?: THREE.Vector3,
+    out = new THREE.Vector3()): THREE.Vector3 {
     source.updateWorldMatrix(true, false);
+    this.inverse.copy(source.matrixWorld).invert();
+    const start = origin && this.origin.copy(origin).applyMatrix4(this.inverse);
+    this.shape(classId).project(out.copy(position).applyMatrix4(this.inverse), start);
+    return out.applyMatrix4(source.matrixWorld);
+  }
+
+  hit(id: string, classId: string, source: THREE.Object3D, position: THREE.Vector3, damage: number,
+    collapse = false, origin?: THREE.Vector3): THREE.Vector3 | undefined {
+    if ((!(damage > 0) && !collapse) || !source.visible) return;
+    let shell = this.active.get(id);
+    if (!shell && this.active.size >= MAX_SHELLS) return;
+    const contact = this.surface(classId, source, position, origin);
     if (!shell) {
+      const geometry = this.shape(classId).geometry;
       const mesh = this.pool.pop() ?? new THREE.Mesh(geometry, shieldMaterial(this.hdr));
       mesh.geometry = geometry; mesh.matrixAutoUpdate = false; mesh.visible = true;
-      mesh.frustumCulled = false;
       this.group.add(mesh);
-      shell = { mesh, source, life: 0, duration: 0, strength: 0 };
+      shell = { mesh, source, life: 0, duration: 0, strength: 0, priorStrength: 0 };
       this.active.set(id, shell);
+      const u = mesh.material.uniforms;
+      geometry.boundingBox!.getCenter(u.centre.value);
+      geometry.boundingBox!.getSize(u.radii.value).multiplyScalar(.5);
+      u.extent.value = Math.max(.01, geometry.boundingSphere!.radius * 2);
+      const faction = SHIP_CLASSES[classId].faction;
+      u.energy.value = shieldStyle(faction) === 'energy' ? 1 : 0;
+      u.colour.value.setRGB(...(COLOURS[faction] ?? COLOURS.alliance!));
+      u.priorOpacity.value = 0;
+      u.age.value = 0;
+    }
+    const u = shell.mesh.material.uniforms;
+    const reuse = collapse && damage === 0 && shell.life > 0;
+    // Hold the first front until it has actually travelled. A volley of hits
+    // within one tick should not erase the wave started by the previous tick.
+    if (collapse) {
+      u.priorOpacity.value = 0;
+    } else if (shell.life > 0 && u.age.value > .055 && !u.collapse.value) {
+      u.priorSpread.value = u.spread.value;
+      u.priorImpact.value.copy(u.impact.value);
+      u.priorIncident.value.copy(u.incident.value);
+      u.priorAge.value = u.age.value;
+      u.priorOpacity.value = u.opacity.value;
+      shell.priorStrength = shell.strength;
+    }
+    if (reuse) contact.copy(u.impact.value).applyMatrix4(source.matrixWorld);
+    else {
+      u.impact.value.copy(contact).applyMatrix4(this.inverse);
+      // surface() has converted the incoming origin to this frame. Store
+      // that direction locally, so the wave follows a turning hull.
+      if (origin) u.incident.value.subVectors(u.impact.value, this.origin).normalize();
+      else u.incident.value.set(0,0,0);
     }
     shell.source = source;
-    shell.duration = collapse ? 0.85 : 0.5;
+    // A separate barriers_down event may carry zero drain. Preserve the
+    // previous strike's footprint as the field peels open.
+    const reach = fieldReach(damage, collapse);
+    u.spread.value = reuse ? Math.max(u.spread.value, reach) : reach;
+    shell.duration = collapse ? TEAR_SECONDS : PULSE_SECONDS;
     shell.life = shell.duration;
-    shell.strength = Math.min(0.9, 0.35 + Math.sqrt(Math.max(0, damage)) / 100);
-    const u = shell.mesh.material.uniforms;
-    u.impact.value.copy(source.worldToLocal(position.clone()));
-    u.extent.value = Math.max(0.1, geometry.boundingSphere!.radius * 2);
+    shell.strength = collapse ? .98 : Math.min(.98, .56 + Math.sqrt(damage) / 68);
     u.collapse.value = collapse ? 1 : 0;
+    u.age.value = 0;
+    u.opacity.value = shell.strength;
     shell.mesh.matrix.copy(source.matrixWorld);
+    shell.mesh.matrixWorldNeedsUpdate = true;
+    return contact;
+  }
+
+  /** A direct hull strike must not relight a field or extend its lifetime.
+   * Let the final outward fracture finish. Extinguish any stale normal pulse. */
+  exposed(id: string): void {
+    const shell = this.active.get(id);
+    if (!shell || shell.mesh.material.uniforms.collapse.value > .5) return;
+    shell.mesh.visible = false;
+    this.group.remove(shell.mesh);
+    this.pool.push(shell.mesh);
+    this.active.delete(id);
   }
 
   update(dt: number): void {
+    const elapsed = Math.max(0, dt);
     for (const [id, shell] of this.active) {
-      shell.life -= Math.max(0, dt);
-      if (shell.life <= 0 || !shell.source.parent) {
+      shell.life -= elapsed;
+      if (shell.life <= 0 || !shell.source.parent || !shell.source.visible) {
         shell.mesh.visible = false; this.group.remove(shell.mesh); this.pool.push(shell.mesh); this.active.delete(id);
         continue;
       }
       shell.source.updateWorldMatrix(true, false);
       shell.mesh.matrix.copy(shell.source.matrixWorld);
+      shell.mesh.matrixWorldNeedsUpdate = true;
       const u = shell.mesh.material.uniforms;
       u.age.value = shell.duration - shell.life;
-      u.opacity.value = shell.strength * Math.pow(shell.life / shell.duration, 0.8);
+      u.opacity.value = shell.strength * (1 - THREE.MathUtils.smoothstep(u.age.value, .055, shell.duration));
+      if (u.priorOpacity.value > 0) {
+        u.priorAge.value += elapsed;
+        u.priorOpacity.value = shell.priorStrength * (1 - THREE.MathUtils.smoothstep(u.priorAge.value, .055, PULSE_SECONDS));
+      }
     }
   }
 
@@ -123,7 +283,7 @@ export class HullBarriers {
     this.clear();
     for (const mesh of this.pool) mesh.material.dispose();
     this.pool = [];
-    for (const geometry of this.cache.values()) geometry.dispose();
+    for (const shape of this.cache.values()) shape.geometry.dispose();
     this.cache.clear();
   }
 }

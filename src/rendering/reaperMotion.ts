@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIM_DT } from '@/simulation/battle';
 import type { ShipState } from '@/simulation/types';
 /** Match the Reaper beam emitter only; this is never weapon control. */
 const primaryGunneryMount = (ship: ShipState) =>
@@ -19,6 +20,9 @@ export interface ReaperRig {
   phase: number;
   /** Per-limb stance, 0 = travel (limbs gathered), 1 = combat (limbs splayed, claws curled in). Render state only. */
   stance: number[];
+  /** Actuator lag, battle visuals only. Positive steering gathers the +x limbs. */
+  steering?: number;
+  flare?: number;
 }
 
 /**
@@ -28,9 +32,10 @@ export interface ReaperRig {
  * a two-kilometre hull takes the better part of ten seconds to open: heavy, never twitchy.
  */
 export const REAPER_STANCE = {
-  capital: { travelShoulder: 0.05, combatShoulder: -0.27, travelElbow: -0.04, combatElbow: 0.36, seconds: 7.5, fireFlare: -0.05 },
+  capital: { travelShoulder: 0.05, combatShoulder: -0.326, travelElbow: -0.04, combatElbow: 0.36, seconds: 7.5, fireFlare: -0.05 },
   destroyer: { travelShoulder: 0.04, combatShoulder: -0.2, travelElbow: -0.03, combatElbow: 0.27, seconds: 2.8, fireFlare: -0.06 },
 } as const;
+export const REAPER_SHUTTER = { idle: .11, charging: .78, firing: 1 } as const;
 const HINGE = new THREE.Vector3();
 const STANCE_Q = new THREE.Quaternion();
 /** Deterministic per-limb variation in [−1, 1] from the rig's phase and the limb's index (no RNG). */
@@ -71,19 +76,49 @@ export function captureReaperRig(root: THREE.Group, shipId: string): ReaperRig {
   return rig;
 }
 
-/** Smoothly actuated Mass Effect-like mechanical behaviour.
- * Capitals move with heavy, near-imperceptible servo cycles; destroyers have
- * faster independent joints. Shell plates remain rigid and metallic.
- */
-export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, dt: number, engaged = false): void {
+/** Inputs shared by the battle and the isolated Shipyard. The pose solver
+ * only sees mechanical state. It never needs a simulation or a target. */
+export interface ReaperPose {
+  small: boolean;
+  drive: number;
+  engaged: boolean;
+  fire: boolean;
+  charging: boolean;
+  /** A static firing pose defaults to full extension. Live hulls ease into it. */
+  flare?: number;
+  steering?: number;
+}
+
+export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, dt: number, engaged = false, gather = 0): void {
+  const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z);
+  const primary = primaryGunneryMount(ship);
+  const beam = primary?.def.kind === 'reaper_beam' || primary?.def.kind === 'thanix';
   const small = ship.role === 'reaper_destroyer';
+  const underway = speed / Math.max(.1, ship.maxSpeed);
+  const fire = ship.weapons.some(w => w.beamRemaining > 0 && w.def.kind === 'reaper_beam');
+  const step = Math.min(.1, Math.max(0, dt));
+  const ease = (prior: number, goal: number, rate: number) => prior + (goal - prior) * (1 - Math.exp(-step * rate));
+  // The inside arms curl in during a turn and trail the hull as it levels.
+  // The lens can brighten instantly, the shoulders need time to flare.
+  const yaw = ship.prevHeading && ship.heading && ship.turnRate > 0
+    ? (ship.prevHeading.z * ship.heading.x - ship.prevHeading.x * ship.heading.z) / (ship.turnRate * SIM_DT) : 0;
+  rig.steering = ease(rig.steering ?? 0, THREE.MathUtils.clamp(yaw, -1, 1) * Math.min(1, underway * 2), small ? 2.4 : 1.2);
+  rig.flare = ease(rig.flare ?? 0, fire ? 1 : 0, (small ? 7 : 4) * (fire ? 1 : .45));
+  applyReaperPose(rig, {
+    small, fire, steering: rig.steering, flare: rig.flare,
+    drive: Math.min(1.15, .62 + underway * .42),
+    charging: beam && !!ship.targetId && (gather > .18 || primary!.cooldown < .9),
+    engaged,
+  }, time, dt);
+}
+
+/** Capitals move with heavy servo cycles. Destroyer joints run faster. */
+export function applyReaperPose(rig: ReaperRig, input: ReaperPose, time: number, dt: number): void {
+  const { small, drive, fire, charging, engaged } = input;
   const frequency = small ? .54 : .27;
   const shoulderAmplitude = small ? .038 : .022;
   const elbowAmplitude = small ? .063 : .034;
   const mandibleAmplitude = small ? .032 : .014;
-  const speed=Math.hypot(ship.vel.x,ship.vel.y,ship.vel.z);
-  const drive=Math.min(1.15,.62+speed/Math.max(.1,ship.maxSpeed)*.42);
-  const fire = ship.weapons.some(w=>w.beamRemaining>0 && w.def.kind==='reaper_beam');
   // Stance: every limb eases toward travel or combat on its own clock (±25 % in pace, ±12 % in reach), so the
   // limbs open one after another instead of as one rigid fan. Firing flares the shoulders a little further.
   const pose = small ? REAPER_STANCE.destroyer : REAPER_STANCE.capital;
@@ -106,7 +141,9 @@ export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, 
       side*shoulderAmplitude*.48*Math.cos(phase*.63));
     const reach = 1 + .12 * limbVariation(rig, i, 1.7);
     const s = eased(i);
-    applyHinge(part, pose.travelShoulder + (pose.combatShoulder * reach - pose.travelShoulder) * s + (fire ? pose.fireFlare * s : 0));
+    const tuck = Math.max(0, side * (input.steering ?? 0)) * (small ? .054 : .043);
+    const flare = input.flare ?? (fire ? 1 : 0);
+    applyHinge(part, pose.travelShoulder + (pose.combatShoulder * reach - pose.travelShoulder) * s + pose.fireFlare * s * flare + tuck);
   }
   for(let i=0;i<rig.elbows.length;i++){
     const part=rig.elbows[i];
@@ -116,11 +153,13 @@ export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, 
       (part.userData.side as number || 1)*elbowAmplitude*.22*Math.cos(phase*.71),
       0);
     const reach = 1 + .12 * limbVariation(rig, i, 4.1);
-    applyHinge(part, pose.travelElbow + (pose.combatElbow * reach - pose.travelElbow) * eased(i));
+    const tuck = Math.max(0, (part.userData.side as number || 1) * (input.steering ?? 0));
+    applyHinge(part, pose.travelElbow + (pose.combatElbow * reach - pose.travelElbow) * eased(i) + tuck * .03);
   }
   // Move the five rigid facial feelers down and apart as the shutters
   // retract. Match the damped shutter position rather than snapping on fire.
-  const open = Math.max(0, ((rig.shutters[0]?.userData.open ?? 0.11) - 0.11) / 0.89);
+  const aperture = rig.shutters[0]?.userData.open ?? REAPER_SHUTTER.idle;
+  const open = Math.max(0, (aperture - REAPER_SHUTTER.idle) / (REAPER_SHUTTER.firing - REAPER_SHUTTER.idle));
   for(let i=0;i<rig.mandibles.length;i++){
     const part=rig.mandibles[i];
     const phase=time*frequency+rig.phase+i*.85;
@@ -130,14 +169,11 @@ export function animateReaperRig(rig: ReaperRig, ship: ShipState, time: number, 
   }
   // The central beam is emitted from a rigid eye. Mechanical blast shutters
   // retract when a shot is imminent or an active beam is present.
-  const primary=primaryGunneryMount(ship);
-  const beam=primary?.def.kind==='reaper_beam' || primary?.def.kind==='thanix';
-  const charging=beam && !!ship.targetId && primary!.cooldown<.9;
-  const openGoal=fire?1:charging?.78:0.11;
+  const openGoal = fire ? REAPER_SHUTTER.firing : charging ? REAPER_SHUTTER.charging : REAPER_SHUTTER.idle;
   const k=1-Math.exp(-Math.min(Math.max(dt,0),.1)*(small?6:3.7));
   for(let i=0;i<rig.shutters.length;i++){
     const part=rig.shutters[i];
-    const prior=(part.userData.open as number|undefined)??.11;
+    const prior = (part.userData.open as number | undefined) ?? REAPER_SHUTTER.idle;
     const open=prior+(openGoal-prior)*k;
     part.userData.open=open;
     part.rotation.y=open*(small?.58:.45);
