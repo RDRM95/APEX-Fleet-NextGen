@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 
 const repo = 'RDRM95/APEX-Fleet-NextGen';
 export const channel = 'atlas-live';
+export const performanceChannel = 'atlas-performance';
 const ref = 'https://api.github.com/repos/' + repo + '/git/ref/heads/' + channel;
 const cacheRoot = root => join(root, '.apex-updates', 'atlas');
 const sha = /^[a-f0-9]{40}$/;
@@ -19,8 +20,8 @@ const mime = new Map(Object.entries({
   '.json': 'application/json', '.wasm': 'application/wasm', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg',
 }));
 
-export function validateManifest(m) {
-  if (m?.format !== 1 || m.channel !== channel || typeof m.source !== 'string' || !sha.test(m.source) ||
+export function validateManifest(m, expectedChannel = channel) {
+  if (m?.format !== 1 || m.channel !== expectedChannel || typeof m.source !== 'string' || !sha.test(m.source) ||
       !Number.isSafeInteger(m.sequence) || m.sequence < 1 ||
       !Array.isArray(m.files) || m.files.length > 1024) {
     throw Error('Invalid or unsupported APEX build manifest');
@@ -85,12 +86,12 @@ async function atomicWrite(path, data) {
 
 // Load and check the entire small build before serving any of it. Even if the disk
 // cache later changes, an open session continues using these exact bytes.
-async function readLocal(root, name) {
+async function readLocal(root, name, expectedChannel = channel) {
   const bundled = name === 'bundled';
   const cache = cacheRoot(root);
   const path = bundled ? join(root, 'game.json') : join(cache, name + '.json');
   const meta = JSON.parse(await readFile(path, 'utf8'));
-  const manifest = validateManifest(bundled ? meta : meta.manifest);
+  const manifest = validateManifest(bundled ? meta : meta.manifest, expectedChannel);
   const files = new Map();
   for (const file of manifest.files) {
     const local = bundled ? join(root, 'game', file.path) : join(cache, 'files', cacheName(file));
@@ -172,6 +173,9 @@ async function checkGitHub(fetchImpl, current, log) {
 }
 
 export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.fetch, log = console.log }) {
+  // A performance ZIP is pinned to its own files. Never consult the
+  // public updater or a cached player, even when the ZIP is damaged.
+  if (mode === 'performance') return readLocal(root, 'bundled', performanceChannel);
   const sources = mode === 'bundled' ? ['bundled'] :
     mode === 'previous' ? ['previous', 'bundled', 'current'] : ['current', 'previous', 'bundled'];
   let current;
@@ -202,9 +206,7 @@ export async function loadGame({ root, mode = 'normal', fetchImpl = globalThis.f
 }
 
 const host = '127.0.0.1';
-const port = 5194;
-const address = 'http://' + host + ':' + port + '/?profile=local-gpu';
-export function serve(getGame) {
+export function serve(getGame, port = 5194) {
   return createServer((req, res) => {
     if (req.headers.host !== host + ':' + port || !['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(403).end();
@@ -236,15 +238,18 @@ export function serve(getGame) {
 
 async function main() {
   const mode = (process.argv[2] || '--normal').replace(/^--/, '');
-  if (!['normal', 'offline', 'previous', 'bundled'].includes(mode)) throw Error('Use --offline, --previous or --bundled.');
+  const candidate = mode === 'performance';
+  const port = candidate ? 5195 : 5194;
+  const address = 'http://' + host + ':' + port + '/?profile=local-gpu';
+  if (!candidate && !['normal', 'offline', 'previous', 'bundled'].includes(mode)) throw Error('Use --offline, --previous or --bundled.');
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   let game;
-  const server = serve(() => game);
+  const server = serve(() => game, port);
   try {
     // Reserve our save origin before updating, so two launchers never race.
     await new Promise((ready, reject) => server.once('error', reject).listen(port, host, ready));
     game = await loadGame({ root, mode });
-    console.log('APEX Fleet Atlas build ' + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
+    console.log('APEX Fleet Atlas build ' + (candidate ? 'P' : '') + game.manifest.sequence + '  (' + game.manifest.source.slice(0, 8) + ')');
     console.log('Local GPU ready at ' + address);
     console.log('Keep this window open while playing. Close it to stop the game server.');
     if (process.platform === 'win32' && process.env.BROWSER !== 'none') {
@@ -253,7 +258,7 @@ async function main() {
     }
   } catch (error) {
     server.close();
-    if (error.code === 'EADDRINUSE') throw Error('Port 5194 is busy. Close the other Atlas window before relaunching.');
+    if (error.code === 'EADDRINUSE') throw Error('Port ' + port + ' is busy. Close the other Atlas window before relaunching.');
     throw error;
   }
 }

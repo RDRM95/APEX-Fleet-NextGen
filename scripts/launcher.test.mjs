@@ -265,3 +265,22 @@ test('the local server accepts the dedicated Atlas save origin and advertises th
   assert.equal(page.headers['x-apex-channel'], 'atlas-live');
   for (const port of [5186, 5192]) assert.equal((await request('127.0.0.1:' + port)).statusCode, 403);
 });
+
+test('the performance player only serves its pinned bundle and ignores the public channel and cache', async t => {
+  const root = await starter(t);
+  const cached = release(5);
+  await start(root, { live: cached });
+  let requests = 0;
+  const play = () => loadGame({ root, mode: 'performance', fetchImpl: async () => { requests++; throw Error('unexpected request'); } });
+  await assert.rejects(play(), /Invalid or unsupported/);
+  const bundle = release(1);
+  bundle.manifest.channel = 'atlas-performance';
+  await writeFile(join(root, 'game.json'), JSON.stringify(bundle.manifest));
+  const loaded = await play();
+  assert.deepEqual(loaded.files, bundle.files);
+  assert.deepEqual(loaded.manifest, bundle.manifest);
+  await writeFile(join(root, 'game', 'index.html'), 'damaged');
+  await assert.rejects(play(), /Checksum failed/);
+  assert.equal(requests, 0);
+  await local(root, 'offline', cached);
+});
