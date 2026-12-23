@@ -8,6 +8,7 @@ const source = process.env.GITHUB_SHA || process.argv[2];
 const sequence = Number(process.env.GITHUB_RUN_NUMBER || process.argv[3]);
 const manifest = { format: 1, source, sequence, files: [] };
 const index = (await readFile('dist/index.html', 'utf8'))
+  .replace(/<meta name="apex-build" content="[^"]+" *\/?>/, "")
   .replace('</title>', ' · Build ' + sequence + '</title>\n    <meta name="apex-build" content="' + sequence + '">');
 
 async function collect(path = '') {

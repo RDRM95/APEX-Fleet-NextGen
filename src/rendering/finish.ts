@@ -89,25 +89,42 @@ export function applyFinish(shader: Shader, plated = false): void {
   );
 }
 
-// Only the original Reaper armour and its thin light pipes use this cut.
-// Sleeve coordinates are local to each elbow, so the bands move with the
-// pivot. Instanced fleet meshes have baked transforms and skip the etching.
-const CARAPACE = /* glsl */ `
-#ifndef USE_INSTANCING
+// Negative U marks a swept shield. Coordinates travel with each rigid
+// segment so the filaments follow the curvature all the way to a claw.
+// Instanced battlegroups skip the relief and its additional varying.
+const SCUTE_UV = 'varying vec2 vScute;';
+const carapace = (axiom: boolean) => /* glsl */ `
+float plRelief, plFade;
 {
-  float station = vFinishPos.z * 11.0;
+  float shield = step(0.95, -vScute.x);
+  float across = abs(vScute.y - 0.5) * 2.0;
+  float span = mix(abs(vFinishPos.x) + vFinishPos.y * 0.42, across, shield);
+  float spine = mix(vFinishPos.z * 5.6, (-vScute.x - 1.0) * 5.0, shield);
+  float station = spine - span * 1.76 + 0.32 * abs(span - 0.56);
   float footprint = fwidth(station);
-  float fade = 1.0 - smoothstep(0.15, 0.62, footprint);
+  plFade = 1.0 - smoothstep(0.09, 0.53, footprint);
   float lip = abs(fract(station) - 0.5);
-  float cut = fade * (1.0 - smoothstep(0.015, 0.055 + footprint, lip));
-  float edge = fade * (1.0 - smoothstep(0.0, 0.04 + footprint, abs(lip - 0.088)));
-  diffuseColor.rgb *= vec3(0.48, 0.49, 0.52) * (1.0 - 0.63 * cut + 0.29 * edge);
-  roughnessFactor = clamp(roughnessFactor + 0.19 * cut - 0.12 * edge - 0.04, 0.18, 0.86);
+  float cut = plFade * (1.0 - smoothstep(0.012, 0.044 + footprint, lip));
+  float bevel = plFade * (1.0 - smoothstep(0.0, 0.046 + footprint, abs(lip - 0.073)));
+  float ribbon = abs(span - 0.69) - 0.02 * max(0.0, spine - 2.6);
+  float width = fwidth(span);
+  float band = shield * (1.0 - smoothstep(0.016, 0.095, width));
+  float rail = band * (1.0 - smoothstep(0.012, 0.038 + width, abs(ribbon)));
+  float rim = band * (1.0 - smoothstep(0.0, 0.016 + width, abs(ribbon - 0.048)));
+  float trough = max(cut, rail);
+  float wear = max(rim, bevel);
+  // The Axiom enamel has a thin mineral wash along its joints. Reaper
+  // chitin absorbs light across the entire plate.
+  diffuseColor.rgb *= ${axiom
+    ? 'vec3(0.96, 1.0, 1.0) * (1.0 - 0.55 * trough + 0.26 * wear)'
+    : 'mix(vec3(0.405, 0.412, 0.53), vec3(0.495, 0.575, 0.68), pow2(1.0 - clamp(abs(dot(normal, vViewPosition)) / max(length(vViewPosition), 0.00001), 0.0, 1.0))) * (1.0 - 0.81 * trough + 0.39 * wear)'};
+  roughnessFactor = clamp(roughnessFactor + 0.27 * trough - 0.13 * wear - 0.06, 0.19, 0.89);
+  float pitch = length(dFdx(vViewPosition)) + length(dFdy(vViewPosition));
+  plRelief = (wear * 0.26 - trough) * min(0.018, pitch / max(0.09, footprint) * 0.018);
+  plFade = max(plFade, band);
 }
-#endif
 `;
 const SEAM = /* glsl */ `
-#ifndef USE_INSTANCING
 {
   float station = vFinishPos.z * 4.4;
   float fade = 1.0 - smoothstep(0.12, 0.44, fwidth(station));
@@ -117,9 +134,29 @@ const SEAM = /* glsl */ `
   totalEmissiveRadiance *= strip;
   diffuseColor.rgb *= strip;
 }
-#endif
 `;
-type Surface = 'casting' | 'carapace' | 'lightpipe';
+type Surface = 'casting' | 'carapace' | 'enamel' | 'lightpipe';
+export function applySurface(shader: Shader & { instancing?: boolean }, surface: Surface = 'casting'): void {
+  applyFinish(shader);
+  // Three defines USE_INSTANCING only in the vertex stage. Select the
+  // close variant here so both stages agree on their varying declarations.
+  if (shader.instancing) return;
+  if (surface === 'carapace' || surface === 'enamel') {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScute = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${SCUTE_UV}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${carapace(surface === 'enamel')}`);
+  }
+  if (surface === 'lightpipe')
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>\n${SEAM}`,
+    );
+}
+
 const finished = new WeakSet<Material>();
 
 function coat(material: Material, surface: Surface = 'casting'): void {
@@ -131,20 +168,11 @@ function coat(material: Material, surface: Surface = 'casting'): void {
   )
     return;
   finished.add(material);
-  material.onBeforeCompile = (shader) => {
-    applyFinish(shader);
-    if (surface === 'carapace')
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <metalnessmap_fragment>',
-        `#include <metalnessmap_fragment>\n${CARAPACE}`,
-      );
-    if (surface === 'lightpipe')
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>\n${SEAM}`,
-      );
-  };
-  material.customProgramCacheKey = () => surface + '-2';
+  // A damage material is cloned. Three carries userData across the clone
+  // but drops its shader callbacks, so keep the surface identity with it.
+  if (surface !== 'casting') material.userData.atlasSurface = surface;
+  material.onBeforeCompile = shader => applySurface(shader, surface);
+  material.customProgramCacheKey = () => surface + '-4';
   material.needsUpdate = true;
 }
 
@@ -153,10 +181,10 @@ export function finishHull(group: Object3D): void {
   // Register shared shell and light materials before traversal. The Axiom
   // uses the same skeleton with its own, deliberately brighter palette.
   const model = group.children.find((child) => child.name === 'reaper-model-root');
-  if (model && !group.children.some((child) => child.name === 'axiom_dorsal_keel')) {
+  if (model) {
     const shell = model.getObjectByName('carapace') as Mesh;
     const seams = model.getObjectByName('seams') as Mesh;
-    if (shell && !Array.isArray(shell.material)) coat(shell.material, 'carapace');
+    if (shell && !Array.isArray(shell.material)) coat(shell.material, group.userData.atlasFamily === 'axiom' ? 'enamel' : 'carapace');
     if (seams && !Array.isArray(seams.material)) coat(seams.material, 'lightpipe');
   }
   group.traverse((object) => {
