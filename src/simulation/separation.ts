@@ -343,6 +343,7 @@ export class SeparationField {
       const sx = neighbour[p], sy = neighbour[p + 1], sz = neighbour[p + 2], sizeA = neighbour[p + 3];
       const vx = neighbour[p + 4], vy = neighbour[p + 5], vz = neighbour[p + 6], response = neighbour[p + 7];
       const reachA = reachSq[j];
+      const absA = Math.abs(sizeA);
       const x1 = this.cellX[a] + radius, y0 = this.cellY[a] - radius, y1 = this.cellY[a] + radius;
       const cz = this.cellZ[a] - this.zBase;
       const zLo = Math.max(0, cz - radius), zHi = Math.min(zStride - 1, cz + radius + 1);
@@ -363,19 +364,22 @@ export class SeparationField {
           const q = i * 8;
           const dx = sx - neighbour[q], dy = sy - neighbour[q + 1], dz = sz - neighbour[q + 2];
           const distSq = dx * dx + dy * dy + dz * dz;
-          const reachB = reachSq[i];
-          if (distSq > Math.max(reachA, reachB)) continue;
+          // A pair can be active in either direction. Only load the
+          // second reach here if the first one would exclude this pair.
+          if (distSq > reachA && distSq > reachSq[i]) continue;
           const sizeB = neighbour[q + 3];
           const dist = Math.sqrt(distSq);
-          const clearance = (Math.abs(sizeA) + Math.abs(sizeB)) * 1.08;
+          const clearance = (absA + Math.abs(sizeB)) * 1.08;
           const influence = clearance + Math.max(.08, clearance * .55);
           const rx = vx - neighbour[q + 4], ry = vy - neighbour[q + 5], rz = vz - neighbour[q + 6];
           const approach = -(dx * rx + dy * ry + dz * rz);
-          if (approach <= 0 && dist >= influence) continue;
+          // The projection also excludes receding pairs beyond influence.
+          // On a rounded equality predict clamps closestAt to zero. That
+          // gives neither pressure nor evasion outside the near field.
           const horizon = Math.min(6, Math.max(1.5, (response + neighbour[q + 7]) * .5));
           if (dist >= influence && distSq - approach * horizon > influence * dist) continue;
           if (!this.predict(dx, dy, dz, rx, ry, rz, dist, clearance, influence, approach, horizon)) continue;
-          const b = order[i];
+          const b = order[i], reachB = reachSq[i];
           if (distSq <= reachA && (sizeA < 0 || sizeB > 0)) this.accumulate(a, b, dx, dy, dz, 1);
           if (distSq <= reachB && (sizeB < 0 || sizeA > 0)) this.accumulate(b, a, -dx, -dy, -dz, -1);
         }

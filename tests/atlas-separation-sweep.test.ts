@@ -78,3 +78,32 @@ it('finds hulls after a skipped row, suffix changes and repeated out-of-order re
     }
   }
 });
+
+it('keeps near-field pressure when a pair separates and gives way only inside each ship’s reach', () => {
+  const sim = new BattleSimulation(buildCustomBattle({
+    seed: 37, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 25,
+    sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_frigate: 1 } },
+    sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: { reaper_destroyer: 1 } },
+  }));
+  const r = .125, clearance = (r + r) * 1.08;
+  const boundary = clearance + Math.max(.08, .55 * clearance);
+  const gaps = [boundary * (1 - Number.EPSILON), boundary, boundary * (1 + Number.EPSILON), .2, .8];
+  // The rows of pairs are far enough apart that each one is isolated.
+  const ships = Array.from({ length: 800 }, (_, i) => {
+    const pair = i >> 1, right = i % 2;
+    const closing = pair % gaps.length === 4;
+    return { ...sim.ships[0], id: 'pair-' + i, radiusKm: r,
+      pos: v3((pair % 20) * 6, Math.floor(pair / 20) * 6, right * gaps[pair % gaps.length]),
+      vel: v3(0, 0, right ? (closing ? -.4 : .04) : 0), acceleration: .5 };
+  });
+  const expected = new ReferenceSeparationField(ships);
+  const field = new SeparationField(ships);
+  expect(field['paired']).toBe(true);
+  for (const ship of ships) expect(field.acceleration(ship)).toStrictEqual(expected.acceleration(ship));
+  expect(field.pairChecks).toBe(expected.pairChecks);
+  expect(field.acceleration(ships[0]).z).toBeLessThan(0);
+  expect(field.acceleration(ships[2]).z).toBe(0);
+  expect(field.acceleration(ships[4]).z).toBe(0);
+  expect(field.acceleration(ships[8]).z).toBe(0);
+  expect(field.acceleration(ships[9]).z).toBeGreaterThan(0);
+});

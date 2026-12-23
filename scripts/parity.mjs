@@ -16,12 +16,12 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '8398db80c074c175dd9d30f0e325bf8a6fffed134bb06a8869f2e0dd61e4df5e'],
+  ['src/simulation/ai.ts', '6eccfd905c3ba6eb3001cfda27c4f1e1db5710bb324a4a34a972cd576f4e91f2'],
   ['src/simulation/battle.ts', 'c33159dc4f2ef5cf285e37617f79dcabd8fd1fe13e93d78a08aaa17b37ff9af6'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', '428b7f80632393f15d16182bb922177de78d1a22825f4fd6375b3b04bc2dc52d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '8b75a5d848380a64587461148be44b7606cd59eb354f9c11055e05491a171888'],
+  ['src/simulation/separation.ts', '4639117a2e2511be355e7b94b0972c92f5edf5103d389bdb12fbd8be25d41fb9'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
   ['src/simulation/snapshot.ts', '32dd6bf090dba8f5ebe5b1357a864767e78dc449e4fa749fa1abf992cada5515'],
@@ -46,7 +46,7 @@ const atlas = new Map([
   ['tests/alliance-expansion.test.ts', '2681804e0b9370273763f0da48ad6aabe215f0529acdd5560e3d0907c1c71ea6'],
   ['tests/formations.test.ts', '3412bcee3d5eef48285406bb7cf5c42f66138df8873b6bcbddcb5d9c13789c84'],
   ['src/simulation/results.ts', '66f7b6f7be174d90af3d94d817c61bc5311842949e59a9627e37179fb881ca6c'],
-  ['src/simulation/manoeuvre.ts', 'bb55968001d754df272e3cc1e2ddc1368d1d9498b6467484d41d7c9db0536fa2'],
+  ['src/simulation/manoeuvre.ts', 'b995520448758ee8063c4e83d50d1743841a1bd8f654588e116d0e3a9872558a'],
   ['src/simulation/carrierBays.ts', '6d07358383619501e64be95bbd9813eb58084a598f7eb26abe6f4db9c5e42735'],
   ['src/scenarios/auLibrary.ts', 'f6a04a15913fc38fe0b276d55d429e89a18b500cad3b451da3caec74c647de89'],
   ['src/data/haloCovenant.ts', '49f31631d93c0c79523d13787611dbb7e46710fb2d41107b02af3820a21c018b'],

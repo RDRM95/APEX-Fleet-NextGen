@@ -387,9 +387,16 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
 }
 
 export { WING_SIZE, WING_SPACING };
+// Each formation has the same offsets in every squadron. A change of
+// leader selects a different slot without changing its dimensions.
+const wingOffsets = Object.fromEntries(Object.entries(STATIONS).map(([shape, slots]) =>
+  [shape, slots.map(([side, height, aft]) => v3(side * WING_SPACING, height * WING_SPACING, -aft * WING_SPACING))],
+)) as Record<keyof typeof STATIONS, Vec3[]>;
+
 interface WingMember {
   number: number;
   ids: readonly string[];
+  offsets: Vec3[];
   flight: Flight;
 }
 const wings = new WeakMap<ShipState, WingMember>();
@@ -398,6 +405,7 @@ function memberOf(ship: ShipState): WingMember {
   const cached = wings.get(ship);
   if (cached) return cached;
   const wing = { number: ship.squadron?.seat ?? 1, ids: ship.squadron?.chain ?? [ship.id],
+    offsets: wingOffsets[ship.squadron?.shape ?? 'Finger four'],
     flight: flightFor((ship.squadron?.number ?? 1) - 1, ship.faction) };
   wings.set(ship, wing);
   return wing;
@@ -446,28 +454,38 @@ export function wingStation(ctx: AiContext, ship: ShipState): { leader: ShipStat
 }
 
 function stationOf(ctx: AiContext, ship: ShipState, mine: WingMember, targetId?: string, advance = false) {
+  // A station is defined only for positive seat offsets from a leader.
+  // The first seat can never follow another pilot, even after losses.
+  if (mine.number === 1) return undefined;
   const leader = elementLeader(ctx, ship, mine);
   if (!leader || leader === ship || (targetId !== undefined && leader.targetId !== targetId)) return undefined;
   const lead = memberOf(leader);
   const place = mine.number - lead.number;
   if (place < 1 || place >= WING_SIZE) return undefined;
-  const [side, height, aft] = STATIONS[ship.squadron?.shape ?? 'Finger four'][place - 1];
+  const slot = mine.offsets[place - 1];
   const h = leader.heading;
   // Parallel transport the span through a vertical loop. Rebuilding it
   // from world up at the pole flips both wingmen across their leader.
   const flight = lead.flight;
   const prior = flight.span;
-  const projected = prior && addScaled(prior, h, -dot(prior, h));
   const piloted = usesPilotControls(ship);
-  const right = piloted && projected && lengthSq(projected) > .1 ? normalize(projected) :
-    piloted && Math.abs(h.y) > .99 ? normalize(v3(h.y, -h.x, 0)) : normalize(v3(h.z, 0, -h.x));
+  let right: Vec3 | undefined;
+  if (piloted && prior) {
+    const normal = -dot(prior, h);
+    const x = prior.x + h.x * normal, y = prior.y + h.y * normal, z = prior.z + h.z * normal;
+    const square = x * x + y * y + z * z;
+    if (square > .1) {
+      const unit = 1 / Math.sqrt(square);
+      right = v3(x * unit, y * unit, z * unit);
+    }
+  }
+  right ??= piloted && Math.abs(h.y) > .99 ? normalize(v3(h.y, -h.x, 0)) : normalize(v3(h.z, 0, -h.x));
   if (advance && piloted) flight.span = right;
   const {pos} = leader;
-  const lateral = side * WING_SPACING, back = -aft * WING_SPACING;
+  const lateral = slot.x, high = slot.y, back = slot.z;
   const station = v3(pos.x + right.x * lateral + h.x * back,
     pos.y + right.y * lateral + h.y * back, pos.z + right.z * lateral + h.z * back);
-  if (height) {
-    const high = height * WING_SPACING;
+  if (high) {
     station.x += (h.y * right.z - h.z * right.y) * high;
     station.y += (h.z * right.x - h.x * right.z) * high;
     station.z += (h.x * right.y - h.y * right.x) * high;
@@ -1348,10 +1366,6 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     return { position, speedFraction: 1, face: target.pos };
   }
   const station = roleStationsOf(ctx, fleet).byShip.get(ship.id);
-  const reference = slotToWorld(fleet.anchor, fleet.heading, station?.reference ?? ship.slot);
-  const toReference = sub(target.pos, reference);
-  const referenceDistance = Math.sqrt(lengthSq(toReference));
-  const axialDistance = dot(toReference, fleet.heading);
   if (ship.firingTargetId !== target.id) {
     ship.firingTargetId = target.id;
     ship.engagementMode = dist > band.max ? 'approach' : 'hold';
@@ -1361,74 +1375,9 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   else if (ship.engagementMode === 'approach' && dist <= band.preferred) ship.engagementMode = 'hold';
   else if (ship.engagementMode === 'reposition' && dist >= band.min) ship.engagementMode = 'hold';
 
-  // Translate a role's line as a whole. Radially projecting every hull onto a
-  // target-centred sphere contracted broad wings and erased the depth between
-  // battlegroups. A forward translation retains the assigned lateral/vertical
-  // stations, and the cached reference prevents the same contraction in depth.
-  const normalLeash = screen ? Math.max(range, (fleet.engagementRange ?? range) * 1.1) : range * 0.55;
-  // Heavy units advance as a battle line under their fleet anchor. They do
-  // not independently charge a target and lose their mutual firing screen.
-  // Cruisers can manoeuvre further; frigates and fighters retain wide freedom.
-  const lineFraction = ship.role === 'carrier' ? 0.12 :
-    ship.role === 'dreadnought' ? 0.24 :
-    ship.role === 'reaper_capital' ? 0.35 :
-    ship.role === 'cruiser' ? 0.42 : 1;
-  const leash = ctx.rules.special.reaperHardcore ? Math.min(normalLeash, range * lineFraction) : normalLeash;
-  let advance = Math.min(Math.max(0, referenceDistance - band.preferred), Math.max(0, axialDistance - band.min), leash);
-  if (!noRetreat && referenceDistance < band.min) advance = -Math.min(band.min - referenceDistance, range * 0.25);
-  let position = addScaled(slotPos, fleet.heading, advance);
-
-  // A flank can still correct an unusable firing solution, within a bounded
-  // trim. In-range ships keep their station instead of all seeking precisely
-  // the same preferred radius. This is not a new pursuit/retargeting controller.
-  const toTarget = sub(target.pos, position);
-  const stationDistance = Math.sqrt(lengthSq(toTarget));
-  const trimLimit = range * 0.15;
-  if (stationDistance > range * 0.97) {
-    // A station that leaves the target outside this hull's guns is no station. The class line moves as a block, so
-    // in a wide or deep fleet a hull's own place could put it well beyond its range; the old bound of 15 % of range
-    // on this correction left such hulls parked just out of reach, not firing. It now closes until it can shoot.
-    position = addScaled(position, normalize(toTarget), stationDistance - range * CLOSING_RANGE);
-  } else if (!noRetreat && stationDistance < band.min) {
-    position = addScaled(position, normalize(toTarget), -Math.min(trimLimit, band.min - stationDistance));
-  }
-  // A Reaper capital presses its own attack. The class line moves as a block, which left every capital at one
-  // distance from the enemy, shoulder to shoulder; each now holds its own share of its range, some driving in
-  // close and some standing off, always inside its guns and never nearer than its minimum.
-  if (ship.role === 'reaper_capital') {
-    const toward = sub(target.pos, position);
-    const current = Math.sqrt(lengthSq(toward));
-    const wanted = Math.min(range * 0.9, Math.max(band.min, range * (REAPER_PRESS[0] + (REAPER_PRESS[1] - REAPER_PRESS[0]) * pressOf(ship))));
-    if (current > 1e-6) position = addScaled(position, toward, (current - wanted) / current);
-  }
-  // Take the station round the target on this hull's attack bearing: over, under or round the flank, at the
-  // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
   const bearing = station?.bearing;
-  if (bearing) position = swingStation(position, target.pos, bearing, swingAmount(dist, range));
-  // A wide line can converge on one target. Keep the outside ships on
-  // their own wing by trading axial travel for lateral separation, never
-  // by extending their range. Interior ships still use their free bearings.
-  if ((ship.role === 'reaper_capital' || ship.role === 'cruiser') && Math.abs(ship.slot.x) > range * .35) {
-    const right = v3(fleet.heading.z, 0, -fleet.heading.x);
-    const side = Math.sign(ship.slot.x);
-    const outward = dot(sub(position, fleet.anchor), right) * side;
-    const missing = Math.abs(ship.slot.x) * .9 - outward;
-    if (missing > 0) {
-      const delta = sub(position, target.pos);
-      const x = dot(delta, right) * side;
-      // A capital out on the flank can use more of its reach to cover
-      // its lane. Stop short of maximum range so an approaching target
-      // cannot pull it back and forth across the firing boundary.
-      const radius = length(delta);
-      const r = noRetreat ? Math.max(radius, Math.min(range * CLOSING_RANGE, (x + missing) / .9)) : radius;
-      const next = Math.min(x + missing, r * .9);
-      if (next > x && radius - Math.abs(x) > 1e-6) {
-        const axis = addScaled(delta, right, -x * side);
-        const factor = Math.sqrt((r * r - next * next) / (radius * radius - x * x));
-        position = addScaled(addScaled(target.pos, right, next * side), axis, factor);
-      }
-    }
-  }
+  let position = firingStation(ship, target.pos, fleet, slotPos, station,
+    noRetreat, screen, ctx.rules.special.reaperHardcore, dist, range, band);
   const onStation = dist <= range && isMassEffectFaction(ship.faction);
   if (onStation && ship.role === 'frigate' && ship.faction !== 'geth' && station && bearing) {
     const leg = station.leg ??= { target: '', side: 1 };
@@ -1462,7 +1411,7 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     // On a destroyer's close pass, discard only the retreat component
     // of the order. Removing the whole crossing leg made escorts park
     // abruptly when their assigned station fell behind them.
-    const toEnemy = normalize(sub(target.pos, ship.pos));
+    const toEnemy = dist > 1e-9 ? scale(sub(target.pos, ship.pos), 1 / dist) : v3(0, 0, 1);
     const advance = dot(sub(position, ship.pos), toEnemy);
     if (advance < -1e-6) position = openLanes && ship.role === 'reaper_destroyer'
       ? addScaled(position, toEnemy, -advance) : ship.pos;
@@ -1493,6 +1442,89 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
     if (limit > ship.maxSpeed * sprint) return { position, speedFraction: 1, face, sprint, travelSpeed: limit };
   }
   return { position, speedFraction: 1, face, sprint, openLanes };
+}
+
+/** Keep formation geometry separate from the order and approach decisions.
+ * All corrections use the distances already computed for the same geometry. */
+function firingStation(ship: ShipState, target: Vec3, fleet: FleetState, slotPos: Vec3, station: Station | undefined,
+  noRetreat: boolean, screen: boolean, hardcore: boolean | undefined,
+  dist: number, range: number, band: ReturnType<typeof engagementBand>): Vec3 {
+  const heading = fleet.heading;
+  const reference = slotToWorld(fleet.anchor, heading, station?.reference ?? ship.slot);
+  const toReference = sub(target, reference);
+  const referenceDistance = Math.sqrt(lengthSq(toReference));
+  const axialDistance = dot(toReference, heading);
+
+  // Translate a role's line as a whole. Radially projecting every hull onto a
+  // target-centred sphere contracted broad wings and erased the depth between
+  // battlegroups. A forward translation retains the assigned lateral/vertical
+  // stations, and the cached reference prevents the same contraction in depth.
+  const normalLeash = screen ? Math.max(range, (fleet.engagementRange ?? range) * 1.1) : range * 0.55;
+  // Heavy units advance as a battle line under their fleet anchor. They do
+  // not independently charge a target and lose their mutual firing screen.
+  // Cruisers can manoeuvre further; frigates and fighters retain wide freedom.
+  const lineFraction = ship.role === 'carrier' ? 0.12 :
+    ship.role === 'dreadnought' ? 0.24 :
+    ship.role === 'reaper_capital' ? 0.35 :
+    ship.role === 'cruiser' ? 0.42 : 1;
+  const leash = hardcore ? Math.min(normalLeash, range * lineFraction) : normalLeash;
+  let advance = Math.min(Math.max(0, referenceDistance - band.preferred), Math.max(0, axialDistance - band.min), leash);
+  if (!noRetreat && referenceDistance < band.min) advance = -Math.min(band.min - referenceDistance, range * 0.25);
+  let position = addScaled(slotPos, heading, advance);
+
+  // A flank can still correct an unusable firing solution, within a bounded
+  // trim. In-range ships keep their station instead of all seeking precisely
+  // the same preferred radius. This is not a new pursuit/retargeting controller.
+  const toTarget = sub(target, position);
+  const stationDistance = Math.sqrt(lengthSq(toTarget));
+  const closing = stationDistance > range * 0.97;
+  if (closing || (!noRetreat && stationDistance < band.min)) {
+    // A station that leaves the target outside this hull's guns is no station. The class line moves as a block, so
+    // in a wide or deep fleet a hull's own place could put it well beyond its range; the old bound of 15 % of range
+    // on this correction left such hulls parked just out of reach, not firing. It now closes until it can shoot.
+    const correction = closing
+      ? stationDistance - range * CLOSING_RANGE
+      : -Math.min(range * 0.15, band.min - stationDistance);
+    const direction = stationDistance > 1e-9 ? scale(toTarget, 1 / stationDistance) : v3(0, 0, 1);
+    position = addScaled(position, direction, correction);
+  }
+  // A Reaper capital presses its own attack. The class line moves as a block, which left every capital at one
+  // distance from the enemy, shoulder to shoulder; each now holds its own share of its range, some driving in
+  // close and some standing off, always inside its guns and never nearer than its minimum.
+  if (ship.role === 'reaper_capital') {
+    const toward = sub(target, position);
+    const current = Math.sqrt(lengthSq(toward));
+    const wanted = Math.min(range * 0.9, Math.max(band.min, range * (REAPER_PRESS[0] + (REAPER_PRESS[1] - REAPER_PRESS[0]) * pressOf(ship))));
+    if (current > 1e-6) position = addScaled(position, toward, (current - wanted) / current);
+  }
+  // Take the station round the target on this hull's attack bearing: over, under or round the flank, at the
+  // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
+  if (station?.bearing && dist < range * 2) position = swingStation(position, target, station.bearing, swingAmount(dist, range));
+  // A wide line can converge on one target. Keep the outside ships on
+  // their own wing by trading axial travel for lateral separation, never
+  // by extending their range. Interior ships still use their free bearings.
+  if ((ship.role === 'reaper_capital' || ship.role === 'cruiser') && Math.abs(ship.slot.x) > range * .35) {
+    const right = v3(heading.z, 0, -heading.x);
+    const side = Math.sign(ship.slot.x);
+    const outward = dot(sub(position, fleet.anchor), right) * side;
+    const missing = Math.abs(ship.slot.x) * .9 - outward;
+    if (missing > 0) {
+      const delta = sub(position, target);
+      const x = dot(delta, right) * side;
+      // A capital out on the flank can use more of its reach to cover
+      // its lane. Stop short of maximum range so an approaching target
+      // cannot pull it back and forth across the firing boundary.
+      const radius = length(delta);
+      const r = noRetreat ? Math.max(radius, Math.min(range * CLOSING_RANGE, (x + missing) / .9)) : radius;
+      const next = Math.min(x + missing, r * .9);
+      if (next > x && radius - Math.abs(x) > 1e-6) {
+        const axis = addScaled(delta, right, -x * side);
+        const factor = Math.sqrt((r * r - next * next) / (radius * radius - x * x));
+        position = addScaled(addScaled(target, right, next * side), axis, factor);
+      }
+    }
+  }
+  return position;
 }
 
 function approachLimit(ship: ShipState, target: ShipState, dist: number, range: number): number {
