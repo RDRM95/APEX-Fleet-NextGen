@@ -34,7 +34,7 @@ import type { ComparisonReport } from '@/scenarios/comparison';
 import { buildScenario } from '@/scenarios';
 import { assignAreaTargets, isArea, meanLevel, rectBetween, type ScreenRect } from './areaOrders';
 import { clear, el } from './dom';
-import { armadaBenchmarkConfig } from './screens/fleetSize';
+import { armadaBenchmarkConfig, fourFleetBenchmarkConfig } from './screens/fleetSize';
 import { ARMADA_MEASURE_SECONDS, BENCHMARK_SCENES, BenchmarkRun, formatBenchmark, summariseBenchmark, type BenchmarkReport, type BenchmarkScene, type FrameSample } from './benchmark';
 import { applyUiScale, normaliseUiScale } from './tvDisplay';
 import { helmDue, helmSent, steerHelm, takeHelm, type Helm } from './helm';
@@ -995,8 +995,8 @@ export class BattleController {
     this.hoverAt = undefined;
     // A benchmark run times the parts of the frame. Six clock reads a frame; nothing when no benchmark is running.
     const probe = this.benchmark;
-    if (probe?.scene === 'armada') {
-      // Only the benchmark controls time during a timed Armada run.
+    if (probe?.fromDeployment) {
+      // Only the benchmark controls time during a timed deployment run.
       this.paused = probe.phase !== 'measure';
       this.speedIndex = SPEEDS.indexOf(1);
     }
@@ -1487,14 +1487,13 @@ export class BattleController {
     this.overlay.resize(w, h, Math.min(window.devicePixelRatio, 2));
   }
 
-  /** Armada starts at deployment. The other benchmarks accelerate until contact. */
+  /** Armada and Four fleets start at deployment. The other benchmarks accelerate until contact. */
   startBenchmark(scene: BenchmarkScene): void {
-    const armada = scene === 'armada';
-    const run = new BenchmarkRun(scene, armada && !!this.worker);
+    const run = new BenchmarkRun(scene, !!this.worker);
     this.benchmark = run;
-    if (armada) this.worker?.addEventListener('message', () => { run.workerPending = false; }, { once: true });
-    this.paused = armada;
-    this.setSpeed(armada ? SPEEDS.indexOf(1) : SPEEDS.length - 1);
+    if (run.workerPending) this.worker?.addEventListener('message', () => { run.workerPending = false; }, { once: true });
+    this.paused = run.fromDeployment;
+    this.setSpeed(run.fromDeployment ? SPEEDS.indexOf(1) : SPEEDS.length - 1);
     this.setCamera('tactical');
   }
 
@@ -1502,10 +1501,10 @@ export class BattleController {
     const step = run.frame(now, sample, this.sim);
     if (step === 'start') {
       run.ships = this.sim.ships.filter((ship) => ship.alive && !ship.escaped).length;
-      if (run.scene === 'armada') {
+      if (run.fromDeployment) {
         this.paused = false;
         this.resetWorkerClock();
-        this.app.toast(`ARMADA · ${ARMADA_MEASURE_SECONDS} SECONDS AT 1× · KEEP THIS TAB ACTIVE`);
+        this.app.toast(`${run.scene === 'armada' ? 'ARMADA' : 'FOUR FLEETS'} · ${ARMADA_MEASURE_SECONDS} SECONDS AT 1× · KEEP THIS TAB ACTIVE`);
       }
       this.setSpeed(SPEEDS.indexOf(1));
     }
@@ -1635,10 +1634,10 @@ export class App {
     audio.applySettings();
     this.show('menu');
     installShipReferenceInspector();
-    // ?benchmark=standard, large or armada starts the corresponding benchmark immediately.
+    // ?benchmark=standard, large, armada or four-fleets starts the corresponding benchmark immediately.
     const params = new URLSearchParams(window.location.search);
     const wanted = params.get('benchmark');
-    if (wanted === 'standard' || wanted === 'large' || wanted === 'armada') this.runBenchmark(wanted);
+    if (wanted === 'standard' || wanted === 'large' || wanted === 'armada' || wanted === 'four-fleets') this.runBenchmark(wanted);
     else if (params.get('ship')) this.show('database', {
       ship: params.get('ship'), pose: params.get('pose'), expand: params.get('expand') === '1',
     });
@@ -1991,13 +1990,16 @@ export class App {
   runBenchmark(scene: BenchmarkScene): void {
     this.benchmarkReport = undefined;
     const config = scene === 'armada' ? armadaBenchmarkConfig()
+      : scene === 'four-fleets' ? fourFleetBenchmarkConfig()
       : scene === 'standard' ? buildScenario('final_battle_of_earth', 'prime_apex', 1)
       : buildCustomBattle({ seed: 42, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 60, maxDuration: 600,
         sideA: { faction: 'alliance', name: 'Alliance line', formation: 'line_abreast', counts: { alliance_dreadnought: 144, alliance_cruiser: 432, alliance_frigate: 720 } },
         sideB: { faction: 'reaper', name: 'Reaper pressure', formation: 'strike_wedge', counts: { reaper_capital: 192, reaper_destroyer: 720 } } });
     this.startBattle(config, { replay: true });
     this.battle!.startBenchmark(scene);
-    this.toast(scene === 'armada' ? 'ARMADA · DEPLOYING 4,096 SHIPS' : 'BENCHMARK: THE FLEETS CLOSE, THEN 30 SECONDS ARE MEASURED');
+    this.toast(scene === 'armada' ? 'ARMADA · DEPLOYING 4,096 SHIPS'
+      : scene === 'four-fleets' ? 'FOUR FLEETS · DEPLOYING 12,351 SHIPS'
+      : 'THE FLEETS CLOSE, THEN 30 SECONDS ARE MEASURED');
   }
 
   /** The last benchmark report, for anything that drives the page from outside. */

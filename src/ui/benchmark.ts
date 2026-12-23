@@ -122,11 +122,12 @@ export const BENCHMARK_WARM_UP_BATTLE_SECONDS = 25;
 export const BENCHMARK_MEASURE_SECONDS = 30;
 
 export const ARMADA_MEASURE_SECONDS = 60;
-export type BenchmarkScene = 'standard' | 'large' | 'armada';
+export type BenchmarkScene = 'standard' | 'large' | 'armada' | 'four-fleets';
 export const BENCHMARK_SCENES: Record<BenchmarkScene, { label: string; description: string }> = {
   standard: { label: 'Final Battle of Earth (about 300 ships)', description: 'A scripted battle of ordinary size, measured from first contact.' },
   large: { label: 'Fleet action (2,208 ships)', description: 'Two thousand ships: what large custom battles cost.' },
   armada: { label: 'Armada (4,096 ships)', description: 'Strict Lore at 24 km in 3D deep space. Measures 60 seconds from deployment at 1×.' },
+  'four-fleets': { label: 'Four fleets (12,351 ships)', description: 'Prime APEX at 24 km with 5,000 fighters and standard Oculus wings. Measures 60 seconds from deployment at 1×.' },
 };
 
 interface BattleClock { time: number; tick: number; finished: boolean }
@@ -140,8 +141,11 @@ export class BenchmarkRun {
   private startTick = 0;
   private startTime = 0;
 
+  readonly fromDeployment: boolean;
   constructor(readonly scene: BenchmarkScene, public workerPending = false) {
-    this.phase = scene === 'armada' ? 'prepare' : 'warm-up';
+    this.fromDeployment = scene === 'armada' || scene === 'four-fleets';
+    if (!this.fromDeployment) this.workerPending = false;
+    this.phase = this.fromDeployment ? 'prepare' : 'warm-up';
   }
 
   frame(now: number, sample: FrameSample, sim: BattleClock): 'wait' | 'start' | 'report' {
@@ -152,7 +156,7 @@ export class BenchmarkRun {
       return 'wait';
     }
     if (this.phase === 'warm-up') {
-      if (this.scene !== 'armada' && sim.time < BENCHMARK_WARM_UP_BATTLE_SECONDS && !sim.finished) return 'wait';
+      if (!this.fromDeployment && sim.time < BENCHMARK_WARM_UP_BATTLE_SECONDS && !sim.finished) return 'wait';
       this.phase = 'measure';
       this.startedAt = now;
       this.startTick = sim.tick;
@@ -161,13 +165,13 @@ export class BenchmarkRun {
     }
     this.samples.push(sample);
     const elapsed = (now - this.startedAt) / 1000;
-    const done = this.scene === 'armada' ? elapsed >= ARMADA_MEASURE_SECONDS : elapsed >= BENCHMARK_MEASURE_SECONDS || sim.finished;
+    const done = this.fromDeployment ? elapsed >= ARMADA_MEASURE_SECONDS : elapsed >= BENCHMARK_MEASURE_SECONDS || sim.finished;
     return done ? 'report' : 'wait';
   }
 
   timing(now: number, sim: BattleClock): Pick<BenchmarkContext, 'seconds' | 'simulation'> {
     const seconds = (now - this.startedAt) / 1000;
-    if (this.scene !== 'armada') return { seconds: Math.round(seconds) };
+    if (!this.fromDeployment) return { seconds: Math.round(seconds) };
     const simulated = sim.time - this.startTime;
     return { seconds, simulation: { ticks: sim.tick - this.startTick, seconds: simulated, pace: seconds > 0 ? simulated / seconds : 0 } };
   }

@@ -105,7 +105,7 @@ export function renderSettings(app: App): HTMLElement {
         el('p', { class: 'dim', style: { fontSize: '12px' } }, 'Automatic detail uses fleet names and live ship counts from 80 ships, keeping inspected ships readable. It returns to individual labels below 64 ships.'),
         el('p', { class: 'dim', style: { fontSize: '12px' } }, 'Changes apply to the next battle. Low quality disables antialiasing and caps the render resolution.'),
         el('div', { class: 'panel-title', style: { marginTop: '14px' } }, 'BENCHMARK'),
-        el('p', { class: 'dim', style: { fontSize: '12px' } }, 'Measures frame rate and slow frames at your current settings. Armada also tracks simulation speed over 60 seconds at 1×. Keep this tab active.'),
+        el('p', { class: 'dim', style: { fontSize: '12px' } }, 'Measures frame rate and slow frames at your current settings. Armada and Four fleets also track simulation speed over 60 seconds at 1×. Keep this tab active.'),
         el('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '6px' } }, (Object.keys(BENCHMARK_SCENES) as BenchmarkScene[]).map((scene) =>
           el('button', { class: 'btn small', style: { textAlign: 'left', whiteSpace: 'normal', minWidth: '0' }, 'data-action': `benchmark-${scene}`, title: BENCHMARK_SCENES[scene].description, onclick: () => app.runBenchmark(scene) }, BENCHMARK_SCENES[scene].label))),
       ]),

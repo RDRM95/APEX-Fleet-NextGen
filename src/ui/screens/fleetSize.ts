@@ -1,4 +1,5 @@
 import { buildCustomBattle, countsForFaction, type CustomBattleInput } from '@/scenarios';
+import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import type { LocationId } from '@/rendering/locations';
 
 export type FleetSetup = CustomBattleInput & { location?: LocationId };
@@ -49,6 +50,12 @@ export function fourFleetPreset(): FleetSetup {
       counts: { reaper_capital: 205, reaper_destroyer: 1300 },
     }],
   };
+}
+
+// Match worker-pace.mjs --four-fleets in a fresh browser profile. Explicitly
+// select the default wings so a saved preference cannot alter repeat runs.
+export function fourFleetBenchmarkConfig() {
+  return withOculus(buildCustomBattle(fourFleetPreset()), OCULUS_DEFAULT);
 }
 
 /** Same forces, rules and deployment as scripts/doctrine-benchmark.ts 1200 24 strict_lore 2048. */
