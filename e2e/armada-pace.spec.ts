@@ -20,6 +20,9 @@ test(`${scene} reports the actual displayed ticks and rendered frames over a min
   const { report, tick, paused } = result;
   console.log(JSON.stringify(report));
   expect(report.ships).toBe(count);
+  const rules = scene === 'armada' ? 'Strict Lore' : 'Prime APEX';
+  expect(report.deployment).toContain(rules);
+  await expect(page.locator('[data-screen="benchmark-report"]')).toContainText(rules);
   expect(report.simulationThread).toBe('its own thread');
   expect(report.quality).toBe('ultra');
   expect(report.seconds).toBeGreaterThanOrEqual(60);
@@ -35,6 +38,7 @@ test(`${scene} reports the actual displayed ticks and rendered frames over a min
   await expect(page.locator('.hud')).toHaveCount(0);
   await page.locator('[data-screen="benchmark-report"] summary').click();
   await expect(page.locator('[data-benchmark=text]')).toContainText('simulated seconds');
+  await expect(page.locator('[data-benchmark=text]')).toContainText(scene === 'armada' ? '2,048 per side' : '9,245 vs 3,106');
   await page.locator('[data-action=benchmark-close]').click();
   await expect(page.locator(`[data-action=benchmark-${scene}]`)).toBeVisible();
   expect(errors).toEqual([]);

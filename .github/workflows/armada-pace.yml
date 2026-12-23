@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [pace, replay, browser]
+        check: [opening, sustained, replay, browser, rendered]
     runs-on: ubuntu-latest
     timeout-minutes: 24
     steps:
@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: matrix.check != 'browser'
+        if: matrix.check != 'browser' && matrix.check != 'rendered'
         with:
           persist-credentials: false
           ref: 503bd01c38b85107f4bce556935422c9b8c8bf8e
@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - if: matrix.check == 'pace'
+      - if: matrix.check == 'opening' || matrix.check == 'sustained'
         name: Compare repeated cold workers with alternating order and the same instrumentation
         run: |
           set -euo pipefail
@@ -37,7 +37,7 @@ jobs:
           cp scripts/worker-pace.mjs baseline/scripts/worker-pace.mjs
           (cd baseline && npm ci --no-audit --no-fund && npx --no-install vite build > /dev/null)
           npx --no-install vite build > /dev/null
-          node scripts/compare-armada.mjs
+          node scripts/compare-armada.mjs ${{ matrix.check }}
       - if: matrix.check == 'replay'
         run: node scripts/atlas-replay.mjs baseline --reserves
       - if: matrix.check == 'browser'
@@ -46,15 +46,57 @@ jobs:
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
           node scripts/parity.mjs
           npx --no-install playwright test --workers=1 e2e/{armada,four-fleets,sim-worker,atlas-optics}.spec.ts
+      - if: matrix.check == 'rendered'
+        name: Run the full 60-second deployment benchmarks at Ultra
+        run: |
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          npx --no-install playwright test --workers=1 e2e/armada-pace.spec.ts
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.check == 'pace'
+        if: always() && matrix.check == 'rendered'
         with:
-          name: worker-measurements
+          name: benchmark-reports
+          path: e2e-screenshots/*/report.jpg
+      - uses: actions/upload-artifact@v4
+        if: always() && (matrix.check == 'opening' || matrix.check == 'sustained')
+        with:
+          name: worker-measurements-${{ matrix.check }}
           path: |
             worker-traces.json
             worker-report.json
       - uses: actions/upload-artifact@v4
-        if: failure() && matrix.check == 'browser'
+        if: failure() && (matrix.check == 'browser' || matrix.check == 'rendered')
         with:
-          name: browser-diagnostics
+          name: browser-diagnostics-${{ matrix.check }}
           path: test-results/
+
+  windows-update:
+    name: Verify the existing Windows launcher against the public channel
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[live-check]')
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: fb6cf59b19f9668aa6d6df32872d6be8a4dc65bc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve the public update, validate its assets, then exercise offline and rollback
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { loadGame } from './scripts/launcher.mjs';
+          const start = mode => loadGame({root: process.cwd(), mode});
+          const before = await start('bundled');
+          assert.equal(before.manifest.sequence, 31);
+          const updated = await start('normal');
+          assert.ok(updated.manifest.sequence >= 35);
+          if (updated.manifest.sequence === 35) {
+            assert.equal(updated.manifest.source, '503bd01c38b85107f4bce556935422c9b8c8bf8e');
+          }
+          assert.deepEqual((await start('offline')).files, updated.files);
+          assert.deepEqual((await start('previous')).files, before.files);
+          console.log('Verified Windows update', updated.manifest.sequence, updated.commit, 'offline and rollback passed');
+          NODE

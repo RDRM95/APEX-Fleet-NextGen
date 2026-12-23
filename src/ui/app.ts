@@ -1515,6 +1515,7 @@ export class BattleController {
     const bloom = this.app.prefs.graphics.bloom;
     this.app.showBenchmarkReport(summariseBenchmark(run.samples, {
       scene: BENCHMARK_SCENES[run.scene].label,
+      deployment: BENCHMARK_SCENES[run.scene].deployment,
       ships: run.ships,
       ...run.timing(now, this.sim),
       quality: this.app.prefs.graphics.quality,
@@ -2023,7 +2024,7 @@ export class App {
         el('div', { class: 'panel-title' }, 'BENCHMARK RESULT'),
         el('h2', {}, report.scene),
         el('p', { class: 'dim' }, [
-          rate ? 'Strict Lore · Deep space · 3D · 24 km · Seed 42 · ' : '',
+          report.deployment ? report.deployment + ' · ' : '',
           `${report.width} × ${report.height} · ${report.quality.toUpperCase()} · ${report.seconds.toFixed(2)} s measured`,
         ]),
         el('div', { class: 'pace-metrics' }, [

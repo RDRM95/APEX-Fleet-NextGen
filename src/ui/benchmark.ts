@@ -19,6 +19,7 @@ export interface FrameSample {
 
 export interface BenchmarkContext {
   scene: string;
+  deployment?: string;
   ships: number;
   seconds: number;
   /** Advancement actually shown by the client over this wall-clock interval. */
@@ -100,7 +101,7 @@ export function formatBenchmark(r: BenchmarkReport): string {
     `REAPER WAR BENCHMARK — ${r.scene}`,
     `${r.ships} ships, ${round(r.seconds, 3)} s measured, ${r.frames} frames`,
     ...(r.simulation ? [
-      'Strict Lore · Deep Space 3D · 24 km · seed 42 · 2,048 per side',
+      ...(r.deployment ? [r.deployment] : []),
       `Simulation at 1× requested · ${r.simulation.ticks} ticks · ${round(r.simulation.seconds, 3)} simulated seconds · ${round(r.simulation.pace, 4)}× real time`,
     ] : []),
     `Renderer: ${r.renderer}${r.software ? '  (SOFTWARE RENDERER: these are not GPU figures)' : ''}`,
@@ -123,11 +124,15 @@ export const BENCHMARK_MEASURE_SECONDS = 30;
 
 export const ARMADA_MEASURE_SECONDS = 60;
 export type BenchmarkScene = 'standard' | 'large' | 'armada' | 'four-fleets';
-export const BENCHMARK_SCENES: Record<BenchmarkScene, { label: string; description: string }> = {
+export const BENCHMARK_SCENES: Record<BenchmarkScene, { label: string; description: string; deployment?: string }> = {
   standard: { label: 'Final Battle of Earth (about 300 ships)', description: 'A scripted battle of ordinary size, measured from first contact.' },
   large: { label: 'Fleet action (2,208 ships)', description: 'Two thousand ships: what large custom battles cost.' },
-  armada: { label: 'Armada (4,096 ships)', description: 'Strict Lore at 24 km in 3D deep space. Measures 60 seconds from deployment at 1×.' },
-  'four-fleets': { label: 'Four fleets (12,351 ships)', description: 'Prime APEX at 24 km with 5,000 fighters and standard Oculus wings. Measures 60 seconds from deployment at 1×.' },
+  armada: { label: 'Armada (4,096 ships)',
+    deployment: 'Strict Lore · Deep Space 3D · 24 km · seed 42 · 2,048 per side',
+    description: 'Strict Lore at 24 km in 3D deep space. Measures 60 seconds from deployment at 1×.' },
+  'four-fleets': { label: 'Four fleets (12,351 ships)',
+    deployment: 'Prime APEX · Deep Space 3D · 24 km · seed 42 · 9,245 vs 3,106',
+    description: 'Prime APEX at 24 km with 5,000 fighters and standard Oculus wings. Measures 60 seconds from deployment at 1×.' },
 };
 
 interface BattleClock { time: number; tick: number; finished: boolean }

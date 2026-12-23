@@ -49,12 +49,14 @@ describe('rendered Armada benchmark', () => {
     for (let i = 1; i < 3600; i++) run.frame(6500 + i * frame.frame, frame, end);
     expect(run.frame(66500, frame, end)).toBe('report');
     const report = summariseBenchmark(run.samples, {
-      scene: BENCHMARK_SCENES[scene].label, ships: scene === 'armada' ? 4096 : 12351, ...run.timing(66500, end),
+      scene: BENCHMARK_SCENES[scene].label, deployment: BENCHMARK_SCENES[scene].deployment,
+      ships: scene === 'armada' ? 4096 : 12351, ...run.timing(66500, end),
       quality: 'ultra', bloom: 'on', simulationThread: 'its own thread',
       width: 3840, height: 2160, pixelRatio: 1, renderer: 'WebGL', triangles: 2_000_000,
     });
     expect(report).toMatchObject({ seconds: 60, frames: 3600, fps: { average: 60 }, frameMs: { p95: 16.67 } });
     expect(report.simulation).toEqual({ ticks: 850, seconds: 42.5, pace: 42.5 / 60 });
+    expect(formatBenchmark(report)).toContain(scene === 'armada' ? '2,048 per side' : '9,245 vs 3,106');
     expect(formatBenchmark(report)).toContain('1× requested · 850 ticks · 42.5 simulated seconds · 0.7083× real time');
   });
 

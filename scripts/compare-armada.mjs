@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
+const group = process.argv[2] ?? 'all';
+assert.ok(['all', 'opening', 'sustained'].includes(group));
 const traces = [], report = [];
 const median = values => {
   const a = [...values].sort((a, b) => a - b);
@@ -14,6 +16,7 @@ for (const [label, ticks, four, rounds] of [
   ['12,351 opening', 120, true, 4], ['4,096 control', 360, false, 2],
   ['12,351 sustained', 600, true, 2],
 ]) {
+  if (group !== 'all' && (ticks >= 600 ? 'sustained' : 'opening') !== group) continue;
   let expected;
   const runs = { baseline: [], candidate: [] };
   for (let i = 0; i < rounds; i++) {
