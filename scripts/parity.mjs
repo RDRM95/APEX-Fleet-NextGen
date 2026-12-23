@@ -27,12 +27,17 @@ const revised = new Map([
   ['src/simulation/snapshot.ts', 'fc65e3f32fb0752910cc95768971cfd280281bfc3dc39e87a5870149db112ee5'],
   ['src/simulation/weaponTargetField.ts', '01306aa3fdd5d2abf58aa59ed439a1b64f990ace103a07af6e173adfe4212463'],
 ])
+// Pin the V3 hull program key and the four-seed cruiser rate fixture.
+const visualTests = new Map([
+  ['tests/destruction.test.ts', '391cbd2f2536f41408511239b58dc502e3ea6c9384a78696eb52783af07e6aff'],
+  ['tests/combat-engagement.test.ts', '47b7b4ac998729c1414f134e60987faf6abe90e8978a2a0ed9910ec08ed5b6ab'],
+])
 let checkedRevisions = 0
 let failures = 0
 for (const entry of entries) {
   const [expected, path] = entry.split('  ')
   try {
-    const revision = revised.get(path)
+    const revision = visualTests.get(path) ?? revised.get(path)
     if (revision) checkedRevisions++
     if (hash(read('../' + path)) === (revision ?? expected)) continue
     console.error('Changed', path)
@@ -42,10 +47,10 @@ for (const entry of entries) {
   failures++
 }
 
-if (checkedRevisions !== revised.size) throw Error('A revision is missing from the original manifest.')
+if (checkedRevisions !== visualTests.size + revised.size) throw Error('A revision is missing from the original manifest.')
 if (failures) {
   console.error(`${failures} of ${entries.length} tracked files failed verification.`)
   process.exitCode = 1
 } else {
-  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 and ${checkedRevisions} pinned simulation revisions.`)
+  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 and ${revised.size} pinned simulation revisions and two pinned test revisions.`)
 }

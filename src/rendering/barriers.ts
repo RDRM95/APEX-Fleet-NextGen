@@ -16,8 +16,8 @@ const COLOURS: Partial<Record<FactionId, [number, number, number]>> = {
   alliance: [.27, .68, 1], turian: [.41, .6, 1], cerberus: [.52, .81, 1],
   geth: [.14, .9, 1], quarian: [.26, .84, .91], salarian: [.32, .96, .8],
   asari: [.56, .51, 1], reaper: [.52, .34, 1], prothean: [.94, .68, .34],
-  covenant: [.62, .37, 1], sangheili: [.49, .58, 1], chaos: [1, .22, .24],
-  axiom_guard: [1, .68, .23], skynet: [1, .28, .18], starfleet: [.21, .81, 1],
+  covenant: [.62, .37, 1], chaos: [1, .22, .24],
+  axiom_guard: [1, .68, .23], skynet: [1, .28, .18],
 };
 
 function shieldMaterial(hdr: boolean): THREE.ShaderMaterial {
