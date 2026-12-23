@@ -59,3 +59,22 @@ it('paired clearance keeps the original neighbour order, directional thrust and 
     }
   }
 });
+
+it('finds hulls after a skipped row, suffix changes and repeated out-of-order requests', () => {
+  const sim = new BattleSimulation(buildCustomBattle({
+    seed: 36, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 24,
+    sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_frigate: 12 } },
+    sideB: { faction: 'reaper', name: 'B', formation: 'strike_wedge', counts: { reaper_destroyer: 5 } },
+  }));
+  const roster = sim.ships;
+  roster.forEach((s, i) => { s.pos = v3(i * .02, (i % 3) * .08, i * .01); });
+  let field = new SeparationField(roster);
+  const survivors = roster.filter((_, i) => i !== 3 && i !== 6);
+  for (const list of [roster, survivors, survivors.slice(0, 7), [...survivors].reverse(), [], roster]) {
+    field = field.refresh(list);
+    const exact = new ReferenceSeparationField(list);
+    for (const i of [0, 2, 3, 15, 4, 8, 6, 6, 1, 16]) {
+      expect(field.acceleration(roster[i])).toStrictEqual(exact.acceleration(roster[i]));
+    }
+  }
+});

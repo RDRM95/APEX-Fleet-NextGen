@@ -16,12 +16,12 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '0afc0d7dbcccf6a2ecba1a4a5408fd5861da857363d60df0690527e9ce707cf8'],
+  ['src/simulation/ai.ts', '8398db80c074c175dd9d30f0e325bf8a6fffed134bb06a8869f2e0dd61e4df5e'],
   ['src/simulation/battle.ts', 'c33159dc4f2ef5cf285e37617f79dcabd8fd1fe13e93d78a08aaa17b37ff9af6'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', '428b7f80632393f15d16182bb922177de78d1a22825f4fd6375b3b04bc2dc52d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '5fea56baf4dfe7db51d113178297c5597bb0a99b278fc2a1cdc435c9ba3b7653'],
+  ['src/simulation/separation.ts', '8b75a5d848380a64587461148be44b7606cd59eb354f9c11055e05491a171888'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
   ['src/simulation/snapshot.ts', '32dd6bf090dba8f5ebe5b1357a864767e78dc449e4fa749fa1abf992cada5515'],

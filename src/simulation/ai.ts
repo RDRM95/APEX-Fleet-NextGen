@@ -310,11 +310,30 @@ export function scoreTarget(ctx: AiContext, shooter: ShipState, fleet: FleetStat
   return scoreAt(ctx, shooter, fleet, target, mainRange, distance(shooter.pos, target.pos));
 }
 
+const FIGHTER_WEIGHT = 0.05;
+
+function baseScore(d: FactionDoctrine, threat: number, wounded: number, exposed: boolean): number {
+  return 0.4 + threat * d.threatPriority * 2 + wounded * d.finishWounded + (exposed ? 0.25 : 0);
+}
+
+function interceptScore(wounded: number, relativeRange: number): number {
+  return (1 + wounded * 0.2) / (1 + relativeRange * relativeRange);
+}
+
+// Outside main range an uncommanded warship cannot promote this contact
+// or apply focus fire. Even a fully exposed, maximally wounded target with
+// no competing attackers cannot exceed the larger of these two scores.
+// Keep the divisions in the same order as scoreAt, including at the edge.
+function distantBound(base: number, relativeRange: number): number {
+  if (relativeRange <= 1) return Infinity;
+  return Math.max(base * (1 / (relativeRange * relativeRange)), interceptScore(1, relativeRange));
+}
+
 function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: ShipState, mainRange: number, dist: number): number {
   const d = doctrineOf(shooter);
   const threat = Math.log2(1 + target.pointValue) / 12;
   const wounded = 1 - target.hull / target.maxHull;
-  let score = 0.4 + threat * d.threatPriority * 2 + wounded * d.finishWounded + (target.barriers <= 0 ? 0.25 : 0);
+  let score = baseScore(d, threat, wounded, target.barriers <= 0);
   // Reachable targets dominate remote threats, even when the latter are the
   // fleet focus. This keeps flank escorts firing instead of crossing the line.
   const relativeRange = dist / Math.max(mainRange, S);
@@ -323,9 +342,9 @@ function scoreAt(ctx: AiContext, shooter: ShipState, fleet: FleetState, target: 
   // A screen intercepts reachable withdrawing ships while the main gun line
   // maintains its capital focus. Global focus bias otherwise keeps every fast
   // escort on a distant dreadnought until the last cruiser has almost escaped.
-  if (intercepting) score = (1 + wounded * 0.2) / (1 + relativeRange * relativeRange);
+  if (intercepting) score = interceptScore(wounded, relativeRange);
   else score *= relativeRange <= 1 ? 1.15 : 1 / (relativeRange * relativeRange);
-  if (target.role === 'fighter' && shooter.role !== 'fighter') score *= 0.05;
+  if (target.role === 'fighter' && shooter.role !== 'fighter') score *= FIGHTER_WEIGHT;
   // Let the wing clear its local screen. A fleet focus alone should
   // rarely draw it past an equally close escort to chase a dreadnought.
   if (shooter.role === 'fighter') {
@@ -559,18 +578,34 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   let reachOnly = locked || (bestInReach && commanded === undefined);
   const blocks = packed && ctx.enemyBlocks?.(ship.side);
   const stride = blocks ? TARGET_BLOCK : enemies.length;
+  // Only the default hull policy has this score ceiling. Leave orders,
+  // fighter tactics and special rule multipliers on the full scoring path.
+  const hull = ship.role !== 'fighter';
+  const ordinary = blocks && !reachOnly && hull && priority === 'default' &&
+    commanded === undefined && !fleet.orders.protectCapitals && !ctx.solDefence &&
+    (ship.faction !== 'reaper' || (!ctx.rules.special.reaperHardcore && !canonHarvest(ctx)));
+  const doctrine = ordinary ? doctrineOf(ship) : undefined;
+  const main = Math.max(range, S);
   scan: for (let first = 0; first < enemies.length; first += stride) {
+    let ceiling = 0, discount = 1;
     if (blocks) {
-      // A warship cannot promote a fighter to an in-range combat target.
-      // Skip fighter-only blocks only once the lock forbids wider choices.
-      // Unarmed fighters can still follow a shared out-of-sight contact.
-      if (((reachOnly && ship.role !== 'fighter' && commanded === undefined) ||
-           (unarmedAgainstFighters && (!sharing || best))) && !blocks.hasNonFighter(first)) continue;
+      // Fighters neither promote nor count as the shared nearest hull
+      // for a warship. They still compete on score inside sensor range.
+      const fighters = !blocks.hasNonFighter(first);
+      if (fighters && ((reachOnly && hull && commanded === undefined) ||
+           (unarmedAgainstFighters && (!sharing || best)))) continue;
       const lower = blocks.distance(first, ship.pos, gunsOnly);
       // A fleet can share the nearest hull outside sensor range, but only
       // before finding a candidate. Keep exact comparisons at both boundaries.
       if (reachOnly && lower > reach) continue;
-      if (lower > sight && !(sharing && !best && lower < nearestAt)) continue;
+      if (lower > sight && ((fighters && hull) || !(sharing && !best && lower < nearestAt))) continue;
+      // Scoring the first non-fighter can refresh the shared load table.
+      // Always retain that read. A fighter-only block never touches it.
+      if (doctrine && !reachOnly && best && (fighters || best.role !== 'fighter')) {
+        ceiling = baseScore(doctrine, blocks.maxThreat(first), 1, true);
+        discount = fighters ? FIGHTER_WEIGHT : 1;
+        if (distantBound(ceiling, lower / main) * discount <= bestScore) continue;
+      }
     }
     const end = Math.min(first + stride, enemies.length);
     for (let i = first; i < end; i++) {
@@ -582,6 +617,9 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
         separation = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (reachOnly && separation > reach) continue;
         if (separation > sight && !(sharing && !best && separation < nearestAt)) continue;
+        // A box can span the front and rear of a formation. Its remote
+        // members may still lose even when the closest one could win.
+        if (ceiling && separation > main && distantBound(ceiling, separation / main) * discount <= bestScore) continue;
       }
       const e = enemies[i];
       if (!validEnemy(ship, e)) continue;

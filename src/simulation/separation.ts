@@ -33,6 +33,7 @@ export class SeparationField {
   private order: Int32Array; private scratch: Int32Array; private offsets: Int32Array;
   private index = new Map<string, number>();
   private nextQuery = 0;
+  private indexed = 0;
   private ids: string[] = [];
   private posX: Float64Array; private posY: Float64Array; private posZ: Float64Array;
   private velX: Float64Array; private velY: Float64Array; private velZ: Float64Array;
@@ -93,10 +94,11 @@ export class SeparationField {
       const engine = 0.25 + 0.75 * ship.subsystems.engines;
       const acceleration = Math.max(0.001, (ship.braking ? TRAVEL_BRAKE : ship.travel ? TRAVEL_THRUST : ship.acceleration) * engine);
       const target = ship.faction === 'reaper' && ship.targetId ? byId.get(ship.targetId) : undefined;
-      // Most ticks retain the same live order. Update just the changed suffix after casualties.
+      // Losses shift every later row. The physics pass normally visits
+      // hulls in roster order, so leave the index stale until a random read.
       if (this.ids[i] !== ship.id) {
         this.ids[i] = ship.id;
-        this.index.set(ship.id, i);
+        if (i < this.indexed) this.indexed = i;
       }
       this.posX[i] = ship.pos.x; this.posY[i] = ship.pos.y; this.posZ[i] = ship.pos.z;
       const vx = ship.vel.x, vy = ship.vel.y, vz = ship.vel.z;
@@ -122,12 +124,7 @@ export class SeparationField {
       this.maxStoppingDistance = Math.max(this.maxStoppingDistance, speedSq / (2 * acceleration));
     }
     this.ids.length = count;
-    // Retired IDs can remain until the next compaction. Queries confirm the live
-    // ID at the cached index, so retired rows can never impersonate their replacements.
-    if (this.index.size > this.order.length) {
-      this.index.clear();
-      for (let i = 0; i < count; i++) this.index.set(this.ids[i], i);
-    }
+    if (this.indexed > count) this.indexed = count;
     this.cellSize = Math.max(1.5, this.maxRadius * 2.5);
     const { cellX, cellY, cellZ, order, scratch } = this;
     for (let i = 0; i < count; i++) {
@@ -388,11 +385,27 @@ export class SeparationField {
     return true;
   }
 
+  private findIndex(id: string): number | undefined {
+    // Fast path for a skipped hull. Transit, losses and newly launched
+    // wings may interrupt sequential reads. Check identity even on a hit
+    // because retired IDs can remain in the map until compaction.
+    if (this.ids[this.nextQuery + 1] === id) return this.nextQuery + 1;
+    if (this.indexed < this.ids.length) {
+      if (this.index.size > this.order.length) {
+        this.index.clear();
+        this.indexed = 0;
+      }
+      for (let i = this.indexed; i < this.ids.length; ++i) this.index.set(this.ids[i], i);
+      this.indexed = this.ids.length;
+    }
+    return this.index.get(id);
+  }
+
   acceleration(ship: ShipState, openLanes = false): Vec3 {
     // The simulation normally visits live hulls in refresh order. Recheck
     // identity for transit skips, new launches and out-of-order queries.
     const next = this.nextQuery;
-    const self = this.ids[next] === ship.id ? next : this.index.get(ship.id);
+    const self = this.ids[next] === ship.id ? next : this.findIndex(ship.id);
     if (self === undefined || this.ids[self] !== ship.id) return v3();
     this.nextQuery = self + 1;
     if (this.paired && !openLanes && this.scratch[self] >= 0) {
