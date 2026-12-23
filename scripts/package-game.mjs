@@ -11,6 +11,7 @@ const edition = candidate ? performanceChannel : channel;
 const label = candidate ? 'P' + sequence : sequence;
 const manifest = { format: 1, channel: edition, source, sequence, files: [] };
 const index = (await readFile('dist/index.html', 'utf8'))
+  .replace(/<meta name="apex-build" content="[^"]+" *\/?>/, "")
   .replace('</title>', ' · Atlas · Build ' + label + '</title>\n    <meta name="apex-build" content="' + label + '">');
 
 async function collect(path = '') {
