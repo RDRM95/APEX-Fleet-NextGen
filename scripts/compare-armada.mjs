@@ -15,8 +15,8 @@ const median = values => {
 };
 const round = value => +value.toFixed(3);
 for (const [label, ticks, four, rounds] of [
-  ['12,351 opening', 120, true, 4], ['4,096 control', 360, false, 2],
-  ['12,351 sustained', 600, true, 2],
+  ['12,351 opening', 120, true, 4], ['4,096 control', 360, false, 4],
+  ['12,351 sustained', 600, true, 4],
 ]) {
   if (group !== 'all' && (ticks >= 600 ? 'sustained' : 'opening') !== group) continue;
   let expected;

@@ -2,7 +2,8 @@
 // checkout with npm ci, run git worktree add --detach ../build11 5e87e3e
 // then node scripts/atlas-replay.mjs ../build11
 // Against Build 35, --reserves adds early arrivals. --sustained extends
-// the four-fleet run to 30 simulated seconds without altering the forces.
+// the four-fleet run to 30 simulated seconds. --minute continues to tick
+// 1,200 with the same forces to exercise later casualties and manoeuvres.
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
@@ -61,9 +62,11 @@ try {
   const current = await engine(resolve('.'), 'after');
   const spec = current.fourFleetPreset();
   const custom = spec => current.withOculus(current.buildCustomBattle(spec), current.OCULUS_DEFAULT);
+  const deploymentTicks = process.argv.includes('--minute') ? 1200
+    : process.argv.includes('--sustained') ? 600 : 120;
   const cases = [
     ['Armada', custom(current.fleetPreset(spec, 2048)), 300],
-    ['Four fleets', custom(spec), process.argv.includes('--sustained') ? 600 : 120],
+    ['Four fleets', custom(spec), deploymentTicks],
   ];
   if (process.argv.includes('--reserves')) {
     // Compress the wait for late fleets in the test fixture only. Exercise

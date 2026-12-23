@@ -29,7 +29,7 @@ jobs:
         if: matrix.check == 'opening' || matrix.check == 'sustained'
         with:
           persist-credentials: false
-          ref: 94b23df2f1e5e53ceb59a690df59e3c5ad9523ac
+          ref: 43dc86b746b7a7da8d0db6477fe44b3588ffe168
           path: previous
       - uses: actions/setup-node@v4
         with:
@@ -47,7 +47,7 @@ jobs:
           npx --no-install vite build > /dev/null
           node scripts/compare-armada.mjs ${{ matrix.check }} --previous
       - if: matrix.check == 'replay'
-        run: node scripts/atlas-replay.mjs baseline --reserves --sustained
+        run: node scripts/atlas-replay.mjs baseline --reserves --minute
       - if: matrix.check == 'browser'
         name: Verify source hashes, types, production WebGL and worker integration
         run: |
@@ -108,3 +108,38 @@ jobs:
           assert.deepEqual((await start('previous')).files, before.files);
           console.log('Verified Windows update', updated.manifest.sequence, updated.commit, 'offline and rollback passed');
           NODE
+
+  performance-player:
+    if: github.ref == 'refs/heads/feature/atlas-armada-performance' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[pace]'))
+    name: Test the isolated performance player in Windows and Edge
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/launcher.test.mjs
+      - run: npm run build
+      - run: node scripts/package-game.mjs --performance
+      - name: Start the packaged shortcut and verify the player and fleet preset
+        shell: pwsh
+        run: |
+          $env:BROWSER = 'none'
+          $env:CHROMIUM_EXECUTABLE_PATH = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          $player = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c PLAY_ATLAS_PERFORMANCE.cmd' -WorkingDirectory "$PWD\windows-build" -PassThru
+          try {
+            node scripts/check-performance-player.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Candidate launch failed' }
+          } finally {
+            if (!$player.HasExited) { taskkill.exe /PID $player.Id /T /F }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APEX-Atlas-Performance-P${{ github.run_number }}-Windows
+          path: windows-build/
+          if-no-files-found: error
+          retention-days: 60
