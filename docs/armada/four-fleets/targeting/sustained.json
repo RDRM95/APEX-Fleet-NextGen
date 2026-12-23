@@ -1,0 +1,422 @@
+[
+  {
+    "label": "12,351 sustained",
+    "key": "baseline",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-BLUofvHL.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 29494.4,
+        "pace": 0.509,
+        "roundTrip": {
+          "meanMs": 98.315,
+          "p50Ms": 97.4,
+          "p95Ms": 109.4,
+          "worstMs": 159.2,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 6195.1,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 58495.8,
+      "pace": 0.513,
+      "roundTrip": {
+        "meanMs": 97.493,
+        "p50Ms": 95,
+        "p95Ms": 114.4,
+        "worstMs": 471.1,
+        "over50ms": 599
+      },
+      "mirrorAndRequest": {
+        "meanMs": 9.825,
+        "p50Ms": 8.7,
+        "p95Ms": 13.3,
+        "worstMs": 94.9,
+        "over50ms": 4
+      },
+      "snapshotArrayBytes": 2562890392,
+      "snapshotBufferBytes": 2916126784,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  },
+  {
+    "label": "12,351 sustained",
+    "key": "previous",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-CcZJbBZl.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 24142.5,
+        "pace": 0.621,
+        "roundTrip": {
+          "meanMs": 80.475,
+          "p50Ms": 79.8,
+          "p95Ms": 91.8,
+          "worstMs": 137.5,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 5020,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 46990.4,
+      "pace": 0.638,
+      "roundTrip": {
+        "meanMs": 78.317,
+        "p50Ms": 75.7,
+        "p95Ms": 95.2,
+        "worstMs": 317.6,
+        "over50ms": 598
+      },
+      "mirrorAndRequest": {
+        "meanMs": 4.462,
+        "p50Ms": 3.8,
+        "p95Ms": 6.4,
+        "worstMs": 92.3,
+        "over50ms": 2
+      },
+      "snapshotArrayBytes": 1874073328,
+      "snapshotBufferBytes": 2159446144,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  },
+  {
+    "label": "12,351 sustained",
+    "key": "candidate",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-vxtsGn_7.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 22678.4,
+        "pace": 0.661,
+        "roundTrip": {
+          "meanMs": 75.595,
+          "p50Ms": 74.7,
+          "p95Ms": 85.1,
+          "worstMs": 124.7,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 5029.4,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 44548.7,
+      "pace": 0.673,
+      "roundTrip": {
+        "meanMs": 74.248,
+        "p50Ms": 70.8,
+        "p95Ms": 87.2,
+        "worstMs": 348.3,
+        "over50ms": 599
+      },
+      "mirrorAndRequest": {
+        "meanMs": 5.21,
+        "p50Ms": 4.5,
+        "p95Ms": 7.2,
+        "worstMs": 94.7,
+        "over50ms": 2
+      },
+      "snapshotArrayBytes": 1874073328,
+      "snapshotBufferBytes": 2159446144,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  },
+  {
+    "label": "12,351 sustained",
+    "key": "candidate",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-vxtsGn_7.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 23189.8,
+        "pace": 0.647,
+        "roundTrip": {
+          "meanMs": 77.299,
+          "p50Ms": 76.3,
+          "p95Ms": 85.2,
+          "worstMs": 127.6,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 5051.7,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 46262.3,
+      "pace": 0.648,
+      "roundTrip": {
+        "meanMs": 77.104,
+        "p50Ms": 74.7,
+        "p95Ms": 91,
+        "worstMs": 332.7,
+        "over50ms": 598
+      },
+      "mirrorAndRequest": {
+        "meanMs": 4.872,
+        "p50Ms": 4.1,
+        "p95Ms": 7.3,
+        "worstMs": 96.2,
+        "over50ms": 2
+      },
+      "snapshotArrayBytes": 1874073328,
+      "snapshotBufferBytes": 2159446144,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  },
+  {
+    "label": "12,351 sustained",
+    "key": "previous",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-CcZJbBZl.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 25200.3,
+        "pace": 0.595,
+        "roundTrip": {
+          "meanMs": 84.001,
+          "p50Ms": 83.5,
+          "p95Ms": 94.4,
+          "worstMs": 135.5,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 5015.4,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 48917.5,
+      "pace": 0.613,
+      "roundTrip": {
+        "meanMs": 81.529,
+        "p50Ms": 79.1,
+        "p95Ms": 95,
+        "worstMs": 315.5,
+        "over50ms": 598
+      },
+      "mirrorAndRequest": {
+        "meanMs": 5.238,
+        "p50Ms": 4.6,
+        "p95Ms": 7,
+        "worstMs": 89.7,
+        "over50ms": 2
+      },
+      "snapshotArrayBytes": 1874073328,
+      "snapshotBufferBytes": 2159446144,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  },
+  {
+    "label": "12,351 sustained",
+    "key": "baseline",
+    "result": {
+      "host": {
+        "chromium": "159.0.8154.58",
+        "platform": "linux",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "availableParallelism": 4
+      },
+      "workload": "synthetic-four-fleets",
+      "workerPath": "/assets/simWorker-BLUofvHL.js",
+      "rendered": false,
+      "rules": "prime_apex",
+      "seed": 42,
+      "layout": "three_dimensional",
+      "startingDistanceKm": 24,
+      "deployed": [
+        9245,
+        3106
+      ],
+      "byFleet": {
+        "custom-a": 5694,
+        "custom-b": 1601,
+        "custom-a2": 3551,
+        "custom-b2": 1505
+      },
+      "secondHalf": {
+        "fromTick": 301,
+        "ticks": 300,
+        "wallMs": 30055.4,
+        "pace": 0.499,
+        "roundTrip": {
+          "meanMs": 100.185,
+          "p50Ms": 99,
+          "p95Ms": 110.6,
+          "worstMs": 157.1,
+          "over50ms": 300
+        }
+      },
+      "setupMs": 5009.6,
+      "ticks": 600,
+      "snapshots": 600,
+      "simulatedSeconds": 30,
+      "wallMs": 58069.6,
+      "pace": 0.517,
+      "roundTrip": {
+        "meanMs": 96.783,
+        "p50Ms": 94.7,
+        "p95Ms": 112.6,
+        "worstMs": 361.3,
+        "over50ms": 599
+      },
+      "mirrorAndRequest": {
+        "meanMs": 9.018,
+        "p50Ms": 8.2,
+        "p95Ms": 12.2,
+        "worstMs": 75.4,
+        "over50ms": 2
+      },
+      "snapshotArrayBytes": 2562890392,
+      "snapshotBufferBytes": 2916126784,
+      "aliveAtEnd": [
+        8636,
+        3349
+      ],
+      "fired": 22659,
+      "events": 49504
+    }
+  }
+]
