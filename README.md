@@ -1,10 +1,24 @@
 # APEX Fleet · Reaper War Remastered
 
+## Play Remaster C1 · Cinematic candidate
+
+[**Download the portable Remaster C1 player**](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51379271524/artifacts/17681628231) while signed into GitHub. Extract the ZIP and open **PLAY REMASTER CINEMATIC.html** in Chrome or Edge. This player comes from `74805527269b`. Keep the location fixed for browser saves.
+
+Follow a warship with **3**, enter its bridge with **9** or open its gun camera with **8**. Use **O** to toggle tactical markings. The open brackets designate the current target. The two short arcs show charge. **TRACK** means the designated ship is in the firing arc and range. **AWAY** records a launch. Only a confirmed contact produces the inner hit marks. A separate battery can engage another ship.
+
+This edition shares [the cinematic graphics pass](https://github.com/RDRM95/RDRM95-APEX-Fleet-Eclipse/tree/feature/eclipse-cinematic/docs/cinematic) with Eclipse 02. It includes curved command decks, solid damage surfaces, sealed wreck sections, drifting core discharges and distinct guided exhaust. Eclipse uses its own lighting and display options.
+
+**Checks** include 1,164 unit tests, parity, type checking and offline browser launches with both the worker and main thread. GitHub retains the portable artifact for 60 days. To rebuild after expiry, use Node 24, run `npm ci` and then `node scripts/standalone-build.mjs`. Open `dist-standalone/reaperwar-standalone.html`.
+
+The game rules, scenarios and balance match this edition’s previous source. The old activity test failed on the inherited fixture. It now pins the original first-seed cruiser output and first four destroyer totals, then checks the sustained rates over the same eight seeds as Atlas. The original rate thresholds remain in force.
+
 Play the original Reaper War simulator with a rebuilt presentation. This development branch starts from [the complete game at edd9068](https://github.com/RDRM95/reaperwarCodexBuild/tree/edd906838759c17e68e02791430a5a91085547ba). NextGen’s first visual pass stays on [main](https://github.com/RDRM95/APEX-Fleet-NextGen/tree/main).
 
 ![Battle of Earth operations menu](docs/orbital/operations.jpg)
 
-## Play on Windows
+## Original live edition on Windows
+
+The launcher below stays on the earlier live build. Use the portable download above for the cinematic candidate.
 
 1. [Download the ready-to-play Windows ZIP](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/remaster-live.zip). Choose **Extract All** into a new, writable folder. This includes the tested game and its launcher. Use [Node.js 24 LTS](https://nodejs.org/en/download) and a browser with WebGL 2 and graphics acceleration.
 2. Double-click **PLAY_APEX_FLEET.cmd**. Leave the window open while playing. If a browser tab does not open, visit [the local GPU game](http://127.0.0.1:5186/?profile=local-gpu). Close the launcher window when finished.
