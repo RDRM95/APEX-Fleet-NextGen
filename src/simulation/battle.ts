@@ -587,10 +587,13 @@ export class BattleSimulation implements AiContext {
     this.refreshSideCache();
     for (const side of ['A', 'B'] as const) {
       const list = this.sideCache[side];
-      this.indexed[side] = list.length >= 512 ? this.blocks[side] : undefined;
-      this.indexed[side]?.refresh(list);
+      const blocks = this.indexed[side] = list.length >= 512 ? this.blocks[side] : undefined;
       if (this.packed[side].length < list.length * 3) this.packed[side] = new Float64Array(list.length * 3 + 96);
       const out = this.packed[side];
+      if (blocks) {
+        blocks.refresh(list, out);
+        continue;
+      }
       for (let k = 0; k < list.length; k++) { const pos = list[k].pos; out[3 * k] = pos.x; out[3 * k + 1] = pos.y; out[3 * k + 2] = pos.z; }
     }
     this.packedLive = true;
@@ -1034,11 +1037,13 @@ export class BattleSimulation implements AiContext {
         axis = normalize(axis);
         const c = Math.cos(maxTurn);
         const s = Math.sin(maxTurn);
-        // Rodrigues rotation.
-        const term1 = scale(cur, c);
-        const term2 = scale(cross(axis, cur), s);
-        const term3 = scale(axis, dot(axis, cur) * (1 - c));
-        ship.heading = normalize(add(add(term1, term2), term3));
+        // Rodrigues rotation. Form the three sums directly, in the same
+        // order as the vector expression, without six temporary vectors.
+        const k = dot(axis, cur) * (1 - c);
+        const x = cur.x * c + (axis.y * cur.z - axis.z * cur.y) * s + axis.x * k;
+        const y = cur.y * c + (axis.z * cur.x - axis.x * cur.z) * s + axis.y * k;
+        const z = cur.z * c + (axis.x * cur.y - axis.y * cur.x) * s + axis.z * k;
+        ship.heading = normalize(v3(x, y, z));
       }
     }
   }

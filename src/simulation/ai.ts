@@ -9,7 +9,7 @@ import { bayInBattle, bayOfFighter } from './carrierBays';
 import { canonHarvest, CONVOY_GAP, convoyLine, harvestAuxiliary, harvestPreference } from './reaperDoctrine';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
-import { add, addScaled, clampLength, cross, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
+import { add, addScaled, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { FACTIONS, type FactionDoctrine } from '@/data/factions';
 import { isMassEffectFaction } from '@/data/types';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
@@ -371,7 +371,6 @@ export { WING_SIZE, WING_SPACING };
 interface WingMember {
   number: number;
   ids: readonly string[];
-  battery?: BatteryAspect;
   flight: Flight;
 }
 const wings = new WeakMap<ShipState, WingMember>();
@@ -380,7 +379,7 @@ function memberOf(ship: ShipState): WingMember {
   const cached = wings.get(ship);
   if (cached) return cached;
   const wing = { number: ship.squadron?.seat ?? 1, ids: ship.squadron?.chain ?? [ship.id],
-    battery: undefined, flight: flightFor((ship.squadron?.number ?? 1) - 1, ship.faction) };
+    flight: flightFor((ship.squadron?.number ?? 1) - 1, ship.faction) };
   wings.set(ship, wing);
   return wing;
 }
@@ -430,21 +429,30 @@ export function wingStation(ctx: AiContext, ship: ShipState): { leader: ShipStat
 function stationOf(ctx: AiContext, ship: ShipState, mine: WingMember, targetId?: string, advance = false) {
   const leader = elementLeader(ctx, ship, mine);
   if (!leader || leader === ship || (targetId !== undefined && leader.targetId !== targetId)) return undefined;
-  const place = mine.number - memberOf(leader).number;
+  const lead = memberOf(leader);
+  const place = mine.number - lead.number;
   if (place < 1 || place >= WING_SIZE) return undefined;
   const [side, height, aft] = STATIONS[ship.squadron?.shape ?? 'Finger four'][place - 1];
   const h = leader.heading;
   // Parallel transport the span through a vertical loop. Rebuilding it
   // from world up at the pole flips both wingmen across their leader.
-  const flight = memberOf(leader).flight;
+  const flight = lead.flight;
   const prior = flight.span;
   const projected = prior && addScaled(prior, h, -dot(prior, h));
   const piloted = usesPilotControls(ship);
   const right = piloted && projected && lengthSq(projected) > .1 ? normalize(projected) :
     piloted && Math.abs(h.y) > .99 ? normalize(v3(h.y, -h.x, 0)) : normalize(v3(h.z, 0, -h.x));
   if (advance && piloted) flight.span = right;
-  const level = addScaled(addScaled(leader.pos, right, side * WING_SPACING), h, -aft * WING_SPACING);
-  const station = height ? addScaled(level, cross(h, right), height * WING_SPACING) : level;
+  const {pos} = leader;
+  const lateral = side * WING_SPACING, back = -aft * WING_SPACING;
+  const station = v3(pos.x + right.x * lateral + h.x * back,
+    pos.y + right.y * lateral + h.y * back, pos.z + right.z * lateral + h.z * back);
+  if (height) {
+    const high = height * WING_SPACING;
+    station.x += (h.y * right.z - h.z * right.y) * high;
+    station.y += (h.z * right.x - h.x * right.z) * high;
+    station.z += (h.x * right.y - h.y * right.x) * high;
+  }
   return { leader, station };
 }
 
@@ -553,6 +561,11 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const stride = blocks ? TARGET_BLOCK : enemies.length;
   scan: for (let first = 0; first < enemies.length; first += stride) {
     if (blocks) {
+      // A warship cannot promote a fighter to an in-range combat target.
+      // Skip fighter-only blocks only once the lock forbids wider choices.
+      // Unarmed fighters can still follow a shared out-of-sight contact.
+      if (((reachOnly && ship.role !== 'fighter' && commanded === undefined) ||
+           (unarmedAgainstFighters && (!sharing || best))) && !blocks.hasNonFighter(first)) continue;
       const lower = blocks.distance(first, ship.pos, gunsOnly);
       // A fleet can share the nearest hull outside sensor range, but only
       // before finding a candidate. Keep exact comparisons at both boundaries.
@@ -1119,12 +1132,7 @@ function combatFacing(ship: ShipState, target: ShipState, station: Vec3,
  * latched for seconds, avoiding frame-by-frame oscillation at knife range. */
 function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): MovementGoal {
   const member = memberOf(ship);
-  // Retain the same mount aspect object as the hull controller. Range
-  // still reads the current ammunition and mount list on every pass.
-  const battery = member.battery ??= batteryAspect(ship);
-  const range = selectAspect(ship, target, battery) === 'beam' ? battery.beamRange : bowRange(ship);
-  const to = sub(target.pos, ship.pos);
-  const dist = Math.sqrt(lengthSq(to));
+  const dist = distance(target.pos, ship.pos);
   const leadSeconds = Math.min(1.8, dist / Math.max(0.2, ship.maxSpeed + Math.sqrt(lengthSq(target.vel))));
   const lead = addScaled(target.pos, target.vel, leadSeconds);
   const flight = member.flight;
@@ -1147,12 +1155,15 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState): 
   flight.pass = flight.thrust = undefined;
   // A new, distant contact can be behind the pilot. Turn onto the
   // intercept before handing it to the long-range arrival controller.
-  if (usesPilotControls(ship) && dot(ship.vel, to) < -.1 * ship.maxSpeed * dist)
+  if (usesPilotControls(ship) && dot(ship.vel, sub(target.pos, ship.pos)) < -.1 * ship.maxSpeed * dist)
     return bankToContact(ship, lead, flight);
   const right = normalize(v3(ship.heading.z, 0, -ship.heading.x));
   const lane = Math.max(-1, Math.min(1, ship.slot.x / Math.max(1, 3 * S)));
   // Spread inbound wings above and across the enemy line. Taper the
   // offset toward the run-in gate so no pilot orbits a distant waypoint.
+  // Only the ingress offset depends on ammunition. Wing station keeping
+  // and the pass itself never use it. Fighters always fight bow-on.
+  const range = bowRange(ship);
   const spread = Math.min(range, (dist - gate) * .85);
   const position = addScaled(lead, right, lane * range * .16 + flight.ingressX * spread);
   position.y += flight.ingressY * spread;

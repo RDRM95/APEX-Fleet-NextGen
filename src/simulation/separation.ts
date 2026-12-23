@@ -48,6 +48,16 @@ export class SeparationField {
   private cellSize = 1.5;
   private maxRadius = 0;
   private maxStoppingDistance = 0;
+  // The large-fleet sweep uses grid-order reaches and prefix counts, plus
+  // two (ordinary and own-side) force vectors per roster member. Allocate
+  // only when a field actually reaches the size at which the sweep pays off.
+  private paired = false;
+  private readonly frequencies = new Int32Array(7);
+  private reachSq = new Float64Array(0);
+  private force = new Float64Array(0);
+  private incoming = new Int32Array(0);
+  private split = new Uint8Array(0);
+
   /** Diagnostic count for bounded-neighbour performance tests. */
   pairChecks = 0;
 
@@ -181,6 +191,7 @@ export class SeparationField {
         while (slot < limit) this.zStarts[slot++] = end;
       }
     }
+    this.paired = this.sweepPairs(count);
     return this;
   }
 
@@ -247,9 +258,142 @@ export class SeparationField {
     else { this.px = 0; this.py = 0; this.pz = 1; }
   }
 
+  // Closest approach and clearance pressure are symmetric. Compute them
+  // once, then resolve each hull's own thrust, passing direction and side.
+  private qx = 0; private qy = 0; private qz = 0;
+  private pressure = 0; private warning = 0; private evasion = 0; private timeSq = 0;
+
+  private predict(dx: number, dy: number, dz: number, rx: number, ry: number, rz: number,
+    dist: number, clearance: number, influence: number, approach: number, horizon: number): boolean {
+    const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
+    const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, approach / relativeSpeedSq)) : 0;
+    const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
+    const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
+    const safe = clearance * SAFE_PASSING_MARGIN;
+    if (closestDistance >= safe && dist >= influence) return false;
+    this.qx = qx; this.qy = qy; this.qz = qz;
+    this.pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
+    this.warning = closestAt > 0 && closestDistance < clearance
+      ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;
+    // Preserve the order of operations: time squared times each ship's own
+    // thrust is the denominator for opening up the predicted miss distance.
+    const timeLeft = Math.max(0.5, closestAt);
+    this.timeSq = timeLeft * timeLeft;
+    this.evasion = closestAt > 0 && closestDistance < safe ? 2 * (safe - closestDistance) : 0;
+    return this.pressure > 0 || this.evasion > 0;
+  }
+
+  private resolve(a: number, b: number, dx: number, dy: number, dz: number, direction: number): void {
+    const thrust = this.thrust[a];
+    const anticipation = Math.max(this.warning, this.evasion / (this.timeSq * thrust));
+    if (this.pressure >= anticipation) this.passingDirection(a, b, dx, dy, dz);
+    else this.passingDirection(a, b, direction * this.qx, direction * this.qy, direction * this.qz);
+    const push = thrust * Math.min(20, Math.max(this.pressure, anticipation));
+    this.px *= push; this.py *= push; this.pz *= push;
+  }
+
+  private accumulate(a: number, b: number, dx: number, dy: number, dz: number, direction: number): void {
+    this.resolve(a, b, dx, dy, dz, direction);
+    const base = a * 6 + (this.split[a] && this.side[a] === this.side[b] ? 3 : 0);
+    this.force[base] += this.px; this.force[base + 1] += this.py; this.force[base + 2] += this.pz;
+  }
+
+  /**
+   * In a large fleet, most hulls query the same number of grid cells around
+   * themselves. Walk the upper triangle of those neighbourhoods just once.
+   * For row j, earlier neighbours contributed in grid order as we visited
+   * rows 0..j-1. Later ones now contribute in the same ascending order.
+   * This matters: even changing the addition order can alter a seeded battle.
+   *
+   * Only the cell radius is shared. The actual reach, fighter right of way,
+   * thrust and Reaper split remain directional. Outlying cell radii, lane
+   * openings, small engagements and sparse maps retain individual queries.
+   */
+  private sweepPairs(count: number): boolean {
+    if (count < 768 || !this.zStride || !this.spanX) return false;
+    if (this.reachSq.length < count) {
+      const n = this.order.length;
+      this.reachSq = new Float64Array(n);
+      this.force = new Float64Array(n * 6);
+      this.incoming = new Int32Array(n + 1);
+      this.split = new Uint8Array(n);
+    }
+    const { reachSq, neighbour, incoming, order, split, frequencies, scratch } = this;
+    let radius = 0, hits = 0;
+    frequencies.fill(0);
+    for (let j = 0; j < count; j++) {
+      const a = order[j], p = j * 8;
+      const vx = neighbour[p + 4], vy = neighbour[p + 5], vz = neighbour[p + 6];
+      const stop = (vx * vx + vy * vy + vz * vz) / (2 * this.thrust[a]);
+      const reach = (Math.abs(neighbour[p + 3]) + this.maxRadius) * 1.6 + Math.min(6, (stop + this.maxStoppingDistance) * 1.5);
+      // Cell size >= max(1.5, 2.5 * maxRadius) bounds the search at six cells.
+      const r = Math.ceil(reach / this.cellSize);
+      scratch[a] = r;
+      if (++frequencies[r] > hits) { radius = r; hits = frequencies[r]; }
+      reachSq[j] = reach * reach;
+      split[a] = +(this.aimed[a] === 1 && vx * this.aimX[a] + vy * this.aimY[a] + vz * this.aimZ[a] > 0);
+    }
+    if (hits * 4 < count * 3) return false;
+    this.force.fill(0, 0, count * 6);
+    incoming.fill(0, 0, count + 1);
+    const { zStride, zStarts, columnY } = this;
+    let col = 0, earlier = 0;
+    for (let j = 0; j < count; j++) {
+      if (j === this.columnStart[col + 1]) col++;
+      const a = order[j], p = j * 8;
+      const sx = neighbour[p], sy = neighbour[p + 1], sz = neighbour[p + 2], sizeA = neighbour[p + 3];
+      const vx = neighbour[p + 4], vy = neighbour[p + 5], vz = neighbour[p + 6], response = neighbour[p + 7];
+      const reachA = reachSq[j];
+      const x1 = this.cellX[a] + radius, y0 = this.cellY[a] - radius, y1 = this.cellY[a] + radius;
+      const cz = this.cellZ[a] - this.zBase;
+      const zLo = Math.max(0, cz - radius), zHi = Math.min(zStride - 1, cz + radius + 1);
+      const limit = this.slabStart[Math.min(this.spanX, x1 + 1 - this.minX)];
+      let later = 0;
+      earlier += incoming[j];
+      for (let k = col; k < limit; k++) {
+        if (columnY[k] < y0 || columnY[k] > y1) continue;
+        const base = k * zStride;
+        const start = k === col ? j + 1 : zStarts[base + zLo];
+        const end = zStarts[base + zHi];
+        if (start >= end) continue;
+        // Count the same broad-phase candidates as the individual query.
+        // Each later row in [start, end) also sees us as an earlier row.
+        later += end - start;
+        incoming[start]++; incoming[end]--;
+        for (let i = start; i < end; i++) {
+          const q = i * 8;
+          const dx = sx - neighbour[q], dy = sy - neighbour[q + 1], dz = sz - neighbour[q + 2];
+          const distSq = dx * dx + dy * dy + dz * dz;
+          const reachB = reachSq[i];
+          if (distSq > Math.max(reachA, reachB)) continue;
+          const sizeB = neighbour[q + 3];
+          const dist = Math.sqrt(distSq);
+          const clearance = (Math.abs(sizeA) + Math.abs(sizeB)) * 1.08;
+          const influence = clearance + Math.max(.08, clearance * .55);
+          const rx = vx - neighbour[q + 4], ry = vy - neighbour[q + 5], rz = vz - neighbour[q + 6];
+          const approach = -(dx * rx + dy * ry + dz * rz);
+          if (approach <= 0 && dist >= influence) continue;
+          const horizon = Math.min(6, Math.max(1.5, (response + neighbour[q + 7]) * .5));
+          if (dist >= influence && distSq - approach * horizon > influence * dist) continue;
+          if (!this.predict(dx, dy, dz, rx, ry, rz, dist, clearance, influence, approach, horizon)) continue;
+          const b = order[i];
+          if (distSq <= reachA && (sizeA < 0 || sizeB > 0)) this.accumulate(a, b, dx, dy, dz, 1);
+          if (distSq <= reachB && (sizeB < 0 || sizeA > 0)) this.accumulate(b, a, -dx, -dy, -dz, -1);
+        }
+      }
+      scratch[a] = scratch[a] === radius ? earlier + later : -1;
+    }
+    return true;
+  }
+
   acceleration(ship: ShipState, openLanes = false): Vec3 {
     const self = this.index.get(ship.id);
     if (self === undefined || this.ids[self] !== ship.id) return v3();
+    if (this.paired && !openLanes && this.scratch[self] >= 0) {
+      this.pairChecks += this.scratch[self];
+      const force = this.force, p = self * 6;
+      return this.finish(self, force[p], force[p + 1], force[p + 2], force[p + 3], force[p + 4], force[p + 5], this.split[self] === 1);
+    }
     const posX = this.posX, posY = this.posY, posZ = this.posZ, velX = this.velX, velY = this.velY, velZ = this.velZ;
     const radii = this.radius, response = this.responseTime;
     const sx = posX[self], sy = posY[self], sz = posZ[self];
@@ -331,30 +475,11 @@ export class SeparationField {
         // Multiplying by dist avoids a divide. The two thresholds are well
         // separated (influence >= 1.55 * clearance, safe = 1.25 * clearance).
         if (dist >= influence && distSq - approach * horizon > influence * dist) continue;
-        const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
-        const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, approach / relativeSpeedSq)) : 0;
-        const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
-        const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
-        const safe = clearance * SAFE_PASSING_MARGIN;
-        if (closestDistance >= safe && dist >= influence) continue;
-        const pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
-        const warning = closestAt > 0 && closestDistance < clearance
-          ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;
-        // The thrust that opens the predicted miss to a safe margin in the time left, as a multiple of this
-        // hull's own thrust. Small while the pass is seconds away and rising as it nears, so a hull starts to
-        // give way while it still can instead of when the other is alongside.
-        const timeLeft = Math.max(0.5, closestAt);
-        const evasion = closestAt > 0 && closestDistance < safe
-          ? 2 * (safe - closestDistance) / (timeLeft * timeLeft * selfThrust) : 0;
-        const anticipation = Math.max(warning, evasion);
-        const strength = Math.max(pressure, anticipation);
-        if (strength <= 0) continue;
+        if (!this.predict(dx, dy, dz, rx, ry, rz, dist, clearance, influence, approach, horizon)) continue;
         const other = this.order[j];
-        if (pressure >= anticipation) this.passingDirection(self, other, dx, dy, dz);
-        else this.passingDirection(self, other, qx, qy, qz);
-        const push = selfThrust * Math.min(20, strength);
-        if (split && this.side[other] === selfSide) { ownX = ownX + this.px * push; ownY = ownY + this.py * push; ownZ = ownZ + this.pz * push; }
-        else { fx = fx + this.px * push; fy = fy + this.py * push; fz = fz + this.pz * push; }
+        this.resolve(self, other, dx, dy, dz, 1);
+        if (split && this.side[other] === selfSide) { ownX += this.px; ownY += this.py; ownZ += this.pz; }
+        else { fx += this.px; fy += this.py; fz += this.pz; }
       }
     }
     this.pairChecks += checks - 1; // Exclude the querying hull itself.
@@ -366,6 +491,10 @@ export class SeparationField {
       const gain = Math.min(selfThrust, spare / demand);
       ownX += laneX * gain; ownY += laneY * gain; ownZ += laneZ * gain;
     }
+    return this.finish(self, fx, fy, fz, ownX, ownY, ownZ, split || openLanes);
+  }
+
+  private finish(self: number, fx: number, fy: number, fz: number, ownX: number, ownY: number, ownZ: number, combine: boolean): Vec3 {
     // Several neighbours may cancel one another into an away component. Keep
     // Reaper avoidance tactical and lateral even in a crowded capital line.
     if (this.reaper[self] === 1 && this.aimed[self] === 1) {
@@ -373,6 +502,6 @@ export class SeparationField {
       const away = fx * tx + fy * ty + fz * tz;
       if (away < 0) { fx = fx - tx * away; fy = fy - ty * away; fz = fz - tz * away; }
     }
-    return split || openLanes ? v3(fx + ownX, fy + ownY, fz + ownZ) : v3(fx, fy, fz);
+    return combine ? v3(fx + ownX, fy + ownY, fz + ownZ) : v3(fx, fy, fz);
   }
 }

@@ -16,16 +16,16 @@ const entries = manifest.trimEnd().split('\n')
 // revision independently, including the worker clock and spatial changes.
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
-  ['src/simulation/ai.ts', '34026dc2a0e094ae61a6595109f30523b5ac13dcd8b8e5799f238b759f4b759d'],
-  ['src/simulation/battle.ts', '6f46705777696f19e5185523c6ef2304b3b9afc5e4912e2a6addfb76d371c675'],
+  ['src/simulation/ai.ts', '0afc0d7dbcccf6a2ecba1a4a5408fd5861da857363d60df0690527e9ce707cf8'],
+  ['src/simulation/battle.ts', '87c72a81550f86191dbce6c73a92df30940d3f8f9847425ee7b8461e0b07396f'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
-  ['src/simulation/projectileBroadphase.ts', 'd712f782befbd74b644f53f65e9d8c70de9e633c1d9afc804f3484fcecb3136d'],
+  ['src/simulation/projectileBroadphase.ts', '428b7f80632393f15d16182bb922177de78d1a22825f4fd6375b3b04bc2dc52d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '8c9469e7cb15e0ce8239ed80f1248751c8a0a76c445f392b98ca2f25377fed40'],
+  ['src/simulation/separation.ts', '240b1050b9306ac4cfa5ad0c63f07fa5af09b316a619a358e9309765207f757d'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', 'fe75707fcee650709ceab08fe5e69e62866ad739aee8c7a1c2f1522548d6fe42'],
-  ['src/simulation/weaponTargetField.ts', 'f5b8b609a6b916e512d123370dbc1b17a37925ccf300b925643751b80e3a5b91'],
+  ['src/simulation/snapshot.ts', 'e62dad6e9e69ef1f97f28c8df57f9fb8816a2c563a36ae81984f7bdc1c30d0c8'],
+  ['src/simulation/weaponTargetField.ts', '113c5fc29b67b2e14a314be1993d0f71c42357762e723c1706bbe3785294ea41'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.
 const convergence = new Map([
@@ -58,7 +58,7 @@ const atlas = new Map([
   ['tests/cockpit-ship-loss.test.ts', '8d6235048ddf0945495c125b19325e0aedb58dc95a180b1be1c75f40de838d56'],
   ['tests/cockpit-chase.test.ts', '82c59e743b36369d1693fb7b4bf6e58ca31c929a56693759c765744e0f54512b'],
   ['e2e/clean-interface.spec.ts', '8bca5e6b350bcee224cdf91441832abbd46468486f3b098071259ba36b22b185'],
-  ['src/simulation/motion.ts', 'f01188973568f8f5cd33cce640c2749a7c0cbf03a57a1a139f3dea03346cd50e'],
+  ['src/simulation/motion.ts', '8752261acf801c8f4b8487f929d9e882887d36655b0cafffbfaa3cbb3c2c1b1e'],
   ['src/rendering/ships/cerberus.ts', 'f7aab9ddedbc7b5fb62b19f1a57929bd56f5a62e715927c66655c069edc41d1e'],
   ['src/rendering/ships/alliance.ts', '56b2ff4c232a5f50ef869abec78e7d3d1e170e68d957a224f150eb19ab2b4d95'],
   ['src/campaign/engine.ts', 'd6c43b99adaab7ec27b6f0fb8063f5b5379cfb305c5af8eb491ddeb70ca9153c'],

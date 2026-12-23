@@ -78,7 +78,8 @@ export class WeaponTargetField {
       else { B.add(i, p); b = Math.max(b, travel); }
     }
     this.maxTravel.A = a; this.maxTravel.B = b;
-    A.build(ships, CELL_SIZE); B.build(ships, CELL_SIZE);
+    A.build(ships, CELL_SIZE, this.snapX, this.snapZ);
+    B.build(ships, CELL_SIZE, this.snapX, this.snapZ);
     return this;
   }
 
@@ -111,18 +112,19 @@ export class WeaponTargetField {
    * another battle line. Newly launched fighters never define this limit. */
   inContact(ship: ShipState, reach: number): boolean {
     const enemy = ship.side === 'A' ? 'B' : 'A';
-    const grid = this.grids[enemy];
+    const grid = enemy === 'A' ? this.grids.A : this.grids.B;
     if (!grid.count) return false;
     // A yes/no check should not materialise a neighbourhood or evict the
     // mount cache. Cells are from tick start, distances use live positions.
-    const r = reach + this.maxTravel[enemy] + 1e-6;
+    const r = reach + (enemy === 'A' ? this.maxTravel.A : this.maxTravel.B) + 1e-6;
     const p = ship.pos;
     if (p.y + r < grid.minY || p.y - r > grid.maxY) return false;
-    const x0 = Math.max(grid.x0, Math.floor((p.x-r)/CELL_SIZE));
-    const x1 = Math.min(grid.x1, Math.floor((p.x+r)/CELL_SIZE));
     const z0 = Math.max(grid.z0, Math.floor((p.z-r)/CELL_SIZE));
     const z1 = Math.min(grid.z1, Math.floor((p.z+r)/CELL_SIZE));
-    if (x1 < x0 || z1 < z0) return false;
+    if (z1 < z0) return false;
+    const x0 = Math.max(grid.x0, Math.floor((p.x-r)/CELL_SIZE));
+    const x1 = Math.min(grid.x1, Math.floor((p.x+r)/CELL_SIZE));
+    if (x1 < x0) return false;
     const squared = reach * reach;
     if ((x1-x0+1)*(z1-z0+1) > Math.min(2048, grid.count) ||
         !Number.isSafeInteger(x0) || !Number.isSafeInteger(x1) ||
@@ -161,12 +163,15 @@ export class WeaponTargetField {
   }
 
   private candidates(side: Side, enemy: Side, origin: Vec3, range: number): number[] | undefined {
-    const grid = this.grids[enemy];
-    const reach = range + this.maxTravel[enemy] + 1e-6;
+    const grid = enemy === 'A' ? this.grids.A : this.grids.B;
+    const reach = range + (enemy === 'A' ? this.maxTravel.A : this.maxTravel.B) + 1e-6;
     const ox = origin.x, oy = origin.y, oz = origin.z;
+    // The opening approach is primarily along Z. Compare its squared gap
+    // before loading either lateral bound. Keep the full sum in XYZ order.
+    const bz = oz < grid.minZ ? grid.minZ - oz : oz > grid.maxZ ? oz - grid.maxZ : 0;
+    if (bz * bz > reach * reach) return undefined;
     const bx = ox < grid.minX ? grid.minX - ox : ox > grid.maxX ? ox - grid.maxX : 0;
     const by = oy < grid.minY ? grid.minY - oy : oy > grid.maxY ? oy - grid.maxY : 0;
-    const bz = oz < grid.minZ ? grid.minZ - oz : oz > grid.maxZ ? oz - grid.maxZ : 0;
     if (!(bx * bx + by * by + bz * bz <= reach * reach)) return undefined;
     for (let i = 0; i < this.used; i++) {
       const slot = this.slots[i];
