@@ -39,12 +39,17 @@ const convergence = new Map([
   ['tests/crossover-catalogue.test.ts', '3e7f147e07a2e27944a9b6791bddde6860444663ed1926e190b43b1f1df1a625'],
   ['tests/faction-theme.test.ts', '9934e773eed0db0437868402ed9611fe1c95bdeec61e451b5b07a690a9177cb6'],
 ])
+// Pin the V3 hull program key and the four-seed cruiser rate fixture.
+const visualTests = new Map([
+  ['tests/destruction.test.ts', '391cbd2f2536f41408511239b58dc502e3ea6c9384a78696eb52783af07e6aff'],
+  ['tests/combat-engagement.test.ts', '47b7b4ac998729c1414f134e60987faf6abe90e8978a2a0ed9910ec08ed5b6ab'],
+])
 let checkedRevisions = 0
 let failures = 0
 for (const entry of entries) {
   const [expected, path] = entry.split('  ')
   try {
-    const revision = revised.get(path) ?? convergence.get(path)
+    const revision = visualTests.get(path) ?? revised.get(path) ?? convergence.get(path)
     if (revision) checkedRevisions++
     if (hash(read('../' + path)) === (revision ?? expected)) continue
     console.error('Changed', path)
@@ -54,10 +59,10 @@ for (const entry of entries) {
   failures++
 }
 
-if (checkedRevisions !== revised.size + convergence.size) throw Error('A revision is missing from the original manifest.')
+if (checkedRevisions !== visualTests.size + revised.size + convergence.size) throw Error('A revision is missing from the original manifest.')
 if (failures) {
   console.error(`${failures} of ${entries.length} tracked files failed verification.`)
   process.exitCode = 1
 } else {
-  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 with ${revised.size} pinned simulation revisions and ${convergence.size} pinned Convergence revisions.`)
+  console.log(`Verified ${entries.length - checkedRevisions} files identical to edd9068 with ${revised.size} pinned simulation revisions and ${convergence.size} pinned Convergence revisions and two pinned test revisions.`)
 }
