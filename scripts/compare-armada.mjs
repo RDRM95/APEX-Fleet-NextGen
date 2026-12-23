@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 const group = process.argv[2] ?? 'all';
 assert.ok(['all', 'opening', 'sustained'].includes(group));
 const trees = process.argv.includes('--previous') ? ['baseline', 'previous', 'candidate'] : ['baseline', 'candidate'];
+// Use the longer fight to time the dense second half independently.
+// Two reversed trials keep the 60 s workload at the same total tick count.
+const minute = process.argv.includes('--minute');
 const traces = [], report = [];
 const median = values => {
   const a = [...values].sort((a, b) => a - b);
@@ -16,7 +19,7 @@ const median = values => {
 const round = value => +value.toFixed(3);
 for (const [label, ticks, four, rounds] of [
   ['12,351 opening', 120, true, 4], ['4,096 control', 360, false, 4],
-  ['12,351 sustained', 600, true, 4],
+  ['12,351 sustained', minute ? 1200 : 600, true, minute ? 2 : 4],
 ]) {
   if (group !== 'all' && (ticks >= 600 ? 'sustained' : 'opening') !== group) continue;
   let expected;
@@ -43,8 +46,9 @@ for (const [label, ticks, four, rounds] of [
   const stats = rows => {
     const m = fn => round(median(rows.map(fn)));
     const wallMs = m(x => x.wallMs);
+    const firstHalfMs = m(x => x.wallMs - x.secondHalf.wallMs);
     const secondHalfMs = m(x => x.secondHalf.wallMs);
-    return { wallMs, secondHalfMs, secondHalfPace: round(ticks * 25 / secondHalfMs), pace: round(ticks * 50 / wallMs), p95Ms: m(x => x.roundTrip.p95Ms),
+    return { wallMs, firstHalfMs, firstHalfPace: round(ticks * 25 / firstHalfMs), secondHalfMs, secondHalfPace: round(ticks * 25 / secondHalfMs), pace: round(ticks * 50 / wallMs), p95Ms: m(x => x.roundTrip.p95Ms),
       mirrorMeanMs: m(x => x.mirrorAndRequest.meanMs),
       bufferKiB: m(x => x.snapshotBufferBytes / (1024 * ticks)),
       activeKiB: m(x => x.snapshotArrayBytes / (1024 * ticks)) };
