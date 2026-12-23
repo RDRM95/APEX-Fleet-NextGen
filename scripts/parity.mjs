@@ -17,14 +17,14 @@ const entries = manifest.trimEnd().split('\n')
 // Both further edits and a silent reversion to the baseline must fail.
 const revised = new Map([
   ['src/simulation/ai.ts', '0afc0d7dbcccf6a2ecba1a4a5408fd5861da857363d60df0690527e9ce707cf8'],
-  ['src/simulation/battle.ts', '87c72a81550f86191dbce6c73a92df30940d3f8f9847425ee7b8461e0b07396f'],
+  ['src/simulation/battle.ts', 'c33159dc4f2ef5cf285e37617f79dcabd8fd1fe13e93d78a08aaa17b37ff9af6'],
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', '428b7f80632393f15d16182bb922177de78d1a22825f4fd6375b3b04bc2dc52d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '240b1050b9306ac4cfa5ad0c63f07fa5af09b316a619a358e9309765207f757d'],
+  ['src/simulation/separation.ts', '5fea56baf4dfe7db51d113178297c5597bb0a99b278fc2a1cdc435c9ba3b7653'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
-  ['src/simulation/snapshot.ts', 'e62dad6e9e69ef1f97f28c8df57f9fb8816a2c563a36ae81984f7bdc1c30d0c8'],
+  ['src/simulation/snapshot.ts', '4330d5b4867a3167aac993bee4cc90b22e5c66065dc6fb8fe1e69fea9a1f344d'],
   ['src/simulation/weaponTargetField.ts', '113c5fc29b67b2e14a314be1993d0f71c42357762e723c1706bbe3785294ea41'],
 ])
 // Changes to the crossover catalogue, roster, mission registration and callsigns.

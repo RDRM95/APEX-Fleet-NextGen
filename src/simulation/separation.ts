@@ -32,6 +32,7 @@ export class SeparationField {
   private neighbour: Float64Array;
   private order: Int32Array; private scratch: Int32Array; private offsets: Int32Array;
   private index = new Map<string, number>();
+  private nextQuery = 0;
   private ids: string[] = [];
   private posX: Float64Array; private posY: Float64Array; private posZ: Float64Array;
   private velX: Float64Array; private velY: Float64Array; private velZ: Float64Array;
@@ -82,6 +83,7 @@ export class SeparationField {
   /** Call only between ticks. Returns the replacement field if capacity needs to grow. */
   refresh(ships: readonly ShipState[], lookup?: ReadonlyMap<string, ShipState>): SeparationField {
     if (ships.length > this.order.length) return new SeparationField(ships, lookup);
+    this.nextQuery = 0;
     this.maxRadius = this.maxStoppingDistance = this.pairChecks = this.columnCount = 0;
     const byId = lookup ?? new Map(ships.map(ship => [ship.id, ship]));
     let count = 0;
@@ -387,8 +389,12 @@ export class SeparationField {
   }
 
   acceleration(ship: ShipState, openLanes = false): Vec3 {
-    const self = this.index.get(ship.id);
+    // The simulation normally visits live hulls in refresh order. Recheck
+    // identity for transit skips, new launches and out-of-order queries.
+    const next = this.nextQuery;
+    const self = this.ids[next] === ship.id ? next : this.index.get(ship.id);
     if (self === undefined || this.ids[self] !== ship.id) return v3();
+    this.nextQuery = self + 1;
     if (this.paired && !openLanes && this.scratch[self] >= 0) {
       this.pairChecks += this.scratch[self];
       const force = this.force, p = self * 6;

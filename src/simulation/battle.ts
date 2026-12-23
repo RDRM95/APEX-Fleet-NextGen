@@ -150,7 +150,7 @@ export class BattleSimulation implements AiContext {
   private weaponTargetField?: WeaponTargetField;
   private projectileField?: ProjectileBroadphase;
   private capitalsOnField: { tick: number; A?: boolean; B?: boolean } = { tick: -1 };
-  private readonly mountReaches = new Map<string, number>();
+  private readonly mountReaches: { ship: ShipState; reach: number }[] = [];
   private readonly missileField = new MissileField();
   /** Fighter references indexed by carrier: no full-fleet scan per hangar per tick. */
   private readonly carrierFighters = new Map<string, ShipState[]>();
@@ -252,6 +252,7 @@ export class BattleSimulation implements AiContext {
       this.ships[keep++] = ship;
     }
     this.ships.length = keep;
+    this.mountReaches.length = 0;
     this.watch.rosterChanged();
     this.squadrons.forget(gone);
     this.approach?.remove(fleet);
@@ -916,7 +917,9 @@ export class BattleSimulation implements AiContext {
     // side finds each hull's place in its list as the pass reaches it.
     const listA = this.sideCache.A, listB = this.sideCache.B;
     let cursorA = 0, cursorB = 0;
-    for (const ship of this.ships) {
+    // Read length on each step so craft launched during this pass still act.
+    for (let row = 0; row < this.ships.length; row++) {
+      const ship = this.ships[row];
       let place = -1;
       if (ship.side === 'A') { if (listA[cursorA] === ship) place = cursorA++; }
       else if (listB[cursorB] === ship) place = cursorB++;
@@ -949,7 +952,7 @@ export class BattleSimulation implements AiContext {
       }
       this.updateHousekeeping(ship, dt);
       if (ship.hangar) this.updateCarrier(ship, fleet, dt);
-      this.updateWeapons(ship, fleet, dt);
+      this.updateWeapons(ship, fleet, dt, row);
     }
     this.packedLive = false;
 
@@ -1170,7 +1173,7 @@ export class BattleSimulation implements AiContext {
     return out;
   };
 
-  private updateWeapons(ship: ShipState, fleet: FleetState, dt: number): void {
+  private updateWeapons(ship: ShipState, fleet: FleetState, dt: number, row: number): void {
     const wpnFactor = 0.4 + 0.6 * ship.subsystems.weapons;
     // All mounts act at the same hull position. A negative broad-phase query
     // covers every shorter range on this ship. Missiles are tested separately.
@@ -1230,7 +1233,7 @@ export class BattleSimulation implements AiContext {
       if (noSolution && noSolution.def === w.def && noSolution.facing === w.facing &&
           noSolution.offset.x === w.offset.x && noSolution.offset.y === w.offset.y && noSolution.offset.z === w.offset.z) continue;
       if (field) {
-        if (envelope < 0) envelope = this.mountReach(ship);
+        if (envelope < 0) envelope = this.mountReach(ship, row);
         const range = w.def.range;
         const guard = range + envelope + 1e-6;
         if (range <= emptyRange || !field.hasCandidates(ship.side, ship.pos, guard)) {
@@ -1246,7 +1249,6 @@ export class BattleSimulation implements AiContext {
     }
   }
 
-  /** Largest distance of any of a hull's mounts from its centre (a mount's world position is the centre plus its rotated offset). */
   /** A warship has been hit: its fleet is in the battle and does not hold its fire. A fighter's loss is not the fleet's. */
   private struck(target: ShipState): void {
     if (target.role === 'fighter') return;
@@ -1273,13 +1275,14 @@ export class BattleSimulation implements AiContext {
     return guns;
   }
 
-  private mountReach(ship: ShipState): number {
-    let reach = this.mountReaches.get(ship.id);
-    if (reach === undefined) {
-      reach = 0;
-      for (const weapon of ship.weapons) reach = Math.max(reach, length(weapon.offset));
-      this.mountReaches.set(ship.id, reach);
-    }
+  /** Mount offsets are fixed for the life of a hull. System transfers
+   * can compact the roster, so a row is only valid for the same ship. */
+  private mountReach(ship: ShipState, row: number): number {
+    const saved = this.mountReaches[row];
+    if (saved?.ship === ship) return saved.reach;
+    let reach = 0;
+    for (const weapon of ship.weapons) reach = Math.max(reach, length(weapon.offset));
+    this.mountReaches[row] = { ship, reach };
     return reach;
   }
 
