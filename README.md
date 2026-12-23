@@ -1,10 +1,24 @@
 # APEX Fleet · Convergence
 
+## Play Convergence C1 · Cinematic candidate
+
+[**Download the portable Convergence C1 player**](https://github.com/RDRM95/APEX-Fleet-NextGen/actions/runs/51379278814/artifacts/17681718152) while signed into GitHub. Extract the ZIP and open **PLAY CONVERGENCE CINEMATIC.html** in Chrome or Edge. This player comes from `84790254555c`. Keep the location fixed for browser saves.
+
+Follow a warship with **3**, enter its bridge with **9** or open its gun camera with **8**. Use **O** to toggle tactical markings. The open brackets designate the current target. The two short arcs show charge. **TRACK** means the designated ship is in the firing arc and range. **AWAY** records a launch. Only a confirmed contact produces the inner hit marks. A separate battery can engage another ship.
+
+This edition shares [the cinematic graphics pass](https://github.com/RDRM95/RDRM95-APEX-Fleet-Eclipse/tree/feature/eclipse-cinematic/docs/cinematic) with Eclipse 02. It includes curved command decks, solid damage surfaces, sealed wreck sections, drifting core discharges and distinct guided exhaust. Eclipse uses its own lighting and display options.
+
+**Checks** include 1,209 unit tests, parity, type checking and offline browser launches with both the worker and main thread. GitHub retains the portable artifact for 60 days. To rebuild after expiry, use Node 24, run `npm ci` and then `node scripts/standalone-build.mjs`. Open `dist-standalone/reaperwar-standalone.html`.
+
+The game rules, scenarios and balance match this edition’s previous source. The old activity test failed on the inherited fixture. It now pins the original first-seed cruiser output and first four destroyer totals, then checks the sustained rates over the same eight seeds as Atlas. The original rate thresholds remain in force.
+
 **Every Earth Answers** is a new playable crossover operation for Reaper War Remastered. A damaged relay carries the Alliance distress call into other universes. The Alliance and turians are already fighting when the first reply reaches Earth.
 
 [![The arrival schedule and 3D inspection of an Imperial Meridian](docs/convergence/briefing.webp)](docs/convergence/briefing.webp)
 
-## Play on Windows
+## Original live edition on Windows
+
+The launcher below stays on the earlier live build. Use the portable download above for the cinematic candidate.
 
 1. [Download Convergence for Windows](https://github.com/RDRM95/APEX-Fleet-NextGen/archive/refs/heads/convergence-live.zip) and **Extract All** to a new folder. The launcher uses [Node.js 24 LTS](https://nodejs.org/) and a browser with WebGL 2 hardware acceleration.
 2. Double-click **PLAY_APEX_FLEET.cmd**. Keep the window open while playing. If needed, [open the local GPU game](http://127.0.0.1:5192/?profile=local-gpu).
