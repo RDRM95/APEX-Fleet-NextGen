@@ -2,7 +2,7 @@ name: Atlas regression suite
 on:
   workflow_dispatch:
   push:
-    branches: [feature/atlas-orbital-command]
+    branches: [feature/atlas-orbital-command, feature/atlas-armada-performance]
   pull_request:
     branches: [feature/atlas-overhaul]
 permissions:
@@ -30,7 +30,7 @@ jobs:
 
   compare:
     name: Same-runner simulation throughput
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare]')
+    if: github.ref == 'refs/heads/feature/atlas-orbital-command' && github.event_name == 'push' && contains(github.event.head_commit.message, '[compare]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

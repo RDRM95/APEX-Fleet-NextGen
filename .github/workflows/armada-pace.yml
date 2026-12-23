@@ -1,0 +1,60 @@
+name: Atlas Armada verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/atlas-armada-performance]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[pace]')
+    name: Build 35 vs candidate (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [pace, replay, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.check != 'browser'
+        with:
+          persist-credentials: false
+          ref: 503bd01c38b85107f4bce556935422c9b8c8bf8e
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - if: matrix.check == 'pace'
+        name: Compare repeated cold workers with alternating order and the same instrumentation
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          cp scripts/worker-pace.mjs baseline/scripts/worker-pace.mjs
+          (cd baseline && npm ci --no-audit --no-fund && npx --no-install vite build > /dev/null)
+          npx --no-install vite build > /dev/null
+          node scripts/compare-armada.mjs
+      - if: matrix.check == 'replay'
+        run: node scripts/atlas-replay.mjs baseline --reserves
+      - if: matrix.check == 'browser'
+        name: Verify source hashes, types, production WebGL and worker integration
+        run: |
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)"
+          node scripts/parity.mjs
+          npx --no-install playwright test --workers=1 e2e/{armada,four-fleets,sim-worker,atlas-optics}.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.check == 'pace'
+        with:
+          name: worker-measurements
+          path: |
+            worker-traces.json
+            worker-report.json
+      - uses: actions/upload-artifact@v4
+        if: failure() && matrix.check == 'browser'
+        with:
+          name: browser-diagnostics
+          path: test-results/

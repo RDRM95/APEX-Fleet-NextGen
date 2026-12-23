@@ -87,7 +87,7 @@ try {
         p95Ms: p(.95), worstMs: p(1), over50ms: samples.filter(t => t > 50).length };
     };
     return new Promise((resolve, reject) => {
-      let start, prev, snapshotBytes = 0;
+      let start, prev, snapshotBytes = 0, bufferBytes = 0;
       const timer = setTimeout(() => reject(Error('Timed out at tick ' + sim.tick)), 900_000);
       worker.addEventListener('error', e => reject(Error('Worker failed: ' + e.message)));
       worker.addEventListener('messageerror', () => reject(Error('Worker message could not be decoded')));
@@ -105,7 +105,11 @@ try {
           }
           const next = intervals.length + 1;
           if (advanced !== 1 || snapshot.tick !== next) throw Error('Missing or batched tick ' + next);
-          for (const field of Object.values(snapshot)) if (ArrayBuffer.isView(field)) snapshotBytes += field.byteLength;
+          for (const field of Object.values(snapshot)) if (ArrayBuffer.isView(field)) {
+            // One transferable buffer per wire array, including spare capacity.
+            snapshotBytes += field.byteLength;
+            bufferBytes += field.buffer.byteLength;
+          }
           // Stop speculative work at the last response. The final snapshot
           // is already queued on the main thread and still gets applied.
           if (next === ticks) worker.terminate();
@@ -126,7 +130,7 @@ try {
           resolve({ deployed, byFleet, setupMs: round(start - setupStart), ticks: sim.tick,
             snapshots: intervals.length, simulatedSeconds: round(sim.time), wallMs: round(now - start),
             pace: round(sim.time * 1000 / (now - start)), roundTrip: stats(intervals),
-            mirrorAndRequest: stats(apply), snapshotArrayBytes: snapshotBytes, aliveAtEnd: counts(),
+            mirrorAndRequest: stats(apply), snapshotArrayBytes: snapshotBytes, snapshotBufferBytes: bufferBytes, aliveAtEnd: counts(),
             fired: sim.events.filter(e => e.type === 'weapon_fired').length, events: sim.events.length });
         } catch (e) { reject(e); }
       });
