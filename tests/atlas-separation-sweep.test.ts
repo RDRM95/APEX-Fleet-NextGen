@@ -107,3 +107,39 @@ it('keeps near-field pressure when a pair separates and gives way only inside ea
   expect(field.acceleration(ships[8]).z).toBe(0);
   expect(field.acceleration(ships[9]).z).toBeGreaterThan(0);
 });
+
+it('adds lane spacing to the paired force in grid order as the largest friendly hull changes', () => {
+  const sim = new BattleSimulation(buildCustomBattle({
+    seed: 38, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 25,
+    sideA: { faction: 'alliance', name: 'Screen', formation: 'line_abreast', counts: { alliance_frigate: 1 } },
+    sideB: { faction: 'reaper', name: 'Wave', formation: 'strike_wedge', counts: { reaper_capital: 1 } },
+  }));
+  const ships = Array.from({ length: 800 }, (_, i) => ({
+    ...sim.ships[i % 5 === 4 ? 1 : 0], id: 'column-' + i, targetId: i % 5 === 4 ? 'column-0' : 'column-4',
+    pos: v3((i % 20 - 10) * 1.7, (Math.floor(i / 20) % 10 - 5) * .8, (i % 3 - 1) * 2.6 + Math.floor(i / 200) * .31),
+    vel: v3((i % 3 - 1) * .4, 0, 1.9), acceleration: .12, radiusKm: i % 5 === 4 ? 1 : .09,
+  }));
+  ships[0].pos = v3(-.001, 0, 0);
+  ships[1].pos = v3(.45, 0, 0);
+  ships[2].pos = v3(3.2, 0, 0);
+  const far = { ...ships[0], id: 'distant', pos: v3(0, 0, 25000) };
+  let paired = new SeparationField(ships);
+  for (const radius of [.09, .75, .09]) {
+    ships[2].radiusKm = radius;
+    paired = paired.refresh(ships);
+    const scalar = new SeparationField([...ships, far]);
+    expect(paired['paired']).toBe(true);
+    expect(scalar['paired']).toBe(false);
+    let opened = 0;
+    for (let j = 0; j < ships.length; j++) {
+      const ship = ships[j * 137 % ships.length];
+      const lane = paired.acceleration(ship, true);
+      expect(lane).toStrictEqual(scalar.acceleration(ship, true));
+      const normal = paired.acceleration(ship);
+      expect(normal).toStrictEqual(scalar.acceleration(ship));
+      expect(paired.pairChecks).toBe(scalar.pairChecks);
+      if (normal.x !== lane.x || normal.y !== lane.y || normal.z !== lane.z) opened++;
+    }
+    expect(opened).toBeGreaterThan(0);
+  }
+});

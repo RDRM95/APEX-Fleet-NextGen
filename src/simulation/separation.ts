@@ -4,6 +4,16 @@ import type { ShipState } from './types';
 
 /** Hulls on converging courses aim to pass this many clearances apart. */
 export const SAFE_PASSING_MARGIN = 1.25;
+const LANE_WIDTH = 4.8;
+
+function laneRequest(reach: number, radius: number, otherRadius: number, clearance: number,
+  dist: number, approach: number, maxSpeed: number): number {
+  const width = Math.min(reach, LANE_WIDTH * clearance);
+  const near = Math.min(1, (width - dist) / (width - clearance));
+  const share = Math.min(1.6, 2 * otherRadius / (otherRadius + radius));
+  const closing = Math.max(0, Math.min(1, approach / Math.max(.001, maxSpeed * dist)));
+  return near * near * share * (1.7 + 1.5 * closing);
+}
 
 /** One immutable broad-phase snapshot per tick. Local clearance is a thrust
  * request, never a positional correction or an extra source of velocity.
@@ -49,6 +59,7 @@ export class SeparationField {
   private aimX: Float64Array; private aimY: Float64Array; private aimZ: Float64Array;
   private cellSize = 1.5;
   private maxRadius = 0;
+  private readonly sideRadius = new Float64Array(2);
   private maxStoppingDistance = 0;
   // The large-fleet sweep uses grid-order reaches and prefix counts, plus
   // two (ordinary and own-side) force vectors per roster member. Allocate
@@ -85,6 +96,7 @@ export class SeparationField {
   refresh(ships: readonly ShipState[], lookup?: ReadonlyMap<string, ShipState>): SeparationField {
     if (ships.length > this.order.length) return new SeparationField(ships, lookup);
     this.nextQuery = 0;
+    this.sideRadius.fill(0);
     this.maxRadius = this.maxStoppingDistance = this.pairChecks = this.columnCount = 0;
     const byId = lookup ?? new Map(ships.map(ship => [ship.id, ship]));
     let count = 0;
@@ -121,6 +133,7 @@ export class SeparationField {
         else { this.aimX[i] = 0; this.aimY[i] = 0; this.aimZ[i] = 1; }
       }
       this.maxRadius = Math.max(this.maxRadius, radius);
+      if (!this.fighter[i]) this.sideRadius[this.side[i]] = Math.max(this.sideRadius[this.side[i]], radius);
       this.maxStoppingDistance = Math.max(this.maxStoppingDistance, speedSq / (2 * acceleration));
     }
     this.ids.length = count;
@@ -305,8 +318,8 @@ export class SeparationField {
    * This matters: even changing the addition order can alter a seeded battle.
    *
    * Only the cell radius is shared. The actual reach, fighter right of way,
-   * thrust and Reaper split remain directional. Outlying cell radii, lane
-   * openings, small engagements and sparse maps retain individual queries.
+   * thrust and Reaper split remain directional. Outlying cell radii, small
+   * engagements and sparse maps retain individual queries.
    */
   private sweepPairs(count: number): boolean {
     if (count < 768 || !this.zStride || !this.spanX) return false;
@@ -405,6 +418,49 @@ export class SeparationField {
     return this.index.get(id);
   }
 
+  // A paired sweep has already resolved emergency steering, including the
+  // separate own-side force. The extra room requested on a firing run can
+  // only come from friendly non-fighters, in the original grid order.
+  private laneForce(self: number, maxSpeed: number): Vec3 {
+    const sx = this.posX[self], sy = this.posY[self], sz = this.posZ[self];
+    const svx = this.velX[self], svy = this.velY[self], svz = this.velZ[self];
+    const selfRadius = this.radius[self], selfThrust = this.thrust[self];
+    const stop = (svx * svx + svy * svy + svz * svz) / (2 * selfThrust);
+    const reach = (selfRadius + this.maxRadius) * 1.6 + Math.min(6, (stop + this.maxStoppingDistance) * 1.5);
+    const selfSide = this.side[self];
+    // Use the largest eligible hull to bound the scan. Round outward at
+    // cell boundaries, but retain the exact reach and clearance tests below.
+    const widest = (selfRadius + this.sideRadius[selfSide]) * 1.08;
+    const radius = Math.ceil(Math.min(reach, LANE_WIDTH * widest + 1e-6) / this.cellSize);
+    const cx = this.cellX[self], cy = this.cellY[self], cz = this.cellZ[self] - this.zBase;
+    const { zStride, neighbour, columnY, zStarts, order, side } = this;
+    const zLo = Math.max(0, cz - radius), zHi = Math.min(zStride - 1, cz + radius + 1);
+    const first = this.slabStart[Math.max(0, cx - radius - this.minX)];
+    const limit = this.slabStart[Math.min(this.spanX, cx + radius + 1 - this.minX)];
+    const reachSq = reach * reach;
+    let laneX = 0, laneY = 0, laneZ = 0;
+    for (let k = first; k < limit; k++) {
+      if (Math.abs(columnY[k] - cy) > radius) continue;
+      const base = k * zStride, end = zStarts[base + zHi];
+      for (let j = zStarts[base + zLo]; j < end; j++) {
+        const row = j * 8, size = neighbour[row + 3];
+        if (size < 0) continue;
+        const dx = sx - neighbour[row], dy = sy - neighbour[row + 1], dz = sz - neighbour[row + 2];
+        const distSq = dx * dx + dy * dy + dz * dz;
+        const clearance = (selfRadius + size) * 1.08;
+        const dist = Math.sqrt(distSq);
+        if (dist >= LANE_WIDTH * clearance || distSq > reachSq || order[j] === self || side[order[j]] !== selfSide) continue;
+        const rx = svx - neighbour[row + 4], ry = svy - neighbour[row + 5], rz = svz - neighbour[row + 6];
+        const approach = -(dx * rx + dy * ry + dz * rz);
+        const request = laneRequest(reach, selfRadius, size, clearance, dist, approach, maxSpeed);
+        this.passingDirection(self, this.order[j], dx, dy, dz);
+        laneX += this.px * request; laneY += this.py * request; laneZ += this.pz * request;
+      }
+    }
+    const f = this.force, p = self * 6;
+    return this.withLanes(self, f[p], f[p + 1], f[p + 2], f[p + 3], f[p + 4], f[p + 5], laneX, laneY, laneZ);
+  }
+
   acceleration(ship: ShipState, openLanes = false): Vec3 {
     // The simulation normally visits live hulls in refresh order. Recheck
     // identity for transit skips, new launches and out-of-order queries.
@@ -412,8 +468,9 @@ export class SeparationField {
     const self = this.ids[next] === ship.id ? next : this.findIndex(ship.id);
     if (self === undefined || this.ids[self] !== ship.id) return v3();
     this.nextQuery = self + 1;
-    if (this.paired && !openLanes && this.scratch[self] >= 0) {
+    if (this.paired && this.scratch[self] >= 0) {
       this.pairChecks += this.scratch[self];
+      if (openLanes) return this.laneForce(self, ship.maxSpeed);
       const force = this.force, p = self * 6;
       return this.finish(self, force[p], force[p + 1], force[p + 2], force[p + 3], force[p + 4], force[p + 5], this.split[self] === 1);
     }
@@ -481,12 +538,8 @@ export class SeparationField {
         // Hold a little extra passing room while on a firing run. Reuse
         // the existing neighbours. Only friendly line hulls contribute,
         // weighted by size so an escort yields to its capital.
-        if (openLanes && size > 0 && dist < 4.8 * clearance && this.side[this.order[j]] === selfSide) {
-          const width = Math.min(reach, 4.8 * clearance);
-          const near = Math.min(1, (width - dist) / (width - clearance));
-          const share = Math.min(1.6, 2 * size / (size + selfRadius));
-          const closing = Math.max(0, Math.min(1, approach / Math.max(.001, ship.maxSpeed * dist)));
-          const request = near * near * share * (1.7 + 1.5 * closing);
+        if (openLanes && size > 0 && dist < LANE_WIDTH * clearance && this.side[this.order[j]] === selfSide) {
+          const request = laneRequest(reach, selfRadius, size, clearance, dist, approach, ship.maxSpeed);
           this.passingDirection(self, this.order[j], dx, dy, dz);
           laneX += this.px * request; laneY += this.py * request; laneZ += this.pz * request;
         }
@@ -506,7 +559,14 @@ export class SeparationField {
       }
     }
     this.pairChecks += checks - 1; // Exclude the querying hull itself.
-    if (openLanes && (laneX || laneY || laneZ)) {
+    return openLanes ? this.withLanes(self, fx, fy, fz, ownX, ownY, ownZ, laneX, laneY, laneZ)
+      : this.finish(self, fx, fy, fz, ownX, ownY, ownZ, split);
+  }
+
+  private withLanes(self: number, fx: number, fy: number, fz: number, ownX: number, ownY: number, ownZ: number,
+    laneX: number, laneY: number, laneZ: number): Vec3 {
+    const selfThrust = this.thrust[self];
+    if (laneX || laneY || laneZ) {
       // Urgent avoidance gets priority over discretionary spacing.
       const demand = Math.sqrt(laneX * laneX + laneY * laneY + laneZ * laneZ);
       const ax = fx + ownX, ay = fy + ownY, az = fz + ownZ;
@@ -514,7 +574,7 @@ export class SeparationField {
       const gain = Math.min(selfThrust, spare / demand);
       ownX += laneX * gain; ownY += laneY * gain; ownZ += laneZ * gain;
     }
-    return this.finish(self, fx, fy, fz, ownX, ownY, ownZ, split || openLanes);
+    return this.finish(self, fx, fy, fz, ownX, ownY, ownZ, true);
   }
 
   private finish(self: number, fx: number, fy: number, fz: number, ownX: number, ownY: number, ownZ: number, combine: boolean): Vec3 {

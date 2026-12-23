@@ -21,7 +21,7 @@ const revised = new Map([
   ['src/simulation/fireControl.ts', '9cb612c9b482db59b55fa2e5dda31a70347a79f463c7df53ddf19f2c75f5699f'],
   ['src/simulation/projectileBroadphase.ts', '428b7f80632393f15d16182bb922177de78d1a22825f4fd6375b3b04bc2dc52d'],
   ['src/simulation/remoteBattle.ts', 'fc47dd1cfac30e9d7ac5bcddad0ed1cd55118e9bdf50403abf21d706f11ed105'],
-  ['src/simulation/separation.ts', '4639117a2e2511be355e7b94b0972c92f5edf5103d389bdb12fbd8be25d41fb9'],
+  ['src/simulation/separation.ts', '1db0f014b0a48315f65152bba41794fd23900d7200c57ebed7fbfed60cdba2c5'],
   ['src/simulation/simWorker.ts', '14c47c2b999303ce2edc9a4cf4de243a076fefe081330852b2af287e04fc55ea'],
   ['src/simulation/simWorkerCore.ts', '1d136394aa255a7e00d4953dc5d9b2b7f4566315278cde6cb1ced248e5508562'],
   ['src/simulation/snapshot.ts', '32dd6bf090dba8f5ebe5b1357a864767e78dc449e4fa749fa1abf992cada5515'],
